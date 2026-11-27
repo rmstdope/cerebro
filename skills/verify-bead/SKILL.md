@@ -33,6 +33,16 @@ tool exists in this session, the browser integration is unavailable, and that is
 The browser is the navigator's own Chrome on this machine, so the server you start is reachable at
 `http://localhost:<port>`, the port being `project-conf launch_<name>_port`.
 
+**Under Copilot**, Copilot's `use-browser` is the browser integration instead: use it wherever
+this skill, or a project's verification skill that extends it, says the Chrome integration, the
+`claude-in-chrome` tools or a screenshot taken through them, and if this session has no
+`use-browser` either, that is the blocker. Its tool names differ from the `claude-in-chrome` names
+below (`tabs_context_mcp`, `createIfEmpty`, `tabs_create_mcp`, `navigate`), so keep their rules by
+what they protect rather than by name: never resize, move or take over a window the navigator is
+in; a window is yours only when `use-browser` opened it for this look; screen sizes come from
+device emulation first. Where it cannot do what a step needs (device emulation, a console read, a
+file upload), that is a blocker too, never a reason to switch browser or skip the check.
+
 ### The navigator's window
 
 The navigator keeps using that Chrome while you drive it, so you never resize, move or take over

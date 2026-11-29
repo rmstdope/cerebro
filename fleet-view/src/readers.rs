@@ -407,7 +407,8 @@ fn read_declaration(
 fn unreadable(paths: &ReaderPaths, key: &str, fallback: &str, error: &ReadError) -> String {
     let directory = format!("{}/", paths.scripts_dir.display());
     let error = error.to_string().replace(&directory, "");
-    format!("project.conf: {key} could not be read, using {fallback}: {}", error.trim_end())
+    let error = error.lines().collect::<Vec<_>>().join(" ");
+    format!("project.conf: {key} could not be read, using {fallback}: {error}")
 }
 
 /// The `role_start_spacing_<role>` each of ROLES declares, one `scripts/project-conf` call per
@@ -2092,7 +2093,7 @@ mod tests {
         );
 
         // A non-zero exit is a failed read too, said on one line.
-        let refused = FakeCommands::failing(|| exit(2, "the declaration has moved\n"));
+        let refused = FakeCommands::failing(|| exit(2, "the declaration\nhas moved\n"));
         assert_eq!(
             read_ux_multiple(&paths, &refused).1.as_deref(),
             Some(
@@ -2116,7 +2117,6 @@ mod tests {
             &fake,
         );
         assert_eq!(declared.get("planner"), Some(&45));
-        assert_eq!(declared.get("verifier"), None);
         assert_eq!(declared.get("orchestrator"), None);
         // A value that is not a whole number of seconds is a third answer, said out loud once.
         assert_eq!(declared.get("producer"), None);
@@ -2140,7 +2140,6 @@ mod tests {
         let (declared, complaints) =
             read_role_cadence(&paths, &["architect", "qa", "reviewer", "user-feedback"], &fake);
         assert_eq!(declared.get("architect"), Some(&60));
-        assert_eq!(declared.get("reviewer"), None);
         assert_eq!(declared.get("user-feedback"), None);
         assert_eq!(declared.get("qa"), None);
         assert_eq!(

@@ -151,7 +151,8 @@ bead:
 4. *No findings.*: `.cerebro/cerebro/scripts/dependabot-sweep --merge <n> <sha>`. It merges only
    while the pull request is still green and still at the head that was reviewed, and asks GitHub
    to hold the merge to that head. A refusal on stderr (the head moved, CI is no longer green, a
-   bead now holds it) needs nothing: the next turn's sweep says what it is now. A `merge refused`
+   bead now holds it) needs nothing: the next turn's sweep says what it is now, and so does it
+   after a `merge unconfirmed` line, which may well have merged: never hand that one back. A `merge refused`
    line is GitHub refusing the merge — usually a reviewed head it will never take (a required
    approval, say), though a head that moved in the last second or a passing gh failure reads the
    same: append that line to the review file and hand it back (step 5) either way, so the same head

@@ -24,7 +24,8 @@
 #
 #   * CI failed  -> one P4 `bugfix` bug bead naming the pull request, filed at once with no CI
 #                   re-run; the pull request stays open for whoever takes the bead.
-#   * CI not finished, or no checks at all -> left for a later turn.
+#   * CI not finished (or in a state gh does not call failed, STARTUP_FAILURE among them), or no
+#     checks at all -> left for a later turn.
 #   * Already named by a bead (any status) -> the bead's, never merged, reviewed or filed here.
 #
 # `--merge <n> <sha>` merges only an open Dependabot pull request no bead names, whose CI is green
@@ -312,7 +313,7 @@ while IFS=$'\t' read -r n head title; do
   esac
 done < <(listed)
 
-if ! $said; then
+if ! $said && [[ "$(jq length <<<"$prs")" == 0 ]]; then
   echo "no open Dependabot pull requests"
 fi
 if $wrote; then

@@ -43,6 +43,8 @@ case "$1 $2" in
     cat "$STUB_DIR/pr-$3.json" ;;
   "pr checks")
     [[ -e "$STUB_DIR/checks-fail-$3" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
+    # A passing failure: this call fails, the next one answers.
+    [[ -e "$STUB_DIR/checks-fail-once-$3" ]] && { rm "$STUB_DIR/checks-fail-once-$3"; echo "gh: HTTP 502" >&2; exit 1; }
     checks="$(cat "$STUB_DIR/checks-$3.json")"
     [[ "$checks" != "[]" ]] || { echo "no checks reported on the 'x' branch" >&2; exit 1; }
     echo "$checks"
@@ -383,12 +385,13 @@ grep -q '#1.*HTTP 502' "$stub/err" || fail "unreadable checks were not said on s
 pass "a pull request whose checks cannot be read is left, said on stderr, and the rest is swept"
 
 follow_case dependabot/npm_and_yarn/group-y "$superseded"
-touch "$stub/checks-fail-5"
-set +e; run >/dev/null 2>&1; status=$?; set -e
+touch "$stub/checks-fail-once-5"
+set +e; out="$(run 2>/dev/null)"; status=$?; set -e
 [[ "$status" -eq 1 ]] || fail "a follow with unreadable checks exited $status, not 1"
 [[ "$(jq -r '.[0].metadata.dependabot_pr' <<<"$(board)")" == 2 ]] || fail "a bead was moved without its new checks: $(board)"
 [[ "$(jq length <<<"$(board)")" == 1 ]] || fail "the replacement of an unmoved bead was filed again: $(board)"
-pass "a bead is not moved onto a replacement whose checks cannot be read"
+! grep -q 'no open Dependabot' <<<"$out" || fail "the sweep said nothing is open with #5 open: $out"
+pass "a bead is not moved onto a replacement whose checks cannot be read, nor is the replacement filed"
 
 # --- dependabot_merge review: a green pull request is never merged by the sweep (cb-au3o) -----------
 

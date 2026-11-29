@@ -17,7 +17,14 @@
 #                  rather than to this checkout.
 #
 #   exit 0  placed
-#   exit 2  usage error, or a named script that does not exist in `scripts/'
+#   exit 2  usage error, a named script that does not exist in `scripts/', or a source command it
+#           cannot resolve, named as `scripts/<script>:<line>'. Nothing is placed.
+#
+# A source command is `source' or `.' in command position, anywhere on a line that is not a comment.
+# The one spelling it resolves is `"$var/.../lib"' (or `"${var}/.../lib"') with a literal `lib' that
+# is in `scripts/'; every other is refused rather than skipped. `.' counts only before something
+# that looks like a path, so that a jq program's `.' does not. Text that merely looks like a source,
+# in a heredoc or a trailing comment, is refused too.
 #
 # Refusing an unknown name rather than placing nothing and exiting 0 is deliberate: the failure this
 # tool exists to kill is a fixture that places too little and dies later at a `source' line.
@@ -51,12 +58,43 @@ done
 dest="$1"
 shift
 
-# The sibling libraries <file> sources, one per line - `source "$x/lib"' or `. "$x/lib"', which is
-# every spelling in scripts/ today. One awk and no pipe: `grep -q' closing a pipe early is the
-# SIGPIPE race tests/lib/consumer.sh:70-82 records, and awk exits 0 on no match, so no `|| true'.
+# One line per source command in <file>: `lib <name>' for one it resolves, `bad <line-number> <line>'
+# for one it does not. One awk and no pipe: `grep -q' closing a pipe early is the SIGPIPE race
+# tests/lib/consumer.sh:70-82 records, and awk exits 0 on no match, so no `|| true'.
 sourced_by() {
-  awk 'match($0, /^[[:space:]]*(source|\.)[[:space:]]+"\$[A-Za-z_][A-Za-z_0-9]*\/[^"]+"/) {
-         t = substr($0, RSTART, RLENGTH); sub(/^.*\//, "", t); sub(/"$/, "", t); print t }' "$1"
+  LC_ALL=C awk '
+    BEGIN {
+      path = "^([\"\047$~\\\\]|[.]?[.]?/[^/[:space:]]|[^[:space:]]*[^/[:space:]]/[^/[:space:]]|[^[:space:];&|]*[.]sh([[:space:];&|)]|$))"
+      resolved = "^\"[$]([A-Za-z_][A-Za-z_0-9]*|[{][A-Za-z_][A-Za-z_0-9]*[}])/([^\"$`]*/)?[^\"/$`]+\""
+    }
+    # Whether a command may start after <before>, the text of the line so far.
+    function starts_command(before,   spaced) {
+      spaced = sub(/[[:space:]]+$/, "", before)
+      if (before == "" || before ~ /[;&|(){}!]$/) return 1
+      sub(/^.*[[:space:];&|(){}!]/, "", before)
+      return spaced && before ~ /^(if|elif|while|until|then|do|else|time|command|builtin)$/
+    }
+    /^[[:space:]]*#/ { next }
+    {
+      done = ""; rest = $0
+      while (match(rest, /(source|[.])[[:space:]]+/)) {
+        word = substr(rest, RSTART, RLENGTH)
+        done = done substr(rest, 1, RSTART - 1)
+        rest = substr(rest, RSTART + RLENGTH)
+        command = starts_command(done)
+        done = done word
+        if (!command || (word ~ /^[.]/ && rest !~ path)) continue
+        if (match(rest, resolved)) {
+          name = substr(rest, 2, RLENGTH - 2); sub(/^.*\//, "", name)
+          print "lib", name, NR, $0
+        } else print "bad", "-", NR, $0
+      }
+    }' "$1"
+}
+
+refuse_source() {
+  echo "place-scripts: scripts/$1:$2: cannot resolve this source: $3" >&2
+  exit 2
 }
 
 queue=("$@")
@@ -71,9 +109,16 @@ while [ "$i" -lt "${#queue[@]}" ]; do
     exit 2
   fi
   seen="$seen $s"
-  while read -r lib; do
-    [ -n "$lib" ] && queue+=("$lib")
-  done < <(sourced_by "$repo_root/scripts/$s")
+  # Captured, never read through `<(...)': a failure there ends only the subshell, and the script
+  # would be placed without its libraries.
+  found="$(sourced_by "$repo_root/scripts/$s")"
+  while read -r kind lib line text; do
+    [ -n "$kind" ] || continue
+    if [ "$kind" != lib ] || [ ! -f "$repo_root/scripts/$lib" ]; then
+      refuse_source "$s" "$line" "$text"
+    fi
+    queue+=("$lib")
+  done <<<"$found"
 done
 
 mkdir -p "$dest"

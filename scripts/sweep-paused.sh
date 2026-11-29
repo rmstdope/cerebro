@@ -60,7 +60,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # A policy that cannot be read is refused here. Left to `-u`, the unset word would end only the
 # process substitution that reads it, and the sweep would print `[]`: nothing to look at, on a board
 # that may be full of it.
-# Spelled as a bare `source` line so `tests/lib/place-scripts` places the policy with this script.
+# Spelled `source "$var/lib"` so `tests/lib/place-scripts` places the policy with this script.
 source "$script_dir/candidate-label-policy.sh" 2>/dev/null
 if [[ -z "${human_label:-}" ]]; then
   echo '{"error": "could not read candidate-label-policy.sh"}'

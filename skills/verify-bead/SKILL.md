@@ -14,10 +14,8 @@ is nothing to launch, and this skill is never reached. What changes is who looks
 verdict reaches the navigator as a recommendation with evidence rather than as a question about
 what they saw.
 
-**Every question here follows the verifier's state contract.** One through the question tool is
-the hook's, with the bead and phase you are in. One in prose is the three-action sandwich:
-`agent-state Psylocke asking --bead <id> --phase <prepare|verify> --pid $PPID` with the phase you
-are in, the question, then `working` before anything else. Write `working --bead <id> --phase verify` the moment you start the declared
+**Every question here follows the state contract in `agents/verifier.md`** (*Telling the fleet view
+what you are doing*). Write `working --bead <id> --phase verify` the moment you start the declared
 server; everything before that is `prepare`.
 
 ## Prepare
@@ -74,7 +72,7 @@ follows it by extending this one rather than restating it.
 Run the declared launch command exactly as `agents/verifier.md` says, from the fresh worktree, on
 the declared port, after the port check it spells. Never improvise a command, and never kill or
 reuse a server you did not start: an occupied port is a question to the navigator ("something is
-already serving on <port> (pid …); stop it and say when"), and the wait is a sandwich.
+already serving on <port> (pid …); stop it and say when").
 
 A blocker is anything that stops the look: no launch target, a command that fails, an app that
 never becomes usable, no browser tools. Put the specific help or decision you need to the navigator
@@ -108,8 +106,9 @@ bd dolt push
 ```
 
 A pending candidate whose latest note is a report at the sha `prepare-worktree` just printed is
-re-asked from that note, with no new look. A report at any other sha is stale: main has moved, and
-you look again, as the sha rule demands.
+re-asked from that note, with no new look (a question that must show `verify`: the verifier's *The
+ordinary spellings*). A report at any other sha is stale: main has moved, and you look again, as the
+sha rule demands.
 
 The report, one per bead and per child where a family was walked, answers the two questions the
 verdict turns on in `agents/verifier.md`'s *Taking the verdict*, each from the log:
@@ -123,7 +122,7 @@ no to the first is **Failed**. The report carries the bead's title, the full sha
 log, every gap, and for each follow-up you think is worth a bead, a title, the outcome for the
 audience (`project-conf audience_noun`) or the developer, one acceptance line, and why it is not a defect in this bead.
 
-Then ask, in one call of the question tool, with a sandwich: accept or change the verdict, and
+Then ask, in one call of the question tool: accept or change the verdict, and
 file or drop each proposed follow-up. Write the board only with what they answered, by the recipes
 in *Taking the verdict*: a follow-up they approved is filed at P4, unranked; a declined one is not
 filed; a failure asks plan or build and runs
@@ -133,6 +132,6 @@ filed; a failure asks plan or build and runs
   --notes "<your evidence, as the navigator accepted it>" --fault plan   # or: build
 ```
 
-If they are away, the bead stays pending with the report attached, and the silence closes the
-sandwich as the verifier says: `working --phase prepare`, or `end-pass`. Keep the server only while
-the look or a question needs it, and stop only the process you started.
+If they are away, the bead stays pending with the report attached: write `working --phase prepare`,
+or `end-pass`, as the verifier says. Keep the server only while the look or a question needs it, and
+stop only the process you started.

@@ -15,7 +15,7 @@
 # `end-pass'. Stubbed, because this suite may not touch them: `bd' (one JSON file per bead, every
 # call logged), `gh' (two fixture files and a login), and the agent CLI `claude', a pass that
 # reports `working', ends itself through the real `end-pass', records the `since' its `waiting'
-# carries (dated back past the grace in run 1), and waits to be killed.
+# carries (dated back past the grace in run 1, and for run 2's last two), and waits to be killed.
 #
 # The fleet is the seven interactive rows, all standby. Forge and Sage have no trigger but their
 # clock, and Moira and Cypher a clock as well as their conditions: an hour unless the project
@@ -45,13 +45,16 @@
 #      none. Forge and Sage start on their clock, no sooner than ten seconds after they were armed,
 #      whichever step that falls in. Their 600 s wake interval keeps either from being started a
 #      second time before the run ends.
-# Every one of run 2's seven passes then ends itself, and the view ends each session no sooner than
-# 30 seconds and no later than 50 after its `waiting', and its process is gone.
+# Every one of run 2's seven passes then ends itself, the view ends its session, and its process is
+# gone. Five are ended no sooner than 30 seconds and no later than 50 after their `waiting'. The
+# last two the walk starts, Xavier and Moira, date theirs back, so the run does not wait out a grace
+# the other five already measure (cb-7jmh).
 #
 # The binary is built with `cargo build' and run by this suite itself - never as cargo's child
 # (.cerebro/traps.md). Every wait is a bounded poll that fails with what the view saw and did.
-# Most of the suite's time is the condition walk and the half minutes passes are given before they
-# are ended; in run 2 the clock roles' ten seconds run out inside the walk.
+# Most of the suite's time is the condition walk and what is left of the half minute the measured
+# passes are given before they are ended; in run 2 the clock roles' ten seconds run out inside the
+# walk.
 #
 #     bash tests/fleet-role-triggers.sh
 
@@ -245,14 +248,19 @@ if [ -n "$bead" ]; then
 fi
 "$scripts/end-pass" "$name" --pid $$
 # Run 1 asks only when each clock role starts; the half minute before its end is run 2's to measure.
-# While `backdate' exists the `waiting' is dated ten minutes back, so the view ends the pass on its
-# next tick (as fleet-view-restart.sh does, cb-n53p). Written beside the file and moved over it, so
-# the view never reads half of one.
-if [ -e "$FIXTURE/backdate" ]; then
-  state="$root/.cerebro/state/$name.state.json"
-  jq '.since = (now - 600 | floor | todate)' "$state" > "$state.tmp" && mv "$state.tmp" "$state"
+# While `backdate' exists, or `backdate.<Name>' for this pass, the `waiting' is dated ten minutes
+# back, so the view ends the pass on its next tick (as fleet-view-restart.sh does, cb-n53p). Written
+# beside the file and moved over it, so the view never reads half of one.
+# A dated-back pass may be ended, and its state file removed, as soon as the move lands, so its
+# `waited' is recorded first.
+state="$root/.cerebro/state/$name.state.json"
+if [ -e "$FIXTURE/backdate" ] || [ -e "$FIXTURE/backdate.$name" ]; then
+  jq '.since = (now - 600 | floor | todate)' "$state" > "$state.tmp" &&
+    jq -r .since "$state.tmp" > "$FIXTURE/waited/$name" &&
+    mv "$state.tmp" "$state"
+else
+  jq -r .since "$state" > "$FIXTURE/waited/$name"
 fi
-jq -r .since "$root/.cerebro/state/$name.state.json" > "$FIXTURE/waited/$name"
 while :; do sleep 0.2; done
 STUB
 chmod +x "$stubs/bd" "$stubs/gh" "$stubs/claude"
@@ -510,6 +518,10 @@ rm -f "$fixture/backdate"
 # Forge's and Sage's clock only, so it runs out while the condition roles are being given theirs,
 # rather than after them; Moira and Cypher keep their hour and start on their conditions.
 declare_cadence architect qa
+# The last two the walk starts: waiting out their grace would hold the run for a half minute that the
+# five started before them already measure (the grace is the same for every role, cb-7jmh).
+backdated=(Xavier Moira)
+for name in "${backdated[@]}"; do touch "$fixture/backdate.$name"; done
 
 # A contributor's pull request, updated after the view arms Cypher, however slowly it starts: two
 # minutes ahead, which a second start of Cypher could only read as moved after his 600 s wake
@@ -564,20 +576,25 @@ done
 expect_started Cypher Cerebro Psylocke Xavier Moira Forge Sage
 pass "Forge and Sage are started on their declared cadence, no sooner than ${cadence}s after arming"
 
-# --- every pass, ended half a minute after its waiting --------------------------------------------
+# --- every pass ended, the measured ones half a minute after their waiting ------------------------
 
 for name in "${roles[@]}"; do
   wait_until 70 "the view to end $name's pass" has_decision end "$name"
   [ -s "$fixture/waited/$name" ] || fail "$name's pass recorded no waiting$(evidence)"
   waited="$(epoch "$(cat "$fixture/waited/$name")")"
   ended="$(epoch "$(decision end "$name" | cut -f1)")"
-  ((ended - waited >= 30 && ended - waited <= 50)) \
-    || fail "$name was ended $((ended - waited))s after it wrote waiting; R14 says half a minute$(evidence)"
+  if [[ " ${backdated[*]} " == *" $name "* ]]; then
+    ((ended - waited >= 600)) \
+      || fail "$name's waiting was not dated back: ended $((ended - waited))s after it$(evidence)"
+  else
+    ((ended - waited >= 30 && ended - waited <= 50)) \
+      || fail "$name was ended $((ended - waited))s after it wrote waiting; R14 says half a minute$(evidence)"
+  fi
   pid="$(session_of "$name" | awk '{ print $4 }')"
   gone() { ! kill -0 "$pid" 2>/dev/null; }
   wait_until 10 "$name's session process to be gone" gone
 done
 expect_started "${roles[@]}"
-pass "each of the seven is ended 30 to 50 seconds after it wrote waiting, and its session is gone"
+pass "each pass is ended, those not dated back 30 to 50 seconds after waiting, and its session is gone"
 
 suite_passed

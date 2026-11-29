@@ -251,11 +251,16 @@ fi
 # While `backdate' exists, or `backdate.<Name>' for this pass, the `waiting' is dated ten minutes
 # back, so the view ends the pass on its next tick (as fleet-view-restart.sh does, cb-n53p). Written
 # beside the file and moved over it, so the view never reads half of one.
+# A dated-back pass may be ended, and its state file removed, as soon as the move lands, so its
+# `waited' is recorded first.
+state="$root/.cerebro/state/$name.state.json"
 if [ -e "$FIXTURE/backdate" ] || [ -e "$FIXTURE/backdate.$name" ]; then
-  state="$root/.cerebro/state/$name.state.json"
-  jq '.since = (now - 600 | floor | todate)' "$state" > "$state.tmp" && mv "$state.tmp" "$state"
+  jq '.since = (now - 600 | floor | todate)' "$state" > "$state.tmp" &&
+    jq -r .since "$state.tmp" > "$FIXTURE/waited/$name" &&
+    mv "$state.tmp" "$state"
+else
+  jq -r .since "$state" > "$FIXTURE/waited/$name"
 fi
-jq -r .since "$root/.cerebro/state/$name.state.json" > "$FIXTURE/waited/$name"
 while :; do sleep 0.2; done
 STUB
 chmod +x "$stubs/bd" "$stubs/gh" "$stubs/claude"

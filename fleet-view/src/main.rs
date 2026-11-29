@@ -8465,18 +8465,23 @@ mod main_tests {
         let mut ledger = cerebro_tui::triggers::StartLedger::default();
         let mut app = standby_app(
             supervising(),
-            vec![outside_row("Forge", "architect")],
+            vec![outside_row("Forge", "architect"), outside_row("Moira", "user-feedback")],
             Some(cerebro_tui::model::WorkBuckets::default()),
             now,
         );
         ledger.note_ended("Forge", now - chrono::Duration::seconds(60));
-        let roster = outside_roster("Forge", "architect");
+        ledger.note_ended("Moira", now - chrono::Duration::seconds(60));
+        app.finish_gh_refresh(Err(worker_gone("gh reader")), now);
+        let mut roster = outside_roster("Forge", "architect");
+        roster.extend(outside_roster("Moira", "user-feedback"));
 
         start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &std::collections::BTreeMap::new(), 1,
                   &std::collections::BTreeMap::new(), &roster, now);
         assert!(!host.is_live("Forge"), "the built-in hour is not up after a minute");
-        // The edge's part of the cell: it counts from the ledger's end.
+        // The edge's part of the cell: it counts from the ledger's end, and a failed `gh` read
+        // reaches it.
         assert_eq!(app.standby_labels.get("Forge").map(String::as_str), Some("→ 59m"));
+        assert_eq!(app.standby_labels.get("Moira").map(String::as_str), Some("→ 59m gh?"));
 
         let declared: std::collections::BTreeMap<String, u64> =
             [("architect".to_string(), 60)].into_iter().collect();

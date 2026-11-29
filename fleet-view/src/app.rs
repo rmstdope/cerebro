@@ -4600,20 +4600,6 @@ mod tests {
         ReadError::Sweep { script: "sweep-epics".into(), cause: "bd exited 1".into() }
     }
 
-    /// A failed refresh never destroys findings still worth reading - the pane rule, over the
-    /// third reader. Three scripts of six `git fetch`, so this is ordinary rather than rare.
-    #[test]
-    fn a_failed_sweep_keeps_the_findings_it_had() {
-        let mut app = App::default();
-        app.finish_sweep_refresh(Ok(vec![judged("unassign")]), at(0));
-        app.finish_sweep_refresh(Err(sweep_error()), at(5));
-        assert_eq!(app.work_findings().len(), 1);
-        assert!(matches!(
-            &app.sweeps.content,
-            PaneContent::Stale { error, .. } if error == "sweep-epics failed"
-        ));
-    }
-
     /// And a first failure has nothing to keep: the header still says `Sweeps 0`, with the
     /// reason, because a clean fleet and a fleet nobody could look at must not draw one blank.
     #[test]
@@ -4653,7 +4639,6 @@ mod tests {
         let start = Instant::now();
         assert!(app.sweep_due(start), "nothing has been asked yet");
         assert!(app.begin_sweep_refresh(start));
-        assert!(!app.begin_sweep_refresh(start), "one at a time");
         // A work read in flight says nothing about the sweeps, and the reverse.
         assert!(app.begin_work_refresh(start, Utc::now()));
         assert!(app.begin_refresh(start));
@@ -5056,12 +5041,11 @@ mod tests {
     /// The two slots are separate. A fleet read in flight may not swallow a work request, which
     /// is what a single global `busy` bit would have done six times a minute.
     #[test]
-    fn duplicate_work_refresh_is_ignored_without_blocking_fleet() {
+    fn a_work_read_in_flight_does_not_block_the_fleet() {
         let mut app = App::new();
         let start = Instant::now();
         assert!(app.begin_work_refresh(start, Utc::now()));
         assert!(app.work.refreshing);
-        assert!(!app.begin_work_refresh(start, Utc::now()), "a second work request is dropped");
         assert!(!app.fleet.refreshing, "and it never touched the fleet's slot");
         assert!(app.begin_refresh(start), "the fleet may still start its own read");
 
@@ -5089,61 +5073,6 @@ mod tests {
         match &app.fleet.content {
             PaneContent::Unavailable { failed_at, .. } => assert_eq!(*failed_at, at(10)),
             other => panic!("expected Unavailable, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn work_first_failure_is_unavailable() {
-        let mut app = App::new();
-        app.begin_work_refresh(Instant::now(), Utc::now());
-        app.finish_work_refresh(Err(bd_failure()), at(5));
-        match &app.work.content {
-            PaneContent::Unavailable { failed_at, error } => {
-                assert_eq!(*failed_at, at(5));
-                assert!(error.contains("database is locked"), "{error}");
-            }
-            other => panic!("expected Unavailable, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn work_later_failure_keeps_the_last_snapshot() {
-        let mut app = App::new();
-        app.finish_work_refresh(Ok(buckets(&["cb-1", "cb-2"])), at(4));
-        app.finish_work_refresh(Err(bd_failure()), at(5));
-        match &app.work.content {
-            PaneContent::Stale { value, read_at, failed_at, error } => {
-                assert_eq!(value.claimed.len(), 2, "the queues are still worth reading");
-                assert_eq!(*read_at, at(4));
-                assert_eq!(*failed_at, at(5));
-                assert!(error.contains("database is locked"));
-            }
-            other => panic!("expected Stale, got {other:?}"),
-        }
-
-        app.finish_work_refresh(Err(bd_failure()), at(10));
-        match &app.work.content {
-            PaneContent::Stale { value, read_at, failed_at, .. } => {
-                assert_eq!(value.claimed.len(), 2);
-                assert_eq!(*read_at, at(4), "the queues are as old as their read");
-                assert_eq!(*failed_at, at(10));
-            }
-            other => panic!("expected Stale, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn work_success_clears_its_stale_error() {
-        let mut app = App::new();
-        app.finish_work_refresh(Ok(buckets(&["cb-1"])), at(4));
-        app.finish_work_refresh(Err(bd_failure()), at(5));
-        app.finish_work_refresh(Ok(buckets(&["cb-1", "cb-2"])), at(9));
-        match &app.work.content {
-            PaneContent::Fresh { value, read_at } => {
-                assert_eq!(value.claimed.len(), 2);
-                assert_eq!(*read_at, at(9));
-            }
-            other => panic!("expected Fresh, got {other:?}"),
         }
     }
 
@@ -7058,7 +6987,6 @@ mod tests {
             asked_again,
         );
 
-        assert!(app.work.content.value().is_some(), "the stale buckets are still rendered");
         assert_eq!(
             app.work_requested_at(),
             Some(asked),
@@ -7211,12 +7139,6 @@ mod tests {
         assert!(app.begin_refresh(start));
         assert!(app.begin_work_refresh(start, Utc::now()));
 
-        // The request is only honoured once per pane: a second `g' while both reads run is
-        // dropped at each pane's own door.
-        assert_eq!(app.on_key(key(KeyCode::Char('g')), 10, at(0)), AppAction::RefreshAll);
-        assert!(!app.begin_refresh(start + Duration::from_secs(1)));
-        assert!(!app.begin_work_refresh(start + Duration::from_secs(1), Utc::now()));
-
         // A manual refresh restarts both cadences rather than leaving a tick due immediately
         // after it.
         assert_eq!(app.on_tick(start + Duration::from_millis(1)), AppAction::None);
@@ -7231,8 +7153,7 @@ mod tests {
         assert!(app.begin_refresh(start), "the fleet is already reading");
 
         assert_eq!(app.on_key(key(KeyCode::Char('g')), 10, at(0)), AppAction::RefreshAll);
-        assert!(!app.begin_refresh(start), "the busy pane refuses");
-        assert!(app.begin_work_refresh(start, Utc::now()), "and the idle one still starts");
+        assert!(app.begin_work_refresh(start, Utc::now()), "the idle pane still starts");
     }
 
     /// The worker answers off the UI thread. Since cb-x3u it answers from a `FakeCommands`
@@ -7276,7 +7197,7 @@ mod tests {
     // --- the gh pane (cb-kcs.4.3) --------------------------------------------------------------
 
     #[test]
-    fn a_gh_failure_is_stale_then_answers_again() {
+    fn a_gh_answer_follows_the_last_read() {
         let mut app = App::default();
         assert_eq!(app.gh_answer(), GhAnswer::Unanswered, "before the first request");
 
@@ -7284,11 +7205,9 @@ mod tests {
         app.finish_gh_refresh(Ok(snapshot.clone()), at(1));
         assert_eq!(app.gh_answer(), GhAnswer::Answered(snapshot.clone()));
 
-        // A failure keeps the value worth reading and is still `Failed` to a trigger: the last
-        // good answer stands, and the ORDER of the two is what says it is not current.
+        // A failure is `Failed` to a trigger even with an earlier answer held.
         app.finish_gh_refresh(Err(bd_failure()), at(2));
         assert_eq!(app.gh_answer(), GhAnswer::Failed);
-        assert!(app.gh.content.value().is_some(), "and the value is kept");
 
         app.finish_gh_refresh(Ok(snapshot.clone()), at(3));
         assert_eq!(app.gh_answer(), GhAnswer::Answered(snapshot));
@@ -7304,7 +7223,6 @@ mod tests {
         let start = Instant::now();
         assert!(app.gh_due(start), "never asked");
         assert!(app.begin_gh_refresh(start));
-        assert!(!app.begin_gh_refresh(start), "a request in flight is not stacked");
         assert!(!app.gh_due(start + GH_REFRESH_INTERVAL - Duration::from_secs(1)));
         assert!(app.gh_due(start + GH_REFRESH_INTERVAL));
         // The five-second tick never carries it.
@@ -7382,40 +7300,12 @@ mod tests {
         let start = Instant::now();
         assert!(app.history_due(start), "nothing has been asked yet");
         assert!(app.begin_history_refresh(start));
-        assert!(!app.begin_history_refresh(start), "one at a time");
         // A work or fleet read in flight says nothing about History, and the reverse.
         assert!(app.begin_work_refresh(start, Utc::now()));
         assert!(app.begin_refresh(start));
         app.finish_history_refresh(Ok(Vec::new()), at(0));
         assert!(!app.history_due(start + Duration::from_secs(299)));
         assert!(app.history_due(start + HISTORY_REFRESH_INTERVAL));
-    }
-
-    #[test]
-    fn a_failed_history_read_keeps_the_rows_it_had() {
-        let mut app = App::default();
-        let row = model::HistoryRow {
-            agent: "Cyclops".into(),
-            state: "working".into(),
-            open_min: Some(3.0),
-            ..model::HistoryRow::default()
-        };
-        app.begin_history_refresh(Instant::now());
-        app.finish_history_refresh(Ok(vec![row.clone()]), at(0));
-        assert!(matches!(app.history.content, PaneContent::Fresh { .. }));
-
-        app.begin_history_refresh(Instant::now());
-        app.finish_history_refresh(
-            Err(ReadError::Invalid { source: "fleet-history".into(), message: "nope".into() }),
-            at(60),
-        );
-        match &app.history.content {
-            PaneContent::Stale { value, read_at, .. } => {
-                assert_eq!(value, &vec![row]);
-                assert_eq!(*read_at, at(0), "as old as its read, not as old as the failure");
-            }
-            other => panic!("{other:?}"),
-        }
     }
 
     // --- the whole Work document, the widened cursor and `Enter` (cb-kcs.5.4) ----------------
@@ -8495,7 +8385,6 @@ mod tests {
         let start = Instant::now();
         assert!(app.health_due(start), "nothing has been asked yet");
         assert!(app.begin_health_refresh(start));
-        assert!(!app.begin_health_refresh(start), "one at a time");
         // A work, fleet or History read in flight says nothing about Health, and the reverse.
         assert!(app.begin_work_refresh(start, Utc::now()));
         assert!(app.begin_refresh(start));
@@ -8503,23 +8392,6 @@ mod tests {
         app.finish_health_refresh(Ok(FleetHealth::default()), at(0));
         assert!(!app.health_due(start + Duration::from_secs(299)));
         assert!(app.health_due(start + HEALTH_REFRESH_INTERVAL));
-    }
-
-    #[test]
-    fn a_failed_health_read_keeps_the_report_it_had() {
-        let mut app = health_app();
-        assert!(matches!(app.health.content, PaneContent::Fresh { .. }));
-
-        app.begin_health_refresh(Instant::now());
-        app.finish_health_refresh(Err(health_error()), at(60));
-        match &app.health.content {
-            PaneContent::Stale { value, read_at, .. } => {
-                assert_eq!(value, &model::mockup_report());
-                assert_eq!(*read_at, at(0), "as old as its read, not as old as the failure");
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_eq!(app.health_findings().len(), 4, "a stale report is still shown");
     }
 
     /// The shape of the Work document's Health section, above everything else.

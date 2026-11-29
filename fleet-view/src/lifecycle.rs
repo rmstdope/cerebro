@@ -84,16 +84,13 @@ fn remove_if_present(path: &Path) -> std::io::Result<()> {
 
 /// Seconds an agent must stand in a finished state before its session is ended.
 ///
-/// `cerebro-end-grace`'s default (`emacs/cerebro.el:1569`), as a constant rather than a setting:
-/// this view has no customisation layer, and `tests/lib/supervise.cases` names this number in its
-/// header so both implementations answer one table. A navigator who has changed the defcustom
-/// gets one number from Emacs and this one from here; that is cb-kcs.5's to resolve at cutover.
+/// A constant rather than a setting: this view has no customisation layer, and
+/// `tests/lib/supervise.cases` names this number in its header as what its rows assume.
 pub const END_GRACE_SECONDS: i64 = 30;
 
 /// Seconds a `working` row's ended turn may stand before the row says `stuck`.
 ///
-/// `cerebro-stuck-ceiling`'s value (`emacs/cerebro.el`), and the two must agree: a literal pair
-/// like `END_GRACE_SECONDS` and `cerebro-end-grace`, for the reason above.
+/// A constant rather than a setting, for the reason on `END_GRACE_SECONDS`.
 pub const STUCK_CEILING_SECONDS: i64 = 1800;
 
 /// How long this row has been stuck, or `None` if it is not.

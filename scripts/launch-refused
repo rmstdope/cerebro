@@ -10,8 +10,8 @@
 # launcher writing its own refusal needs no pty, no timer and no view (cb-ccl).
 #
 # It prints exactly what the callers printed before - `cerebro: <message>` on stderr, which is what
-# the vterm line and the fleet row still show - and appends one line to the consumer's
-# .cerebro/state/errors.jsonl in the shape `cerebro--log-line` writes:
+# the session pane and the fleet row still show - and appends one line to the consumer's
+# .cerebro/state/errors.jsonl in the shape the fleet view's logger writes (fleet-view/src/log.rs):
 #
 #   {"event":"error","ts":"2026-08-26T04:51:14Z","context":"launch Storm","message":"..."}
 #
@@ -22,7 +22,7 @@
 # directory all cost the line and nothing else - `tests/launchers.sh` proves the launchers run on a
 # narrowed PATH, and this is on the refusal path only.
 #
-# No rotation here: the fleet view rotates errors.jsonl on `cerebro-log-max-bytes`, and a healthy
+# No rotation here: the fleet view rotates errors.jsonl past `log::MAX_BYTES`, and a healthy
 # fleet never fills it.
 set -euo pipefail
 

@@ -128,6 +128,10 @@ reset
 printf '{}' > "$stub/view.json"
 set +e; out="$(packet cb-x 7 --gated "$head_sha" 2>/dev/null)"; rc=$?; set -e
 [[ $rc -eq 1 && -z "$out" ]] || fail "a PR view with no head exited $rc with: $out"
+reset
+jq 'del(.baseRefOid)' "$stub/view.json" > "$stub/view.tmp" && mv "$stub/view.tmp" "$stub/view.json"
+set +e; out="$(packet cb-x 7 --gated "$head_sha" 2>/dev/null)"; rc=$?; set -e
+[[ $rc -eq 1 && -z "$out" ]] || fail "a PR view with no base sha exited $rc with: $out"
 pass "a failed or unreadable read exits 1 and prints nothing"
 
 # --- a bead with no plan says so ---
@@ -183,7 +187,7 @@ out="$(packet cb-x 7 --gated "$head_sha")"
 ! grep -qF "gone_" <<<"$out" || fail "a deleted file's lines are still in the packet: $out"
 grep -qxF "diff --git a/scripts/gone.rs b/scripts/gone.rs" <<<"$out" || fail "the deleted file's header is gone: $out"
 grep -qxF "deleted file mode 100644" <<<"$out" || fail "the deletion is not marked: $out"
-grep -qxF "# deleted, 3 lines not shown: git show \"\$(git merge-base $base_sha $head_sha)\":scripts/gone.rs" <<<"$out" \
+grep -qxF "# deleted, 3 lines not shown: git show \"\$(git merge-base $base_sha $head_sha)\":'scripts/gone.rs'" <<<"$out" \
   || fail "the deleted file's stub does not give its line count and git show command: $out"
 grep -qxF -- "-old kept line" <<<"$out" && grep -qxF "+new kept line" <<<"$out" && grep -qxF " same" <<<"$out" \
   || fail "a modified file's lines did not survive: $out"
@@ -222,16 +226,32 @@ index 8888888..9999999 100644
 +still here
 DIFF
 out="$(packet cb-x 7 --gated "$head_sha")"
-grep -qxF "# deleted, binary, not shown: git show \"\$(git merge-base $base_sha $head_sha)\":img/old.png" <<<"$out" \
+grep -qxF "# deleted, binary, not shown: git show \"\$(git merge-base $base_sha $head_sha)\":'img/old.png'" <<<"$out" \
   || fail "a deleted binary file is not said to be binary: $out"
 ! grep -qF "Binary files a/img/old.png" <<<"$out" || fail "the binary line was kept: $out"
 grep -qxF "rename from src/a.rs" <<<"$out" && grep -qxF -- "-renamed old" <<<"$out" && grep -qxF "+renamed new" <<<"$out" \
   || fail "a rename did not pass through whole: $out"
 grep -qxF -- "-deleted file mode 100644" <<<"$out" && grep -qxF "+still here" <<<"$out" \
   || fail "a hunk line that reads like a deletion header was taken for one: $out"
-grep -qxF "# deleted, 1 line not shown: git show \"\$(git merge-base $base_sha $head_sha)\":docs/fenced.md" <<<"$out" \
+grep -qxF "# deleted, 1 line not shown: git show \"\$(git merge-base $base_sha $head_sha)\":'docs/fenced.md'" <<<"$out" \
   || fail "a one-line deletion is not said as one line: $out"
 grep -qx '```diff' <<<"$out" || fail "the fence was sized from a deleted file's backticks: $out"
 pass "a deleted binary is said, a rename and a look-alike hunk line pass whole, the fence ignores deleted text"
+
+# --- a deleted path with a space and a quote gives a command that runs as printed ---
+reset
+cat > "$stub/diff.txt" <<'DIFF'
+diff --git a/odd dir/it's $(x).txt b/odd dir/it's $(x).txt
+deleted file mode 100644
+index aaaaaaa..0000000
+--- a/odd dir/it's $(x).txt
++++ /dev/null
+@@ -1 +0,0 @@
+-content
+DIFF
+out="$(packet cb-x 7 --gated "$head_sha")"
+grep -qxF "# deleted, 1 line not shown: git show \"\$(git merge-base $base_sha $head_sha)\":'odd dir/it'\\''s \$(x).txt'" <<<"$out" \
+  || fail "a deleted path with a space and a quote was not single-quoted: $out"
+pass "a deleted path is single-quoted in the git show command"
 
 suite_passed

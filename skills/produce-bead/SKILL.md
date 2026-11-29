@@ -319,9 +319,10 @@ path and line count with the `git show` that reads it; every other changed line 
 it over whole, never edited**: at 50,000 bytes or fewer, paste the file's contents as the prompt;
 above that, the prompt is the saved file's path and one sentence, *"Your review packet is this
 file: read it whole before anything else."* The packet is what the sub-agent trusts, so nothing is
-cut from it, abridged or annotated either way, and anything you would add to it is your reasoning. Exit 3 means the head is not the sha you gated, or moved while
-the packet was made: run the fast gate at the head, then make the packet again. Exit 1 is a
-failed read: retry it, and count it like an unusable review below.
+cut from it, abridged or annotated either way, and anything you would add to it is your
+reasoning. Exit 3 means the head is not the sha you gated, or moved while the packet was made; its
+one line is in the saved file, not on screen: run the fast gate at the head, then make the packet
+again. Exit 1 is a failed read: retry it, and count it like an unusable review below.
 
 **Never your reasoning.** Its checklist is its own
 definition, `.cerebro/cerebro/agents/review-subagent.md`, which the type loads: never paste it, or

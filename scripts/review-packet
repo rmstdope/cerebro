@@ -60,14 +60,21 @@ fi
 
 files="$(gh pr diff "$pr" --name-only)" || exit 1
 diff="$(gh pr diff "$pr")" || exit 1
-base="$(jq -r '.baseRefOid // "" | strings' <<<"$view")"
-[[ -n "$base" ]] || base="$(jq -r '.baseRefName' <<<"$view")"
-diff="$(awk -v read="git show \"\$(git merge-base $base $head)\":" '
-  function flush(   i, path) {
+base="$(jq -er '.baseRefOid | strings | select(length > 0)' <<<"$view" 2>/dev/null)" || {
+  echo "review-packet: gh pr view $pr printed no base sha" >&2
+  exit 1
+}
+diff="$(awk -v q="'" -v read="git show \"\$(git merge-base $base $head)\":" '
+  function flush(   i, path, quoted) {
     if (n == 0) return
     if (!deleted) { for (i = 1; i <= n; i++) print buf[i]; n = 0; return }
     # "diff --git a/P b/P": a deletion names the same P twice.
     path = substr(buf[1], 14, (length(buf[1]) - 16) / 2)
+    # Single-quoted, so the command runs as printed whatever the path holds.
+    # A loop, not gsub: awks disagree on backslashes in a gsub replacement.
+    quoted = ""
+    while ((i = index(path, q)) > 0) { quoted = quoted substr(path, 1, i - 1) q "\\" q q; path = substr(path, i + 1) }
+    path = q quoted path q
     for (i = 1; i <= n && i <= 3; i++) if (buf[i] ~ /^(diff --git |deleted file mode |index )/) print buf[i]
     if (binary) print "# deleted, binary, not shown: " read path
     else print "# deleted, " removed (removed == 1 ? " line" : " lines") " not shown: " read path

@@ -775,21 +775,24 @@ pub fn read_candidates(
 pub fn read_assignable(
     paths: &ReaderPaths,
     commands: &dyn CommandRunner,
-) -> Result<Vec<String>, ReadError> {
-    #[derive(serde::Deserialize)]
-    struct Assignable {
-        id: String,
-        #[allow(dead_code)]
-        priority: Option<u8>,
-    }
-    let program = paths.scripts_dir.join("assignable-beads");
+) -> Result<Vec<model::Candidate>, ReadError> {
+    read_queue(paths, commands, "assignable-beads")
+}
+
+/// One queue script's `[{id, priority}]` answer, in its order, on `BD_TIMEOUT`. A failed or
+/// unparsable run is returned as itself.
+fn read_queue(
+    paths: &ReaderPaths,
+    commands: &dyn CommandRunner,
+    script: &str,
+) -> Result<Vec<model::Candidate>, ReadError> {
+    let program = paths.scripts_dir.join(script);
     let args: [&str; 0] = [];
     let stdout = commands.run(&program, &args, None, BD_TIMEOUT)?;
-    let parsed: Vec<Assignable> = serde_json::from_slice(&stdout).map_err(|e| ReadError::Invalid {
+    serde_json::from_slice(&stdout).map_err(|e| ReadError::Invalid {
         source: Invocation::new(&program, &args),
         message: e.to_string(),
-    })?;
-    Ok(parsed.into_iter().map(|bead| bead.id).collect())
+    })
 }
 
 /// The beads a bugfixer may be handed, via `<scripts_dir>/bugfix-candidates`.
@@ -798,21 +801,8 @@ pub fn read_assignable(
 pub fn read_bugfixable(
     paths: &ReaderPaths,
     commands: &dyn CommandRunner,
-) -> Result<Vec<String>, ReadError> {
-    #[derive(serde::Deserialize)]
-    struct Candidate {
-        id: String,
-        #[allow(dead_code)]
-        priority: Option<u8>,
-    }
-    let program = paths.scripts_dir.join("bugfix-candidates");
-    let args: [&str; 0] = [];
-    let stdout = commands.run(&program, &args, None, BD_TIMEOUT)?;
-    let parsed: Vec<Candidate> = serde_json::from_slice(&stdout).map_err(|e| ReadError::Invalid {
-        source: Invocation::new(&program, &args),
-        message: e.to_string(),
-    })?;
-    Ok(parsed.into_iter().map(|bead| bead.id).collect())
+) -> Result<Vec<model::Candidate>, ReadError> {
+    read_queue(paths, commands, "bugfix-candidates")
 }
 
 /// The open beads that need Psylocke's second look, via `<scripts_dir>/second-look-beads`.
@@ -1832,7 +1822,10 @@ mod tests {
         });
 
         let work = read_work(&paths, &Programs::default(), &fake, &BTreeSet::new()).unwrap();
-        assert_eq!(work.assignable, ["cb-b", "cb-a"]);
+        assert_eq!(
+            work.assignable,
+            [model::Candidate::new("cb-b", Some(0)), model::Candidate::new("cb-a", Some(1))]
+        );
         let calls = fake.calls();
         let args: Vec<Vec<String>> = calls
             .iter()

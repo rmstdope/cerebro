@@ -368,8 +368,8 @@ impl TriggerFacts {
         let assignable_ids: Vec<String> = buckets
             .assignable
             .iter()
-            .filter(|id| !spoken_for.contains(*id))
-            .cloned()
+            .filter(|bead| !spoken_for.contains(&bead.id))
+            .map(|bead| bead.id.clone())
             .collect();
         let planned: Vec<_> = buckets
             .planned
@@ -432,8 +432,8 @@ impl TriggerFacts {
             bugfixable_ids: buckets
                 .bugfixable
                 .iter()
-                .filter(|id| !spoken_for.contains(*id))
-                .cloned()
+                .filter(|bead| !spoken_for.contains(&bead.id))
+                .map(|bead| bead.id.clone())
                 .collect(),
             unranked_ids,
             merged_unverified: buckets.merged.len(),
@@ -1254,7 +1254,7 @@ mod tests {
         let roster = roster(&[("Xavier", "ux"), ("Cyclops", "producer")]);
         let mut buckets = partition_beads(beads);
         buckets.candidates = cands(candidates);
-        buckets.assignable = assignable.iter().map(|id| id.to_string()).collect();
+        buckets.assignable = assignable.iter().map(|id| Candidate::new(*id, Some(2))).collect();
         TriggerFacts::derive(&buckets, &roster, &BTreeSet::new(), |_| false, GhAnswer::Unanswered, 1)
     }
 
@@ -1382,12 +1382,12 @@ mod tests {
                 ("Gambit", "producer"),
             ]);
             // What `assignable-beads` would print for this board: the ranked agreed beads.
-            let assignable: Vec<String> = beads
+            let assignable: Vec<Candidate> = beads
                 .iter()
                 .filter(|b| {
                     b.labels.iter().any(|l| l == "ux:agreed" || l == "ux:none") && b.priority != Some(4)
                 })
-                .map(|b| b.id.clone())
+                .map(|b| Candidate::new(b.id.clone(), b.priority))
                 .collect();
             let mut buckets = partition_beads(beads);
             buckets.assignable = assignable;
@@ -1506,7 +1506,7 @@ mod tests {
 
     fn assignable_facts(assignable: &[&str], spoken: &[&str]) -> TriggerFacts {
         let buckets = WorkBuckets {
-            assignable: assignable.iter().map(|id| id.to_string()).collect(),
+            assignable: assignable.iter().map(|id| Candidate::new(*id, Some(2))).collect(),
             ..WorkBuckets::default()
         };
         TriggerFacts::derive(

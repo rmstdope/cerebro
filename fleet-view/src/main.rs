@@ -1520,10 +1520,10 @@ fn bead_for_start(app: &App, role: &str) -> Option<String> {
     let buckets = app.work.content.value()?;
     let spoken = app.spoken_for();
     if role == "producer" {
-        return buckets.assignable.iter().find(|id| !spoken.contains(*id)).cloned();
+        return buckets.assignable.iter().find(|b| !spoken.contains(&b.id)).map(|b| b.id.clone());
     }
     if role == "bugfixer" {
-        return buckets.bugfixable.iter().find(|id| !spoken.contains(*id)).cloned();
+        return buckets.bugfixable.iter().find(|b| !spoken.contains(&b.id)).map(|b| b.id.clone());
     }
     let free: Vec<cerebro_tui::model::Candidate> = buckets
         .candidates
@@ -5612,7 +5612,9 @@ mod main_tests {
         ]);
         buckets.candidates = [("ux".to_string(), vec![cerebro_tui::model::Candidate { id: "cb-u1".into(), priority: Some(2) }])].into_iter().collect();
         // What `assignable-beads` would print for this board (cb-f43t.2): the UX buffer counts it.
-        buckets.assignable = vec!["cb-p1".into(), "cb-p2".into(), "cb-p3".into()];
+        buckets.assignable = ["cb-p1", "cb-p2", "cb-p3"]
+            .map(|id| cerebro_tui::model::Candidate::new(id, Some(2)))
+            .to_vec();
         buckets
     }
 
@@ -6079,7 +6081,8 @@ mod main_tests {
     /// answer for them (cb-10d.1).
     fn planned_beads(n: usize) -> cerebro_tui::model::WorkBuckets {
         let mut buckets = planned_only(n);
-        buckets.assignable = (0..n).map(|i| format!("cb-p{i}")).collect();
+        buckets.assignable =
+            (0..n).map(|i| cerebro_tui::model::Candidate::new(format!("cb-p{i}"), Some(2))).collect();
         buckets
     }
 

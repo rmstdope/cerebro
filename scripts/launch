@@ -181,6 +181,9 @@ fi
 # its needles from it, and neither carries the text any more. See scripts/session-marker.sh.
 source "$here/session-marker.sh"
 
+# How a policy takes its bead, claim or assign, as `assign-bead' does it (cb-yb37).
+source "$here/bead-mode.sh"
+
 # Which tool this agent runs on, and on which model at which effort, is `.cerebro/agents.conf's
 # answer alone since cb-94y.2 - `scripts/agents-conf' is the one place that file is parsed and its
 # precedence decided, and its header is where the shape and the four answer lines are written down.
@@ -351,9 +354,9 @@ fi
 # carries newlines and a full stop.
 instruction="You are $name. Your agent definition ($role) is the whole of your instructions: follow it from
 the top, and start now rather than waiting to be spoken to."
-# cb-10d.2.1: an implementer's bead is claimed; a planning role's is assigned, never claimed.
+# cb-10d.2.1: a builder's bead is claimed; a UX agent's is assigned, never claimed.
 if [[ -n "$bead" ]]; then
-  if [[ "$role" == implementer ]]; then
+  if [[ "$(bead_mode_for_policy "$policy")" == claim ]]; then
     taken="claimed for"
   else
     taken="assigned to"

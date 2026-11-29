@@ -1515,7 +1515,7 @@ out="$(run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
   || fail "launch --bead: an assigned planning bead starts the session"
 grep -qF "Your bead is cb-x; it is already assigned to you." <<<"$out" \
   || fail "launch --bead: a planning role is told its bead is assigned, got: $out"
-grep -qF "already claimed" <<<"$out" && fail "launch --bead: a planning role is not told its bead is claimed"
+grep -qF "claimed for you" <<<"$out" && fail "launch --bead: a planning role is not told its bead is claimed"
 pass "a planning role launched with --bead is told the bead is assigned"
 
 # cb-9tnf: a UX agent's bead arrives with its startup brief already in the prompt, after the bead
@@ -1554,8 +1554,8 @@ for builder in "$bead_name" "$bugfixer_name"; do
     || fail "launch --bead: $builder starts with a brief"
   [[ "$(cat "$assign_log")" == "$builder cb-x" ]] \
     || fail "launch --bead: assign-bead saw $(cat "$assign_log" 2>/dev/null)"
-  grep -qF "Your bead is cb-x; it is already assigned to you." <<<"$out" \
-    || fail "launch --bead: the prompt names the bead, got: $out"
+  grep -qF "Your bead is cb-x; it is already claimed for you." <<<"$out" \
+    || fail "launch --bead: $builder is told its bead is claimed, got: $out"
   grep -q '^ARG:--bead$' <<<"$out" && fail "launch --bead: --bead is not passed to the agent CLI"
   [[ "$(cat "$builder_log")" == "$builder cb-x" ]] \
     || fail "launch --bead: producer-brief is called with the name and the bead, got: $(cat "$builder_log" 2>/dev/null)"

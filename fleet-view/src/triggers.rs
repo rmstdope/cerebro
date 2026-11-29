@@ -268,16 +268,13 @@ pub struct TriggerFacts {
     /// `planning_candidates`, roles in map order, first sighting kept (cb-10d.2.2). On the
     /// evaluation line; the P0 arm itself reads the role's own first candidate.
     pub p0_unplanned: Vec<String>,
-    /// `(id, updated_at)` for each `ux` candidate, the revision taken from `unplanned`, so a bead
-    /// returned from a later stage breaks the UX unchanged-work guard even when its id is unchanged.
-    pub undesigned_revisions: Vec<(String, Option<DateTime<Utc>>)>,
     /// Each planning role's candidates as the work reader listed them, in the scripts' order,
     /// minus every id in `spoken_for`. A role the reader was not asked about is absent. What the
     /// view hands a planning session (`bead_for`) and what its condition reads are this one list,
     /// so a session is never started for a bead it cannot be given (cb-10d.2.2).
     pub planning_candidates: BTreeMap<String, Vec<Candidate>>,
     /// How many beads the next producer could be handed - the `ux` role's own buffer. It is the
-    /// length of `assignable_ids`, which is `scripts/assignable-beads`' answer minus what is
+    /// length of `assignable`, which is `scripts/assignable-beads`' answer minus what is
     /// spoken for: ranked, unblocked, `ux:agreed` or `ux:none`, the second look excluded, planned
     /// rework included. Counting the Ready-to-produce bucket instead let a backlog of unranked
     /// `ux:none` beads read as a full buffer while no producer could be started (cb-f43t.2).
@@ -287,14 +284,13 @@ pub struct TriggerFacts {
     /// The beads the next producer start may be handed: `WorkBuckets::assignable` minus every
     /// bead already spoken for (`spoken_for`), in the script's order. `take` removes one handed out
     /// earlier in the same tick.
-    pub assignable_ids: Vec<String>,
+    pub assignable: Vec<Candidate>,
     /// The beads the next bugfixer start may be handed: `WorkBuckets::bugfixable` minus every
     /// bead already spoken for (`spoken_for`), in the script's order. `take` removes one handed
     /// out earlier in the same tick.
-    pub bugfixable_ids: Vec<String>,
-    /// Ids of the unplanned, unparked beads at priority 4, sorted, so the same set in a different
-    /// bucket order is the same set.
-    pub unranked_ids: Vec<String>,
+    pub bugfixable: Vec<Candidate>,
+    /// The unplanned, unparked beads at priority 4, sorted by id (`unranked`).
+    pub unranked: Vec<Candidate>,
     /// Beads merged and not yet verified.
     pub merged_unverified: usize,
     /// Beads in any OPEN bucket - paused included - carrying `verdict:stale`. Paused included
@@ -308,8 +304,7 @@ pub struct TriggerFacts {
     /// `working` all count.
     pub implementers: usize,
     /// The buffer multiple this project declares (`UX_MULTIPLE_KEY`), 1 when it declares
-    /// none. Read once at startup, never per tick - so it is deliberately absent from
-    /// `Fingerprint::Ux`, which compares only what can move under a running view.
+    /// none. Read once at startup, never per tick.
     pub ux_multiple: usize,
     /// What the `gh` reader has to say this tick, for the whole fleet. Per-role filtering happens
     /// in `trigger`, because "what moved" is measured against the role's own last pass - which is
@@ -332,23 +327,28 @@ fn stale(labels: &[String]) -> bool {
     labels.iter().any(|l| l == STALE_VERDICT_LABEL)
 }
 
-/// The unplanned, unparked beads at priority 4, sorted.
+/// The unplanned, unparked beads at priority 4, sorted by id.
 ///
 /// Sorted so the same set in a different bucket order is the same set
 /// (`cerebro--trigger-context`'s own note). Extracted from `TriggerFacts::derive` in cb-kcs.5.2
 /// because the triage path needs exactly this set from exactly these buckets and nothing else -
 /// and a second copy of the rule is a set the two could disagree about. Since cb-lz5.1 it reads
 /// BOTH open unplanned buckets: a P4 carrying `ux:agreed` is still a bead nobody has ranked.
-pub fn unranked_ids(buckets: &WorkBuckets) -> Vec<String> {
-    let mut ids: Vec<String> = buckets
+fn unranked(buckets: &WorkBuckets) -> Vec<Candidate> {
+    let mut beads: Vec<Candidate> = buckets
         .unplanned
         .iter()
         .chain(buckets.ux_agreed.iter())
         .filter(|bead| !parked(&bead.labels) && bead.priority == Some(4))
-        .map(|bead| bead.id.clone())
+        .map(|bead| Candidate { updated_at: bead.updated_at, ..Candidate::new(bead.id.clone(), bead.priority) })
         .collect();
-    ids.sort();
-    ids
+    beads.sort_by(|a, b| a.id.cmp(&b.id));
+    beads
+}
+
+/// The ids of `unranked`, which is all the triage path says and compares.
+pub fn unranked_ids(buckets: &WorkBuckets) -> Vec<String> {
+    unranked(buckets).into_iter().map(|bead| bead.id).collect()
 }
 
 impl TriggerFacts {
@@ -365,18 +365,15 @@ impl TriggerFacts {
         gh: GhAnswer,
         ux_multiple: usize,
     ) -> Self {
-        let assignable_ids: Vec<String> = buckets
-            .assignable
-            .iter()
-            .filter(|bead| !spoken_for.contains(&bead.id))
-            .map(|bead| bead.id.clone())
-            .collect();
+        let free = |list: &[Candidate]| -> Vec<Candidate> {
+            list.iter().filter(|c| !spoken_for.contains(&c.id)).cloned().collect()
+        };
+        let assignable = free(&buckets.assignable);
         let planned: Vec<_> = buckets
             .planned
             .iter()
             .filter(|bead| !parked(&bead.labels))
             .collect();
-        let unranked_ids = unranked_ids(buckets);
         // Not `paused`: `second-look-beads` skips `human`, so a parked stale bead is not on the
         // list this count starts her for (cb-0elv.3).
         let stale_verdicts = [
@@ -395,10 +392,7 @@ impl TriggerFacts {
         let planning_candidates: BTreeMap<String, Vec<Candidate>> = buckets
             .candidates
             .iter()
-            .map(|(role, list)| {
-                let free = list.iter().filter(|c| !spoken_for.contains(&c.id)).cloned().collect();
-                (role.clone(), free)
-            })
+            .map(|(role, list)| (role.clone(), free(list)))
             .collect();
         let mut p0_unplanned: Vec<String> = Vec::new();
         for candidate in planning_candidates.values().flatten() {
@@ -406,36 +400,14 @@ impl TriggerFacts {
                 p0_unplanned.push(candidate.id.clone());
             }
         }
-        let undesigned_revisions = planning_candidates
-            .get("ux")
-            .map(|list| {
-                list.iter()
-                    .map(|c| {
-                        let revision = buckets
-                            .unplanned
-                            .iter()
-                            .find(|bead| bead.id == c.id)
-                            .and_then(|bead| bead.updated_at);
-                        (c.id.clone(), revision)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-
         Self {
             p0_unplanned,
-            undesigned_revisions,
             planning_candidates,
             planned: planned.len(),
-            ux_agreed: assignable_ids.len(),
-            assignable_ids,
-            bugfixable_ids: buckets
-                .bugfixable
-                .iter()
-                .filter(|bead| !spoken_for.contains(&bead.id))
-                .map(|bead| bead.id.clone())
-                .collect(),
-            unranked_ids,
+            ux_agreed: assignable.len(),
+            assignable,
+            bugfixable: free(&buckets.bugfixable),
+            unranked: unranked(buckets),
             merged_unverified: buckets.merged.len(),
             stale_verdicts,
             second_look: buckets.second_look.len(),
@@ -479,67 +451,64 @@ pub struct AgentFacts<'a> {
     pub last_fingerprint: Option<&'a Fingerprint>,
 }
 
-/// Everything a role's condition rules read out of `TriggerFacts`, and nothing else.
+/// The work a pass found: each bead in its role's queue, with its revision.
 ///
-/// The port of `cerebro--trigger-fingerprint`. It carries IDS and not only counts: a UX agent
-/// that agrees one bead while another arrives leaves every count where it was, and "nothing changed"
-/// would then be wrong in the one direction that costs the fleet work.
-///
-/// `None` for a role with no condition rules, and that is load-bearing rather than incidental.
-/// cb-kcs.4.3's roles start on a clock, and what they watch moves outside this fleet, so the
-/// fleet looking unchanged is evidence of nothing about them and they must never be held here.
-///
-/// The verifier is `None` for a different reason: an unchanged count is not evidence that its
-/// work cannot be done. A pass ends with beads unverified because the sitting ended or the
-/// navigator said "later", and either way those beads are reason enough to start again. Its
-/// wake interval, not this guard, is what keeps it from starting too often.
+/// ONE rule for every guarded role (cb-nlya): the work changed if a bead came, went, or was
+/// written to by anything but the pass itself (`still_holds`). Not a per-role pick of facts - that was fixed five times by adding the field it had
+/// left out, and one of those fields was later dropped again (d0102cf, 8226b9b). Order and counts
+/// are deliberately absent: whatever moves them writes a bead or changes the set.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Fingerprint {
-    Producer {
-        assignable_ids: Vec<String>,
-    },
-    Bugfixer {
-        bugfixable_ids: Vec<String>,
-    },
-    Orchestrator {
-        unranked_ids: Vec<String>,
-    },
-    Ux {
-        ux_agreed: usize,
-        implementers: usize,
-        candidates: Vec<(String, Option<u8>)>,
-        undesigned_revisions: Vec<(String, Option<DateTime<Utc>>)>,
-    },
+pub struct Fingerprint {
+    work: BTreeMap<String, Option<DateTime<Utc>>>,
+    handed: Option<String>,
 }
 
-/// Every candidate of ROLE with its priority, in the script's order.
-fn candidate_pairs(facts: &TriggerFacts, role: &str) -> Vec<(String, Option<u8>)> {
-    facts
-        .planning_candidates
-        .get(role)
-        .map(|list| list.iter().map(|c| (c.id.clone(), c.priority)).collect())
-        .unwrap_or_default()
+impl Fingerprint {
+    /// The print of a pass handed BEAD, or of one handed none.
+    pub fn handed(self, bead: Option<&str>) -> Self {
+        Self { handed: bead.map(str::to_string), ..self }
+    }
+
+    /// Is NOW still the work this pass found, the pass having ENDED then? The same beads, each at
+    /// the revision found, or at a later one the pass may have written itself: dated no later than
+    /// the end, on the bead it was handed - the claim it was started with, a give-back of it
+    /// untouched. A pass handed no bead (Cerebro's) walks its whole queue, so for it that is any
+    /// bead. Everything else is news: a bead returned afterwards, and one somebody else ranked or
+    /// returned while the pass ran.
+    fn still_holds(&self, now: &Fingerprint, ended: DateTime<Utc>) -> bool {
+        self.work.len() == now.work.len()
+            && now.work.iter().all(|(id, revision)| {
+                let may_be_its_own = self.handed.as_ref().is_none_or(|handed| handed == id);
+                self.work.get(id).is_some_and(|found| {
+                    found == revision || (may_be_its_own && revision.is_some_and(|at| at <= ended))
+                })
+            })
+    }
+}
+
+/// The queue ROLE's guard watches, and the one place that names it.
+///
+/// `None` for a role with no guard, and that is load-bearing rather than incidental. cb-kcs.4.3's
+/// roles start on a clock, and what they watch moves outside this fleet, so the fleet looking
+/// unchanged is evidence of nothing about them and they must never be held here. The verifier has
+/// none for a different reason: unchanged work is not evidence that it cannot be done. A pass ends
+/// with beads unverified because the sitting ended or the navigator said "later", and either way
+/// those beads are reason enough to start again. Its wake interval, not this guard, is what keeps
+/// it from starting too often.
+fn queue<'a>(role: &str, facts: &'a TriggerFacts) -> Option<&'a [Candidate]> {
+    match role {
+        "producer" => Some(&facts.assignable),
+        "bugfixer" => Some(&facts.bugfixable),
+        "orchestrator" => Some(&facts.unranked),
+        "ux" => Some(facts.planning_candidates.get(role).map_or(&[], Vec::as_slice)),
+        _ => None,
+    }
 }
 
 pub fn fingerprint(role: &str, facts: &TriggerFacts) -> Option<Fingerprint> {
-    match role {
-        "producer" => Some(Fingerprint::Producer {
-            assignable_ids: facts.assignable_ids.clone(),
-        }),
-        "bugfixer" => Some(Fingerprint::Bugfixer {
-            bugfixable_ids: facts.bugfixable_ids.clone(),
-        }),
-        "orchestrator" => Some(Fingerprint::Orchestrator {
-            unranked_ids: facts.unranked_ids.clone(),
-        }),
-        "ux" => Some(Fingerprint::Ux {
-            ux_agreed: facts.ux_agreed,
-            implementers: facts.implementers,
-            candidates: candidate_pairs(facts, role),
-            undesigned_revisions: facts.undesigned_revisions.clone(),
-        }),
-        _ => None,
-    }
+    let queue = queue(role, facts)?;
+    let work = queue.iter().map(|c| (c.id.clone(), c.updated_at)).collect();
+    Some(Fingerprint { work, handed: None })
 }
 
 /// Why this role should start now - the sentence the header notice carries after the em dash -
@@ -614,12 +583,12 @@ fn condition(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> Option<String> {
             (facts.merged_unverified > 0)
                 .then(|| format!("{} merged, unverified", facts.merged_unverified))
         }
-        "producer" => (!facts.assignable_ids.is_empty())
-            .then(|| format!("{} UX-agreed, unclaimed", facts.assignable_ids.len())),
-        "bugfixer" => (!facts.bugfixable_ids.is_empty())
-            .then(|| format!("{} bugfix candidate{}", facts.bugfixable_ids.len(), if facts.bugfixable_ids.len() == 1 { "" } else { "s" })),
-        "orchestrator" => (!facts.unranked_ids.is_empty())
-            .then(|| format!("{} unranked", facts.unranked_ids.len())),
+        "producer" => (!facts.assignable.is_empty())
+            .then(|| format!("{} UX-agreed, unclaimed", facts.assignable.len())),
+        "bugfixer" => (!facts.bugfixable.is_empty())
+            .then(|| format!("{} bugfix candidate{}", facts.bugfixable.len(), if facts.bugfixable.len() == 1 { "" } else { "s" })),
+        "orchestrator" => (!facts.unranked.is_empty())
+            .then(|| format!("{} unranked", facts.unranked.len())),
         // First true wins, and the order is who is waiting: an issue is a person, a linked bead
         // is the fleet's own bookkeeping.
         "user-feedback" => {
@@ -654,7 +623,7 @@ fn condition(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> Option<String> {
 ///
 /// The record is the queue as the pass FOUND it, the bead it was handed included (cb-r9ac). A
 /// pass that closes that bead therefore reads as changed, and one that gives it back untouched
-/// as unchanged; a record taken after the hand-off cannot tell the two apart and held the only
+/// as unchanged (`Fingerprint::still_holds`); a record taken after the hand-off cannot tell the two apart and held the only
 /// bugfixer while three candidates waited.
 fn unchanged(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> bool {
     let (Some(last), Some(now_print)) = (agent.last_fingerprint, fingerprint(agent.role, facts))
@@ -664,7 +633,7 @@ fn unchanged(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> bool {
     let (Some(started), Some(ended)) = (agent.started_at, agent.ended_at) else {
         return false;
     };
-    *last == now_print && ended > started
+    ended > started && last.still_holds(&now_print, ended)
 }
 
 /// Whether ROLE's condition WAS true and the unchanged-work guard is what dropped it.
@@ -842,12 +811,12 @@ pub fn standby_label(
 
 /// The bead the next producer start is given: the first assignable one, or `None`.
 pub fn next_bead(facts: &TriggerFacts) -> Option<&str> {
-    facts.assignable_ids.first().map(String::as_str)
+    facts.assignable.first().map(|c| c.id.as_str())
 }
 
 /// The bead the next bugfixer start is given: the first bugfix candidate, or `None`.
 pub fn next_bugfix(facts: &TriggerFacts) -> Option<&str> {
-    facts.bugfixable_ids.first().map(String::as_str)
+    facts.bugfixable.first().map(|c| c.id.as_str())
 }
 
 /// Whether ROLE is started with a bead the view picked: builders and the planning roles.
@@ -874,11 +843,11 @@ pub fn bead_for<'a>(facts: &'a TriggerFacts, role: &str) -> Option<&'a str> {
 }
 
 impl TriggerFacts {
-    /// Remove ID from `assignable_ids` and from every planning role's candidates: a bead handed
+    /// Remove ID from `assignable`, `bugfixable` and from every planning role's candidates: a bead handed
     /// out earlier in THIS tick is not handed again, to any role.
     pub fn take(&mut self, id: &str) {
-        self.assignable_ids.retain(|candidate| candidate != id);
-        self.bugfixable_ids.retain(|candidate| candidate != id);
+        self.assignable.retain(|candidate| candidate.id != id);
+        self.bugfixable.retain(|candidate| candidate.id != id);
         for list in self.planning_candidates.values_mut() {
             list.retain(|candidate| candidate.id != id);
         }
@@ -1051,11 +1020,13 @@ pub fn start_decision(
                     // Unreachable while each such condition requires a bead; harmless if not.
                     StartAction::Hold
                 } else {
+                    let fingerprint =
+                        fingerprint(agent.role, facts).map(|print| print.handed(bead.as_deref()));
                     StartAction::Start {
                         reason,
                         bead,
                         failures: if failed { failures + 1 } else { 0 },
-                        fingerprint: fingerprint(agent.role, facts),
+                        fingerprint,
                     }
                 }
             }
@@ -1155,29 +1126,40 @@ impl StartLedger {
     /// Absorb the revision the view's own give-back gave a bead into the fingerprint of the pass
     /// it was given back from (cb-4yj4).
     ///
-    /// Unassigning a bead moves its `updated_at`, and the UX fingerprint carries that revision so
+    /// Unassigning a bead moves its `updated_at`, and every fingerprint carries that revision so
     /// a bead returned from a later stage breaks the unchanged-work guard. Left alone, the view's
     /// own give-back would read as such a return and start the row again on the very bead its
     /// pass left untouched.
     ///
     /// Settled against the first board that no longer shows the bead held by NAME
-    /// (`still_held(name, bead)` false), which is the board after the give-back: if it lists the
-    /// bead as a UX candidate, its revision there replaces the one the pass was started with; if
-    /// it does not, there is nothing to absorb and the note goes, so it can never swallow a later
-    /// return. Either way only a later write moves the revision again.
+    /// (`still_held(name, bead)` false), which is the board after the give-back: if a queue there
+    /// lists the bead, its revision replaces the one the pass was started with; if none does,
+    /// there is nothing to absorb and the note goes, so it can never swallow a later return.
+    /// Either way only a later write moves the revision again.
+    ///
+    /// The same replacement is made in every other fingerprint holding the revision NAME's pass
+    /// found: two builders that each gave one bead back would otherwise start each other on it for
+    /// ever. One that saw a different revision, or never saw the bead, is left alone.
     pub fn settle_given_back(&mut self, facts: &TriggerFacts, still_held: impl Fn(&str, &str) -> bool) {
         let fingerprints = &mut self.fingerprints;
         self.given_back.retain(|name, bead| {
             if still_held(name, bead) {
                 return true;
             }
-            let listed = facts.undesigned_revisions.iter().find(|(id, _)| id == bead);
-            if let (Some((_, now)), Some(Fingerprint::Ux { undesigned_revisions, .. })) =
-                (listed, fingerprints.get_mut(name))
-            {
-                for (id, revision) in undesigned_revisions.iter_mut() {
-                    if id == bead {
-                        *revision = *now;
+            let Some(&found) = fingerprints.get(name).and_then(|print| print.work.get(bead)) else {
+                return false;
+            };
+            // The first listing is taken: a bead on two queues (a P4 is Cerebro's and the UX
+            // script's) is one bead, at one revision.
+            let listed = [&facts.assignable, &facts.bugfixable, &facts.unranked]
+                .into_iter()
+                .chain(facts.planning_candidates.values())
+                .flatten()
+                .find(|c| c.id == *bead);
+            if let Some(listed) = listed {
+                for print in fingerprints.values_mut() {
+                    if let Some(revision) = print.work.get_mut(bead).filter(|r| **r == found) {
+                        *revision = listed.updated_at;
                     }
                 }
             }
@@ -1262,10 +1244,15 @@ mod tests {
     fn cands(list: &[(&str, Vec<(&str, u8)>)]) -> BTreeMap<String, Vec<Candidate>> {
         list.iter()
             .map(|(role, ids)| {
-                let row = |(id, p): &(&str, u8)| Candidate { id: id.to_string(), priority: Some(*p) };
+                let row = |(id, p): &(&str, u8)| Candidate::new(*id, Some(*p));
                 (role.to_string(), ids.iter().map(row).collect())
             })
             .collect()
+    }
+
+    /// A queue of IDS, each ranked P2 and carrying no revision.
+    fn queued(ids: &[&str]) -> Vec<Candidate> {
+        ids.iter().map(|id| Candidate::new(*id, Some(2))).collect()
     }
 
     fn agent_of(role: &str) -> AgentFacts<'_> {
@@ -1283,7 +1270,7 @@ mod tests {
             ],
             &[],
         );
-        assert_eq!(facts.unranked_ids, vec!["cb-p4".to_string()]);
+        assert_eq!(facts.unranked, vec![Candidate::new("cb-p4", Some(4))]);
         assert_eq!(facts.stale_verdicts, 1);
     }
 
@@ -1460,48 +1447,6 @@ mod tests {
         assert!(fingerprint("ux", &one).is_some());
         assert_eq!(fingerprint("planner", &one), None);
         assert_eq!(fingerprint("build-design", &one), None);
-    }
-
-    #[test]
-    fn a_returned_ux_bead_breaks_the_unchanged_work_guard() {
-        let queue = || vec![("ux", vec![("cb-u1", 2), ("cb-u2", 2)])];
-        let mut first_bead = bead("cb-u1", "open", &[], 2);
-        first_bead.updated_at = Some(at(0));
-        let mut second_bead = bead("cb-u2", "open", &[], 2);
-        second_bead.updated_at = Some(at(0));
-        let first = facts_for(vec![first_bead, second_bead], &queue());
-        let first_print = fingerprint("ux", &first).expect("the UX fingerprint exists");
-        let completed_pass = AgentFacts {
-            role: "ux",
-            started_at: Some(at(0)),
-            ended_at: Some(at(1)),
-            last_fingerprint: Some(&first_print),
-        };
-
-        assert_eq!(
-            trigger(&first, completed_pass, at(2)),
-            None,
-            "the unchanged candidate revisions retain the no-repeat guard"
-        );
-
-        let mut returned_bead = bead("cb-u2", "open", &[], 2);
-        returned_bead.updated_at = Some(at(2));
-        let returned = facts_for(
-            vec![
-                {
-                    let mut bead = bead("cb-u1", "open", &[], 2);
-                    bead.updated_at = Some(at(0));
-                    bead
-                },
-                returned_bead,
-            ],
-            &queue(),
-        );
-        assert_eq!(
-            trigger(&returned, completed_pass, at(3)),
-            Some("UX 0 of 2".to_string()),
-            "a newer revision makes the returned UX queue eligible again"
-        );
     }
 
     fn assignable_facts(assignable: &[&str], spoken: &[&str]) -> TriggerFacts {
@@ -1711,9 +1656,9 @@ mod tests {
         // What a UX agent may take is the candidate script's list, carried as it came.
         assert_eq!(
             facts.planning_candidates["ux"],
-            vec![Candidate { id: "cb-9zz".into(), priority: Some(0) }]
+            vec![Candidate::new("cb-9zz", Some(0))]
         );
-        assert_eq!(facts.unranked_ids, vec!["cb-rank".to_string()]);
+        assert_eq!(facts.unranked, vec![Candidate::new("cb-rank", Some(4))]);
         assert_eq!(facts.merged_unverified, 1);
         // A stale verdict on a bead nobody has parked; a parked one is the navigator's and is
         // not counted (cb-0elv.3), which `a_parked_stale_verdict_does_not_start_the_verifier` pins.
@@ -1749,14 +1694,27 @@ mod tests {
     /// P4 -> P2 ranking left the whole fingerprint identical and the unchanged-work guard held the
     /// start - observed holding for 45 minutes over one ranked bead.
     #[test]
-    fn ranking_a_bead_moves_the_ux_fingerprint() {
-        let unranked = facts_for(vec![], &[("ux", vec![("cb-agg", 4)])]);
-        let ranked = facts_for(vec![], &[("ux", vec![("cb-agg", 2)])]);
-
-        // Unranked: nothing a UX agent may be given, so the buffer rule does not fire at all.
-        assert_eq!(bead_for(&unranked, "ux"), None);
-        assert_eq!(bead_for(&ranked, "ux"), Some("cb-agg"));
-        assert_ne!(fingerprint("ux", &unranked), fingerprint("ux", &ranked));
+    fn ranking_a_bead_breaks_the_ux_hold_during_the_pass_or_after_it() {
+        let board = |agg: u8, revision: i64| {
+            let mut facts = facts_for(vec![], &[("ux", vec![("cb-x", 2), ("cb-agg", agg)])]);
+            let queue = facts.planning_candidates.get_mut("ux").unwrap();
+            queue[0].updated_at = Some(at(0));
+            queue[1].updated_at = Some(at(revision));
+            facts
+        };
+        // The pass was handed cb-x and ran from 0 to 10; Cerebro ranks cb-agg meanwhile.
+        let print = fingerprint("ux", &board(4, 0)).map(|p| p.handed(Some("cb-x")));
+        let after_pass = AgentFacts {
+            role: "ux",
+            started_at: Some(at(0)),
+            ended_at: Some(at(10)),
+            last_fingerprint: print.as_ref(),
+        };
+        assert!(held_by_unchanged_work(&board(4, 0), after_pass));
+        // `bd update --priority` moves the revision with the rank.
+        for ranked_at in [5, 30] {
+            assert!(!held_by_unchanged_work(&board(2, ranked_at), after_pass), "ranked at {ranked_at}");
+        }
     }
 
     /// The unranked rule, extracted so the triage path and `TriggerFacts::derive` cannot drift
@@ -1818,13 +1776,12 @@ mod tests {
     fn empty_facts() -> TriggerFacts {
         TriggerFacts {
             p0_unplanned: Vec::new(),
-            undesigned_revisions: Vec::new(),
             planning_candidates: BTreeMap::new(),
             ux_agreed: 0,
             planned: 0,
-            assignable_ids: Vec::new(),
-            bugfixable_ids: Vec::new(),
-            unranked_ids: Vec::new(),
+            assignable: Vec::new(),
+            bugfixable: Vec::new(),
+            unranked: Vec::new(),
             merged_unverified: 0,
             stale_verdicts: 0,
             second_look: 0,
@@ -1845,27 +1802,27 @@ mod tests {
             DateTime::from_timestamp(1_800_000_000 + seconds, 0).unwrap()
         }
 
-        fn ux_print(cb_ux: i64) -> Fingerprint {
-            Fingerprint::Ux {
-                ux_agreed: 0,
-                implementers: 1,
-                candidates: vec![("cb-ux".into(), Some(2)), ("cb-other".into(), Some(2))],
-                undesigned_revisions: vec![
-                    ("cb-ux".into(), Some(at(cb_ux))),
-                    ("cb-other".into(), Some(at(0))),
-                ],
-            }
+        /// A queue of BEADS, each with its revision.
+        fn revised(beads: &[(&str, i64)]) -> Vec<Candidate> {
+            beads
+                .iter()
+                .map(|(id, revision)| Candidate { updated_at: Some(at(*revision)), ..Candidate::new(*id, Some(2)) })
+                .collect()
         }
 
-        /// The board's UX queue: each bead listed with its revision.
+        /// The board's UX queue.
         fn listing(beads: &[(&str, i64)]) -> TriggerFacts {
-            TriggerFacts {
-                undesigned_revisions: beads
-                    .iter()
-                    .map(|(id, revision)| ((*id).to_string(), Some(at(*revision))))
-                    .collect(),
-                ..empty_facts()
-            }
+            let mut facts = empty_facts();
+            facts.planning_candidates.insert("ux".to_string(), revised(beads));
+            facts
+        }
+
+        fn print(beads: &[(&str, i64)]) -> Fingerprint {
+            fingerprint("ux", &listing(beads)).expect("the UX role is guarded")
+        }
+
+        fn ux_print(cb_ux: i64) -> Fingerprint {
+            print(&[("cb-ux", cb_ux), ("cb-other", 0)])
         }
 
         fn given_back_from_xavier() -> StartLedger {
@@ -1891,7 +1848,7 @@ mod tests {
         }
 
         #[test]
-        fn a_settled_give_back_absorbs_the_listed_revision_into_the_ux_fingerprint() {
+        fn a_settled_give_back_absorbs_the_listed_revision_into_the_fingerprint() {
             let mut ledger = given_back_from_xavier();
             ledger.settle_given_back(&listing(&[("cb-ux", 30), ("cb-other", 40)]), |_, _| false);
             assert_eq!(
@@ -1920,16 +1877,43 @@ mod tests {
         }
 
         #[test]
-        fn a_give_back_with_no_ux_fingerprint_is_dropped() {
-            let producer = Fingerprint::Producer { assignable_ids: vec!["cb-ux".into()] };
+        fn a_give_back_with_no_fingerprint_naming_the_bead_is_dropped() {
             let mut ledger = StartLedger::default();
-            ledger.note_started("Cyclops", at(0), Some(producer.clone()));
+            ledger.note_started("Cyclops", at(0), Some(print(&[("cb-other", 0)])));
             ledger.note_given_back("Cyclops", "cb-ux");
             ledger.note_given_back("Rogue", "cb-ux"); // never started: no fingerprint at all
             ledger.settle_given_back(&listing(&[("cb-ux", 30)]), |_, _| false);
-            assert_eq!(ledger.fingerprint("Cyclops"), Some(&producer), "not a UX print: untouched");
+            assert_eq!(ledger.fingerprint("Cyclops"), Some(&print(&[("cb-other", 0)])), "untouched");
             assert_eq!(ledger.fingerprint("Rogue"), None, "no print is invented");
             assert!(ledger.given_back.is_empty());
+        }
+
+        #[test]
+        fn a_builders_give_back_is_absorbed_like_any_other() {
+            let mut facts = empty_facts();
+            facts.assignable = revised(&[("cb-a", 0)]);
+            let mut ledger = StartLedger::default();
+            ledger.note_started("Rogue", at(0), fingerprint("producer", &facts));
+            ledger.note_given_back("Rogue", "cb-a");
+            facts.assignable = revised(&[("cb-a", 30)]);
+            ledger.settle_given_back(&facts, |_, _| false);
+            assert_eq!(ledger.fingerprint("Rogue"), fingerprint("producer", &facts).as_ref());
+        }
+
+        /// Two holders that each gave cb-ux back would otherwise start each other on it for ever:
+        /// whoever saw what the giver saw takes the give-back's revision too.
+        #[test]
+        fn a_give_back_is_absorbed_by_every_pass_that_found_the_same_revision() {
+            let mut ledger = given_back_from_xavier();
+            ledger.note_started("Jean", at(0), Some(ux_print(0)));
+            ledger.note_started("Emma", at(0), Some(ux_print(-30)));
+            ledger.settle_given_back(&listing(&[("cb-ux", 30)]), |_, _| false);
+            assert_eq!(ledger.fingerprint("Jean"), Some(&ux_print(30)));
+            assert_eq!(
+                ledger.fingerprint("Emma"),
+                Some(&ux_print(-30)),
+                "a pass that saw another revision still has the return to see"
+            );
         }
 
         #[test]
@@ -1939,15 +1923,7 @@ mod tests {
             ledger.settle_given_back(&listing(&[("cb-ux", 30), ("cb-other", 40)]), |_, _| false);
             assert_eq!(
                 ledger.fingerprint("Xavier"),
-                Some(&Fingerprint::Ux {
-                    ux_agreed: 0,
-                    implementers: 1,
-                    candidates: vec![("cb-ux".into(), Some(2)), ("cb-other".into(), Some(2))],
-                    undesigned_revisions: vec![
-                        ("cb-ux".into(), Some(at(0))),
-                        ("cb-other".into(), Some(at(40))),
-                    ],
-                }),
+                Some(&print(&[("cb-ux", 0), ("cb-other", 40)])),
                 "one note per name: the later give-back is the one absorbed"
             );
         }
@@ -2022,14 +1998,14 @@ mod tests {
         );
 
         let mut planned = empty_facts();
-        planned.assignable_ids = vec!["cb-a".into(), "cb-b".into(), "cb-c".into()];
+        planned.assignable = queued(&["cb-a", "cb-b", "cb-c"]);
         assert_eq!(
             trigger(&planned, agent("producer"), at(0)),
             Some("3 UX-agreed, unclaimed".to_string())
         );
 
         let mut unranked = empty_facts();
-        unranked.unranked_ids = vec!["cb-a".into(), "cb-b".into(), "cb-c".into(), "cb-d".into()];
+        unranked.unranked = queued(&["cb-a", "cb-b", "cb-c", "cb-d"]);
         assert_eq!(
             trigger(&unranked, agent("orchestrator"), at(0)),
             Some("4 unranked".to_string())
@@ -2069,7 +2045,7 @@ mod tests {
     #[test]
     fn a_pass_that_changed_nothing_does_not_start_another() {
         let mut facts = empty_facts();
-        facts.assignable_ids = vec!["cb-a".into()];
+        facts.assignable = queued(&["cb-a"]);
         let print = fingerprint("producer", &facts).expect("a producer has one");
         let held = AgentFacts {
             role: "producer",
@@ -2081,7 +2057,7 @@ mod tests {
 
         // One more agreed bead is work the last pass did not see.
         let mut moved = facts.clone();
-        moved.assignable_ids.push("cb-b".into());
+        moved.assignable.push(Candidate::new("cb-b", Some(2)));
         assert_eq!(
             trigger(&moved, held, at(120)),
             Some("2 UX-agreed, unclaimed".to_string())
@@ -2091,7 +2067,7 @@ mod tests {
     #[test]
     fn a_launch_that_never_became_a_pass_is_not_held() {
         let mut facts = empty_facts();
-        facts.assignable_ids = vec!["cb-a".into()];
+        facts.assignable = queued(&["cb-a"]);
         let print = fingerprint("producer", &facts).expect("a producer has one");
         // Started, and no end recorded after it: the launch died before it became a pass.
         let never_ran = AgentFacts {
@@ -2114,7 +2090,7 @@ mod tests {
     #[test]
     fn a_newly_agreed_bead_breaks_the_producer_guard() {
         let mut before = empty_facts();
-        before.assignable_ids = vec!["cb-a".into()];
+        before.assignable = queued(&["cb-a"]);
         let print = fingerprint("producer", &before).expect("a producer has one");
         let held = AgentFacts {
             role: "producer",
@@ -2124,11 +2100,61 @@ mod tests {
         };
 
         let mut after = before.clone();
-        after.assignable_ids.push("cb-b".into());
+        after.assignable.push(Candidate::new("cb-b", Some(2)));
         assert_eq!(
             trigger(&after, held, at(120)),
             Some("2 UX-agreed, unclaimed".to_string())
         );
+    }
+
+    /// The rule every guarded role shares (cb-nlya), asked of every role in the policy table so
+    /// that retiring one cannot take the case with it: a bead that comes back under the same id
+    /// with a new revision is work the last pass did not see. From the board as read, through
+    /// `derive`, so the revision is proven to travel.
+    #[test]
+    fn a_bead_returned_under_the_same_id_breaks_every_roles_hold() {
+        let board = |revision: i64| {
+            let beads = [("cb-unranked", "open", 4), ("cb-merged", "closed", 2)]
+                .into_iter()
+                .map(|(id, status, priority)| {
+                    let mut bead = bead(id, status, &[], priority);
+                    bead.updated_at = Some(at(revision));
+                    bead
+                })
+                .collect();
+            let queued = |id: &str| Candidate { updated_at: Some(at(revision)), ..Candidate::new(id, Some(2)) };
+            let mut buckets = partition_beads(beads);
+            buckets.assignable = vec![queued("cb-build")];
+            buckets.bugfixable = vec![queued("cb-bug")];
+            buckets.candidates = [("ux".to_string(), vec![queued("cb-design")])].into_iter().collect();
+            let roster = roster(&[("Xavier", "ux"), ("Cyclops", "producer")]);
+            TriggerFacts::derive(&buckets, &roster, &BTreeSet::new(), |_| false, GhAnswer::Unanswered, 1)
+        };
+        let (found, returned) = (board(0), board(30));
+        let roles = include_str!("../../role-policies.tsv")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once('\t').map(|(role, _)| role));
+
+        let mut guarded = Vec::new();
+        for role in roles {
+            let Some(print) = fingerprint(role, &found) else { continue };
+            // What `start_decision` records: the print, and the bead the pass is handed, if any.
+            let print = print.handed(bead_for(&found, role));
+            guarded.push(role);
+            let after_pass = AgentFacts {
+                role,
+                started_at: Some(at(0)),
+                ended_at: Some(at(10)),
+                last_fingerprint: Some(&print),
+            };
+            assert!(held_by_unchanged_work(&found, after_pass), "{role}: an unchanged queue is held");
+            // A claim and a give-back by the pass itself move the revision too (FLV-11).
+            assert!(held_by_unchanged_work(&board(10), after_pass), "{role}: the pass's own write is held");
+            assert!(!held_by_unchanged_work(&returned, after_pass), "{role}: a new revision is held");
+            assert!(trigger(&returned, after_pass, at(3_000)).is_some(), "{role}: and starts it");
+        }
+        assert_eq!(guarded, ["bugfixer", "orchestrator", "producer", "ux"]);
     }
 
     #[test]
@@ -2323,7 +2349,7 @@ mod tests {
     #[test]
     fn a_start_is_recorded_with_what_triggered_it() {
         let mut facts = empty_facts();
-        facts.assignable_ids = vec!["cb-a".into()];
+        facts.assignable = queued(&["cb-a"]);
         let mut ledger = StartLedger::default();
         ledger.note_started("Rogue", at(10), fingerprint("producer", &facts));
         assert_eq!(ledger.started_at("Rogue"), Some(at(10)));
@@ -2842,7 +2868,7 @@ mod tests {
     /// Facts with BUGS as the bugfix queue and nothing else on the board.
     fn bug_queue(bugs: &[&str]) -> TriggerFacts {
         let mut facts = facts_for(Vec::new(), &[]);
-        facts.bugfixable_ids = bugs.iter().map(|id| id.to_string()).collect();
+        facts.bugfixable = queued(bugs);
         facts
     }
 
@@ -2879,7 +2905,7 @@ mod tests {
                 reason: "2 bugfix candidates".into(),
                 bead: Some("cb-a".into()),
                 failures: 0,
-                fingerprint: fingerprint("bugfixer", &facts),
+                fingerprint: fingerprint("bugfixer", &facts).map(|p| p.handed(Some("cb-a"))),
             }
         );
         assert_eq!(decision.guards.reason.as_deref(), Some("2 bugfix candidates"));
@@ -3033,7 +3059,7 @@ mod tests {
         };
         assert_eq!(
             print,
-            Some(Fingerprint::Bugfixer { bugfixable_ids: vec!["cb-a".into(), "cb-b".into()] })
+            fingerprint("bugfixer", &bug_queue(&["cb-a", "cb-b"])).map(|p| p.handed(Some("cb-a")))
         );
         // What the edge does with a launch that succeeded, in its order.
         facts.take(&bead);

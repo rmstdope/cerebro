@@ -2,7 +2,8 @@
 #
 # The one place the harness answers: "which beads may a producer be given?" - UX-agreed, or filed
 # as touching nothing a person sees. Prints a JSON array
-# of {id, priority} on stdout, sorted by priority ascending then by id.
+# of {id, priority, updated_at} on stdout, sorted by priority ascending then by id. `updated_at` is
+# the revision the fleet view compares to tell whether a bead has changed since a pass found it.
 #
 #     .cerebro/cerebro/scripts/assignable-beads
 #
@@ -66,7 +67,7 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg verifier_only_label "
       | select((.priority // 4) < 4)
       | without_verifier_only_label($verifier_only_label)
       | select(((.labels // []) | index($stage)) or ((.labels // []) | index($skip)))
-      | {id, priority} ] | sort_by(.priority, .id)' 2>/dev/null)"; then
+      | {id, priority, updated_at} ] | sort_by(.priority, .id)' 2>/dev/null)"; then
   echo "assignable-beads: bd ready did not print JSON this script can read" >&2
   exit 1
 fi

@@ -1000,7 +1000,7 @@ fn start_due(
                         serde_json::Value::from(facts.p0_unplanned.clone())
                     },
                 ),
-                ("p4_unranked", serde_json::Value::from(facts.unranked_ids.len())),
+                ("p4_unranked", serde_json::Value::from(facts.unranked.len())),
                 ("merged_unverified", serde_json::Value::from(facts.merged_unverified)),
                 ("stale_verdicts", serde_json::Value::from(facts.stale_verdicts)),
                 ("held_by_guard", flag(held_by_guard)),
@@ -5585,7 +5585,7 @@ mod main_tests {
             external_ref: None,
         }]);
         // What `stage-candidates ux` lists for that board (cb-10d.2.2).
-        buckets.candidates = [("ux".to_string(), vec![cerebro_tui::model::Candidate { id: "cb-a".into(), priority: Some(2) }])].into_iter().collect();
+        buckets.candidates = [("ux".to_string(), vec![cerebro_tui::model::Candidate::new("cb-a", Some(2))])].into_iter().collect();
         buckets
     }
 
@@ -5610,7 +5610,7 @@ mod main_tests {
             bead("cb-p3", vec!["ux:agreed".to_string()]),
             bead("cb-u1", Vec::new()),
         ]);
-        buckets.candidates = [("ux".to_string(), vec![cerebro_tui::model::Candidate { id: "cb-u1".into(), priority: Some(2) }])].into_iter().collect();
+        buckets.candidates = [("ux".to_string(), vec![cerebro_tui::model::Candidate::new("cb-u1", Some(2))])].into_iter().collect();
         // What `assignable-beads` would print for this board (cb-f43t.2): the UX buffer counts it.
         buckets.assignable = ["cb-p1", "cb-p2", "cb-p3"]
             .map(|id| cerebro_tui::model::Candidate::new(id, Some(2)))
@@ -5883,12 +5883,13 @@ mod main_tests {
             metadata: serde_json::Value::Null,
             external_ref: None,
         };
-        let ux_queue = || -> BTreeMap<String, Vec<cerebro_tui::model::Candidate>> {
-            [("ux".to_string(), vec![cerebro_tui::model::Candidate { id: "cb-u1".into(), priority: Some(2) }])].into_iter().collect()
+        let ux_queue = |updated_at| -> BTreeMap<String, Vec<cerebro_tui::model::Candidate>> {
+            let row = cerebro_tui::model::Candidate { updated_at: Some(updated_at), ..cerebro_tui::model::Candidate::new("cb-u1", Some(2)) };
+            [("ux".to_string(), vec![row])].into_iter().collect()
         };
         let mut previous_work =
             cerebro_tui::model::partition_beads(vec![previous_bead.clone()]);
-        previous_work.candidates = ux_queue();
+        previous_work.candidates = ux_queue(previous);
         let previous_facts = TriggerFacts::derive(
             &previous_work,
             &roster,
@@ -5908,7 +5909,7 @@ mod main_tests {
         previous_bead.updated_at = Some(now);
         let mut returned_work =
             cerebro_tui::model::partition_beads(vec![previous_bead]);
-        returned_work.candidates = ux_queue();
+        returned_work.candidates = ux_queue(now);
         let mut app = standby_app(
             supervising(),
             vec![staged_row("Xavier", "ux", RowState::Dead)],
@@ -5976,11 +5977,15 @@ mod main_tests {
         };
         let board = |bead: cerebro_tui::model::Bead, listed: bool| {
             let mut work = cerebro_tui::model::partition_beads(vec![bead]);
-            // `stage-candidates ux` lists a bead nobody holds, and only that.
+            // `stage-candidates ux` lists a bead nobody holds, and only that, with its revision.
+            let row = work.unplanned.first().map(|bead| cerebro_tui::model::Candidate {
+                updated_at: bead.updated_at,
+                ..cerebro_tui::model::Candidate::new("cb-ux", Some(2))
+            });
             work.candidates = [(
                 "ux".to_string(),
                 if listed {
-                    vec![cerebro_tui::model::Candidate { id: "cb-ux".into(), priority: Some(2) }]
+                    row.into_iter().collect()
                 } else {
                     Vec::new()
                 },
@@ -6158,7 +6163,7 @@ mod main_tests {
                 })
                 .collect(),
         );
-        buckets.candidates = [("ux".to_string(), vec![cerebro_tui::model::Candidate { id: "cb-a".into(), priority: Some(2) }, cerebro_tui::model::Candidate { id: "cb-b".into(), priority: Some(2) }])].into_iter().collect();
+        buckets.candidates = [("ux".to_string(), vec![cerebro_tui::model::Candidate::new("cb-a", Some(2)), cerebro_tui::model::Candidate::new("cb-b", Some(2))])].into_iter().collect();
         buckets
     }
 
@@ -6215,8 +6220,8 @@ mod main_tests {
         buckets.candidates = [(
             "ux".to_string(),
             vec![
-                cerebro_tui::model::Candidate { id: "cb-a".into(), priority: Some(2) },
-                cerebro_tui::model::Candidate { id: "cb-b".into(), priority: Some(2) },
+                cerebro_tui::model::Candidate::new("cb-a", Some(2)),
+                cerebro_tui::model::Candidate::new("cb-b", Some(2)),
             ],
         )]
         .into_iter()
@@ -6257,7 +6262,7 @@ mod main_tests {
         let mut buckets = short_buffer();
         buckets.candidates = [(
             "ux".to_string(),
-            vec![cerebro_tui::model::Candidate { id: "cb-a".into(), priority: Some(4) }],
+            vec![cerebro_tui::model::Candidate::new("cb-a", Some(4))],
         )]
         .into_iter()
         .collect();
@@ -9927,13 +9932,20 @@ mod main_tests {
         settle_gone(&mut host, "Rogue");
     }
 
+    /// The fingerprint of a producer pass that found BEAD alone on its queue.
+    fn producer_print(bead: &str) -> Option<cerebro_tui::triggers::Fingerprint> {
+        let mut work = cerebro_tui::model::partition_beads(Vec::new());
+        work.assignable = vec![cerebro_tui::model::Candidate::new(bead, Some(2))];
+        let facts = TriggerFacts::derive(&work, &[], &Default::default(), |_| false, triggers::GhAnswer::Unanswered, 1);
+        triggers::fingerprint("producer", &facts)
+    }
+
     /// Every start path records through `record_start`, so every shape a caller builds arms the
     /// name, notes the start in the ledger and writes one `start` line (cb-wklg; cb-op0 was a copy
     /// that did not arm). The table is the four callers' own argument shapes.
     #[test]
     fn record_start_records_every_start_shape() {
-        let fingerprint =
-            || Some(cerebro_tui::triggers::Fingerprint::Producer { assignable_ids: vec!["cb-a".into()] });
+        let fingerprint = || producer_print("cb-a");
         // (caller, role, bead, reason, found, clear_failures)
         let shapes: [(&str, &str, Option<&str>, Option<&str>, bool, bool); 5] = [
             ("start_due", "producer", Some("cb-a"), Some("work is waiting"), true, false),
@@ -10002,7 +10014,7 @@ mod main_tests {
         ledger.note_started(
             "Rogue",
             earlier,
-            Some(cerebro_tui::triggers::Fingerprint::Producer { assignable_ids: vec!["cb-old".into()] }),
+            producer_print("cb-old"),
         );
         start_given(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &implementer_roster(&["Rogue"]), now);
         assert!(host.is_live("Rogue"), "the given bead was started");

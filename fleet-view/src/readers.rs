@@ -1887,8 +1887,8 @@ mod tests {
         assert_eq!(
             work.candidates.get("ux"),
             Some(&vec![
-                model::Candidate { id: "cb-u".into(), priority: Some(0) },
-                model::Candidate { id: "cb-v".into(), priority: None },
+                model::Candidate::new("cb-u", Some(0)),
+                model::Candidate::new("cb-v", None),
             ])
         );
         assert!(!work.candidates.contains_key("planner"), "a role not asked for is absent");

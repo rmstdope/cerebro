@@ -999,17 +999,20 @@ pub struct WorkBuckets {
 }
 
 /// One row of a queue script - the planning role's (`stage-candidates ux`), `assignable-beads`
-/// or `bugfix-candidates` - in the script's own order: priority, then id. The scripts print whole
-/// bead rows; only these two fields are read.
+/// or `bugfix-candidates` - in the script's own order: priority, then id. Only these fields are
+/// read. `updated_at` is the bead's revision, what the unchanged-work guard compares
+/// (`triggers::Fingerprint`).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Candidate {
     pub id: String,
     pub priority: Option<u8>,
+    #[serde(default)]
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl Candidate {
     pub fn new(id: impl Into<String>, priority: Option<u8>) -> Self {
-        Self { id: id.into(), priority }
+        Self { id: id.into(), priority, updated_at: None }
     }
 }
 

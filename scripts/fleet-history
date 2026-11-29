@@ -7,7 +7,7 @@
 # this week, whether anything is stalled right now - is about durations. Turning transitions into
 # intervals is this script's whole job (ah-hiib.2).
 #
-#     scripts/fleet-history --json    [--since <when>] [--agent <name>]
+#     scripts/fleet-history --json    [--since <when>] [--agent <name>] [--phases]
 #     scripts/fleet-history --summary [--since <when>] [--agent <name>]
 #
 #   --json     one object per interval, on stdout, as a JSON array:
@@ -21,6 +21,15 @@
 #     to now. It is the interval that answers "is anything stalled right now", which is why it is
 #     reported rather than dropped - but do not average it in unknowingly, because it has not
 #     finished happening.
+#
+#   --phases   with --json only: each interval also carries the phases it went through, since a
+#     phase change inside one state does not end an interval (it is `changed:false`, below):
+#
+#     "phases":[{"phase":"design","from_ts":"…","to_ts":"…"},{"phase":"build","from_ts":"…","to_ts":null}]
+#
+#     In order, covering the interval end to end; the last of an open one has a null `to_ts`. Asked
+#     for rather than always there: fleet-cost and fleet-health hand the whole array to jq as one
+#     argument, which has a size limit.
 #
 #   --summary  one row per (agent, state), as a JSON array: `count`, `total_min`, `median_min`,
 #     `max_min`, and `open_min` - the length of that agent's currently-open interval when it is in
@@ -53,6 +62,13 @@
 # rather than a wait in progress. It is a bound, not a judgement: the transitions themselves are
 # still in the log for anyone who wants them.
 #
+# THE SAME BOUND HOLDS WHEN ONLY A FRESH SESSION CLOSED IT. Start that name again a week later and
+# its first line (`from: null`) ends the dead session's interval, which would otherwise become a
+# week of work. So an interval longer than the bound is dropped when nothing closed it from within
+# its own session: still open, or ended by a `from: null` line - unless it is a `waiting`, which was
+# the recorded end of a pass and abandoned nothing. An interval its own session closed keeps its
+# true length, however long: a question answered after two days waited two days.
+#
 #   --agent <name>   one agent only. This is the outlier question, which previously needed a
 #     GitHub API crawl.
 #
@@ -76,7 +92,8 @@
 #     staleness bound drops it.
 #
 # It fails LOUDLY - non-zero, a message on stderr, NOTHING on stdout - when a log line will not
-# parse or no log exists at all. A caller deciding whether anything has stalled must never read a
+# parse or no log exists at all - the second alone with exit 3, so that a caller can tell a project
+# nothing has been recorded for from a record that is broken (1). A caller deciding whether anything has stalled must never read a
 # broken query as "all clear"; that is `scripts/work-beads`' rule and the reason for it is the same.
 #
 # The log is under .cerebro/, which is git-ignored, so it is local to this machine and starts empty
@@ -110,18 +127,20 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
-  echo "usage: fleet-history --json|--summary [--since <when>] [--agent <name>]" >&2
+  echo "usage: fleet-history --json|--summary [--since <when>] [--agent <name>] [--phases]" >&2
   exit 2
 }
 
 mode=""
 since_arg="7d"
 agent=""
+phases=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --json)    mode="json"; shift ;;
     --summary) mode="summary"; shift ;;
+    --phases)  phases=true; shift ;;
     # `[[ $2 != --* ]]` so `--agent --json` is the typo it is rather than an agent called
     # `--json`, which would silently answer about nobody.
     --since)
@@ -135,9 +154,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$mode" ]] || usage
+[[ "$phases" == false || "$mode" == "json" ]] || usage
 
-# How long an interval may stay open before it is read as a session that ended rather than a wait
-# in progress. See the header. A day: an overnight `asking` still shows, and nothing else here
+# How long an interval nothing closed from within its session may be before it is read as a session
+# that ended rather than a wait. See the header. A day: an overnight `asking` still shows, and nothing else here
 # legitimately runs that long.
 STALE_OPEN_HOURS="${FLEET_HISTORY_STALE_OPEN_HOURS:-24}"
 
@@ -167,12 +187,13 @@ state_dir="$repo_root/.cerebro/state"
 # a failure, because a caller asking what the fleet has been doing must be told the record is
 # missing rather than handed an empty answer that looks like a quiet week.
 logs=()
-if [[ -f "$state_dir/transitions.1.jsonl" ]]; then logs+=("$state_dir/transitions.1.jsonl"); fi
-if [[ -f "$state_dir/transitions.jsonl" ]]; then logs+=("$state_dir/transitions.jsonl"); fi
+# `-e`, not `-f`: something at that path that cannot be read is a broken record, never a missing one.
+if [[ -e "$state_dir/transitions.1.jsonl" ]]; then logs+=("$state_dir/transitions.1.jsonl"); fi
+if [[ -e "$state_dir/transitions.jsonl" ]]; then logs+=("$state_dir/transitions.jsonl"); fi
 
 if [[ ${#logs[@]} -eq 0 ]]; then
   echo "fleet-history: no transition log under $state_dir - nothing has written one on this machine yet" >&2
-  exit 1
+  exit 3
 fi
 
 # Built into a variable and only printed on success, so a jq that dies half way through cannot
@@ -182,7 +203,8 @@ if ! out="$(cat "${logs[@]}" | jq -s -R \
       --argjson since "$since" \
       --argjson stale_open_minutes "$((STALE_OPEN_HOURS * 60))" \
       --arg agent "$agent" \
-      --arg mode "$mode" '
+      --arg mode "$mode" \
+      --argjson phases "$phases" '
 
   def round1: . * 10 | round / 10;
 
@@ -193,27 +215,34 @@ if ! out="$(cat "${logs[@]}" | jq -s -R \
       else ($s[$n / 2 - 1] + $s[$n / 2]) / 2
       end;
 
+  # One interval, from its boundary line .cur and the phases seen inside it, ending at $to (null
+  # while it is still open) after $minutes.
+  def interval($to; $minutes):
+    {agent: .cur.agent, state: .cur.to, phase: .cur.phase, bead: .cur.bead,
+     from_ts: .cur.ts, to_ts: $to, minutes: ($minutes | round1), open: ($to == null)}
+    + (if $phases then
+         .seen as $seen
+         | {phases: [range($seen | length) as $i
+                     | {phase: $seen[$i].phase, from_ts: $seen[$i].ts,
+                        to_ts: (if $i + 1 < ($seen | length) then $seen[$i + 1].ts else $to end)}]}
+       else {} end);
+
   # One agent every line of whose log has already been sorted by ts, folded into intervals.
   def pair:
-    reduce .[] as $l ({acc: [], cur: null};
-      if .cur == null then .cur = $l
+    reduce .[] as $l ({acc: [], cur: null, seen: []};
+      if .cur == null then .cur = $l | .seen = [$l]
       elif ($l.changed == true) or ($l.from == null) then
-        (.acc += [{
-            agent: .cur.agent, state: .cur.to, phase: .cur.phase, bead: .cur.bead,
-            from_ts: .cur.ts, to_ts: $l.ts,
-            minutes: (($l._e - .cur._e) / 60 | round1), open: false
-          }]
-         | .cur = $l)
+        # `abandoned`: closed by a fresh session, so nothing in its own session ever ended it.
+        (.acc += [interval($l.ts; ($l._e - .cur._e) / 60)
+                  + {abandoned: ($l.from == null and .cur.to != "waiting")}]
+         | .cur = $l | .seen = [$l])
+      elif $l.phase != .seen[-1].phase then .seen += [$l]
       else .
       end)
     # The tail. `waiting` is terminal - the fleet view ends the session half a minute after it is
     # written and nothing is logged after it - so it opens nothing.
     | .acc + (if .cur == null or .cur.to == "waiting" then []
-              else [{
-                agent: .cur.agent, state: .cur.to, phase: .cur.phase, bead: .cur.bead,
-                from_ts: .cur.ts, to_ts: null,
-                minutes: (($now - .cur._e) / 60 | round1), open: true
-              }]
+              else [interval(null; ($now - .cur._e) / 60) + {abandoned: true}]
               end);
 
   [ split("\n")[] | select(length > 0) | fromjson ]
@@ -227,7 +256,7 @@ if ! out="$(cat "${logs[@]}" | jq -s -R \
   # with its true length, as long as it was still running inside it. An open interval runs to now,
   # so it always is - what removes an abandoned one is the staleness bound, not the window.
   | map(select((if .open then $now else (.to_ts | fromdateiso8601) end) >= $since))
-  | map(select((.open | not) or (.minutes <= $stale_open_minutes)))
+  | map(select((.abandoned | not) or (.minutes <= $stale_open_minutes)) | del(.abandoned))
   | sort_by(.from_ts, .agent)
 
   | if $mode == "json" then .

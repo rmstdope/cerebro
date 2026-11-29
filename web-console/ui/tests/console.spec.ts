@@ -15,8 +15,18 @@ test("loads data and requests the event stream through Vite", async ({ page }) =
 
 const past = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `\u001b]7717;[{"t":"old ${from + i}"}]\u0007`).join("");
 const lines = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `line ${from + i}\r\n`).join("");
-async function hostSession(page: import("@playwright/test").Page, opening = "\u001b[8;5;40t" + lines(1, 50)) {
+
+// A negative is proven after a known number of polls, run on the page's clock rather than waited
+// out (cb-swd9). 500ms is the session's poll. Needs `page.clock.install()` before the page opens.
+async function polls(page: Page, count: () => number, more = 3) {
+  const target = count() + more;
+  await expect.poll(async () => { await page.clock.runFor(500); return count(); }, { intervals: [10] }).toBeGreaterThanOrEqual(target);
+}
+
+async function hostSession(page: Page, opening = "\u001b[8;5;40t" + lines(1, 50)) {
   let stream = opening;
+  // Polls asking from the end of the stream: the page has taken everything the log holds.
+  let caughtUp = 0;
   await page.route("/api/fleet", (route) =>
     route.fulfill({ json: { state: "fresh", value: [{ name: "Storm", role: "producer", state: "working", bead: "cb-1" }] } }),
   );
@@ -24,12 +34,13 @@ async function hostSession(page: import("@playwright/test").Page, opening = "\u0
     const query = new URL(route.request().url()).searchParams;
     const reset = !query.has("log");
     const from = reset ? 0 : Number(query.get("from"));
+    if (from === stream.length) caughtUp += 1;
     return route.fulfill({ json: { state: "live", log: "Storm.1-0-0.log", reset, data: stream.slice(from), offset: stream.length, more: false } });
   });
   await page.goto("/");
   await page.getByRole("button", { name: /Storm/ }).click();
   const region = page.getByRole("region", { name: "Storm session" });
-  return { rows: region.locator(".xterm-rows"), history: region.locator(".history"), screen: region.locator(".screen"), append: (text: string) => { stream += text; } };
+  return { rows: region.locator(".xterm-rows"), history: region.locator(".history"), screen: region.locator(".screen"), append: (text: string) => { stream += text; }, settle: () => polls(page, () => caughtUp) };
 }
 
 test("shows a running agent's session and follows new output at the bottom", async ({ page }) => {
@@ -42,6 +53,7 @@ test("shows a running agent's session and follows new output at the bottom", asy
 });
 
 test("keeps a scrolled-back session where the reader left it", async ({ page }) => {
+  await page.clock.install();
   const session = await hostSession(page);
   await expect(session.rows).toContainText("line 50");
 
@@ -50,7 +62,7 @@ test("keeps a scrolled-back session where the reader left it", async ({ page }) 
   await expect(session.rows).not.toContainText("line 50");
   const before = await session.rows.innerText();
   session.append(lines(51, 51));
-  await page.waitForTimeout(1500);
+  await session.settle();
 
   expect(await session.rows.innerText()).toBe(before);
 });
@@ -135,6 +147,8 @@ test("keeps history out of the way of a CLI on the normal screen", async ({ page
 test("starts history afresh with a new log", async ({ page }) => {
   const first = "\u001b[8;5;40t\u001b[?1049h" + past(1, 30) + "first log";
   const second = "\u001b[8;5;40t" + past(1, 4) + "\u001b[?1049hsecond log";
+  let followed = 0;
+  await page.clock.install();
   await page.route("/api/fleet", (route) =>
     route.fulfill({ json: { state: "fresh", value: [{ name: "Storm", role: "producer", state: "working", bead: "cb-1" }] } }),
   );
@@ -144,6 +158,7 @@ test("starts history afresh with a new log", async ({ page }) => {
     // The old log, then at once a new one that carries some of the same history.
     if (log === null) return route.fulfill({ json: { state: "live", log: "Storm.1-0-0.log", reset: true, data: first, offset: first.length, more: true } });
     if (log === "Storm.1-0-0.log") return route.fulfill({ json: { state: "live", log: "Storm.1-1-1.log", reset: true, data: second, offset: second.length, more: false } });
+    followed += 1;
     return route.fulfill({ json: { state: "live", log: "Storm.1-1-1.log", reset: false, data: second.slice(from), offset: second.length, more: false } });
   });
   await page.goto("/");
@@ -151,7 +166,7 @@ test("starts history afresh with a new log", async ({ page }) => {
   const region = page.getByRole("region", { name: "Storm session" });
 
   await expect(region.locator(".xterm-rows")).toContainText("second log");
-  await page.waitForTimeout(1000);
+  await polls(page, () => followed);
   await expect(region.locator(".history > div")).toHaveCount(4);
 });
 
@@ -302,6 +317,7 @@ test("the session's box is the size of its screen, and follows it when the pty r
 });
 
 test("the Follow switch reads and sets xterm's own scrollback on the normal screen", async ({ page }) => {
+  await page.clock.install();
   const session = await hostSession(page);
   const follow = page.getByRole("switch", { name: "Follow new output" });
   await expect(session.rows).toContainText("line 50");
@@ -316,7 +332,7 @@ test("the Follow switch reads and sets xterm's own scrollback on the normal scre
   await follow.click();
   await expect(follow).not.toBeChecked();
   session.append(lines(51, 60));
-  await page.waitForTimeout(1500);
+  await session.settle();
   await expect(session.rows).toContainText("line 50");
   await expect(session.rows).not.toContainText("line 60");
   await expect(follow).not.toBeChecked();
@@ -326,13 +342,14 @@ test("the Follow switch reads and sets xterm's own scrollback on the normal scre
 });
 
 test("Follow off holds even before the session has any scrollback", async ({ page }) => {
+  await page.clock.install();
   const session = await hostSession(page, "\u001b[8;5;40t" + lines(1, 2));
   const follow = page.getByRole("switch", { name: "Follow new output" });
   await expect(session.rows).toContainText("line 2");
 
   await follow.click();
   session.append(lines(3, 20));
-  await page.waitForTimeout(1500);
+  await session.settle();
 
   await expect(follow).not.toBeChecked();
   await expect(session.rows).not.toContainText("line 20");
@@ -671,9 +688,12 @@ test("what the screen answers the CLI's queries is not typed into the agent", as
 
   await page.getByRole("region", { name: "Storm session" }).locator(".xterm-screen").click();
   await page.keyboard.type("x");
-  await page.waitForTimeout(700);
 
-  expect(typed.join("")).toBe("x");
+  // Input goes one request at a time in the order typed, so an answer typed into the agent would
+  // arrive before the x, or between it and the y.
+  await expect.poll(() => typed.join("")).toBe("x");
+  await page.keyboard.type("y");
+  await expect.poll(() => typed.join("")).toBe("xy");
 });
 
 test("a long paste is typed in pieces, in order, and what is refused says so", async ({ page }) => {
@@ -807,8 +827,9 @@ test("a cancelled kill asks nothing of the fleet view", async ({ page }) => {
   await page.keyboard.press("Escape");
 
   await expect(page.getByRole("dialog")).toBeHidden();
-  await page.waitForTimeout(300);
-  expect(asked).toEqual([]);
+  // A key that asks at once: a kill the cancel had sent would be on record before it.
+  await page.keyboard.press("f");
+  await expect.poll(() => asked.map(item => item.path)).toEqual(["/api/agents/Storm/finish"]);
 });
 
 test("keys typed into a session are the session's, not the page's", async ({ page }) => {

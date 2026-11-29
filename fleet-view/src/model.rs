@@ -967,12 +967,15 @@ pub struct WorkBuckets {
     /// against her own last pass. It must come off the raw list: a bead whose verification has
     /// settled appears in NO bucket, and a RELEASED comment is still owed on its issue.
     pub linked: Vec<LinkedBead>,
-    /// The ids a producer may be handed, in `scripts/assignable-beads`' order (priority, then
-    /// id). `partition_beads` leaves it empty; `readers::read_work` fills it (cb-10d.1).
-    pub assignable: Vec<String>,
-    /// The ids a bugfixer may be handed, in `scripts/bugfix-candidates`' order (priority, then
-    /// id). `partition_beads` leaves it empty; `readers::read_work` fills it.
-    pub bugfixable: Vec<String>,
+    /// The beads a producer may be handed, in `scripts/assignable-beads`' order (priority, then
+    /// id). `partition_beads` leaves it empty; `readers::read_work` fills it (cb-10d.1). Each
+    /// keeps its priority so a priority key can reorder the queue before the board is read again
+    /// (cb-1nuk, `app::apply_pending_priority`).
+    pub assignable: Vec<Candidate>,
+    /// The beads a bugfixer may be handed, in `scripts/bugfix-candidates`' order (priority, then
+    /// id), each with its priority for `assignable`'s reason. `partition_beads` leaves it empty;
+    /// `readers::read_work` fills it.
+    pub bugfixable: Vec<Candidate>,
     /// The open beads that need Psylocke's second look, in `scripts/second-look-beads`' order.
     /// `partition_beads` leaves it empty; `readers::read_work` fills it.
     pub second_look: Vec<String>,
@@ -992,13 +995,19 @@ pub struct WorkBuckets {
     pub epics: BTreeMap<String, String>,
 }
 
-/// One row of the planning role's candidate script (`stage-candidates ux`),
-/// in the script's own order: priority, then id. The scripts print whole bead rows; only these two
-/// fields are read.
+/// One row of a queue script - the planning role's (`stage-candidates ux`), `assignable-beads`
+/// or `bugfix-candidates` - in the script's own order: priority, then id. The scripts print whole
+/// bead rows; only these two fields are read.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Candidate {
     pub id: String,
     pub priority: Option<u8>,
+}
+
+impl Candidate {
+    pub fn new(id: impl Into<String>, priority: Option<u8>) -> Self {
+        Self { id: id.into(), priority }
+    }
 }
 
 /// The script (relative to `scripts_dir`) and argv that list ROLE's candidates, or `None` for a

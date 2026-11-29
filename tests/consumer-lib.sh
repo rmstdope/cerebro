@@ -325,17 +325,19 @@ pass "place-scripts --copy copies the script and its libraries, executable"
 place_repo="$work_dir/place-repo"
 mkdir -p "$place_repo/tests/lib" "$place_repo/scripts"
 cp "$repo_root/tests/lib/place-scripts" "$place_repo/tests/lib/place-scripts"
-for lib in guarded braced first second; do : >"$place_repo/scripts/$lib.sh"; done
+for lib in guarded braced first second prefixed evaluated; do : >"$place_repo/scripts/$lib.sh"; done
 
 cat >"$place_repo/scripts/anywhere" <<'EOF'
 #!/usr/bin/env bash
 if ! source "$x/guarded.sh"; then exit 1; fi
 [ -n "$x" ] && . "${x}/braced.sh"
 source "$x/first.sh"; source "$x/second.sh" 2>/dev/null || true
+A=1 B="two words" source "$x/prefixed.sh"
+eval source "$x/evaluated.sh"
 EOF
 d="$work_dir/place-anywhere"
 "$place_repo/tests/lib/place-scripts" "$d" anywhere
-for lib in guarded braced first second; do
+for lib in guarded braced first second prefixed evaluated; do
   [[ -L "$d/$lib.sh" ]] || fail "place-scripts: did not place $lib.sh, sourced off the start of a line"
 done
 pass "place-scripts follows a sourced library wherever the source sits on the line"
@@ -360,6 +362,7 @@ for line in \
   'true && source "$x/$lib"' \
   'case $y in a) . ./first.sh ;; esac' \
   'source first.sh' \
+  'eval "source $x/first.sh"' \
   'source "$x/absent.sh"' \
   'source "$x/first.sh"; source "$lib"'; do
   n=$((n + 1))

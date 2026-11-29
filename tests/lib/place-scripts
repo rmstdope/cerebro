@@ -23,8 +23,9 @@
 # A source command is `source' or `.' in command position, anywhere on a line that is not a comment.
 # The one spelling it resolves is `"$var/.../lib"' (or `"${var}/.../lib"') with a literal `lib' that
 # is in `scripts/'; every other is refused rather than skipped. `.' counts only before something
-# that looks like a path, so that a jq program's `.' does not. Text that merely looks like a source,
-# in a heredoc or a trailing comment, is refused too.
+# that looks like a path, so that a jq program's `.' does not - which also means `. name' with a
+# bare name (no slash, quote, `$' or `.sh') is not seen. Text that merely looks like a source, in a
+# heredoc or a trailing comment, is refused too.
 #
 # Refusing an unknown name rather than placing nothing and exiting 0 is deliberate: the failure this
 # tool exists to kill is a fixture that places too little and dies later at a `source' line.
@@ -69,10 +70,16 @@ sourced_by() {
     }
     # Whether a command may start after <before>, the text of the line so far.
     function starts_command(before,   spaced) {
+      if (before ~ /(^|[[:space:];&|(){}!])eval[[:space:]]+["\047]$/) return 1
       spaced = sub(/[[:space:]]+$/, "", before)
+      # `name=value source ...` is still a command: look past the assignments.
+      while (spaced && match(before, /(^|[[:space:];&|(){}!])[A-Za-z_][A-Za-z_0-9]*=("[^"]*"|[^[:space:]"]*)$/)) {
+        before = substr(before, 1, RSTART + (substr(before, RSTART, 1) ~ /[A-Za-z_]/ ? -1 : 0))
+        sub(/[[:space:]]+$/, "", before)
+      }
       if (before == "" || before ~ /[;&|(){}!]$/) return 1
       sub(/^.*[[:space:];&|(){}!]/, "", before)
-      return spaced && before ~ /^(if|elif|while|until|then|do|else|time|command|builtin)$/
+      return spaced && before ~ /^(if|elif|while|until|then|do|else|time|command|builtin|eval)$/
     }
     /^[[:space:]]*#/ { next }
     {

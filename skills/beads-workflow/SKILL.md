@@ -255,21 +255,18 @@ and the orchestrator puts a drifted child back to its parent's priority on every
 When a bead is larger than one increment, split it into children wired with `bd dep add`; do not
 grow the parent.
 
-**Whoever closes the last child closes the parent**, walking up one level at a time:
+**Whoever closes the last child closes the parent**, walking up one level at a time. After the
+`bd close`, one call does the walk:
 
 ```bash
-bd show <id> --json | jq -r '(if type=="array" then .[0] else . end) | .parent // empty'
-bd children <parent> --json | jq -r '.[].status'        # closed children are included by default
-bd close <parent> --reason "All children closed; last was <id>"
-bd dolt push                                            # the parent's close travels like any other
+.cerebro/cerebro/scripts/close-parents <id>             # add the pull request number if one delivered it
+bd dolt push                                            # a parent's close travels like any other
 ```
 
-An empty first line means no parent, and the walk stops. The `if type=="array"` guard is there
-because `bd show --json` returns an array, and the wrong shape fails with
-`Cannot index array with string "parent"` — which reads like no parent and silently stops the walk.
-
-Every child `closed` is the whole test. Do not use `bd epic close-eligible`: it sweeps every
-eligible epic, including families you never touched.
+It prints `closed <parent>` for each it closed and `open <parent>: <ids>` where it stopped; a bead
+with no parent prints nothing. Every member of the family `closed` is the whole test, and an `event`
+bead is never a member. Do not use `bd epic close-eligible`: it sweeps every eligible epic,
+including families you never touched.
 
 ## GitHub bug-report bridge
 

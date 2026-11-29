@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#
+# Close the parents a delivered bead finishes (cb-kaey). Run from anywhere inside the consumer, once
+# <id> itself is closed; the caller pushes the board.
+#
+#     close-parents <id> [<pr>]
+#
+# Walks up from <id>: a parent whose every family member is closed is closed, naming pull request
+# <pr> in the reason when given. The family and the walk are `scripts/epic-family.sh`'s, which says
+# what is printed. Exit 0; 1 when the board cannot be read or written; 2 on a malformed call.
+
+set -euo pipefail
+
+if ! [[ ( $# -eq 1 || ( $# -eq 2 && "$2" =~ ^[0-9]+$ ) ) && -n "$1" && "$1" != -* ]]; then
+  echo "usage: close-parents <id> [<pr>]" >&2
+  exit 2
+fi
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$script_dir/epic-family.sh"
+root="$("$script_dir/consumer-root" --shared)"
+
+delivery=""
+if [[ $# -eq 2 ]]; then delivery=", delivered in PR #$2"; fi
+epic_family_close_parents "$root" "$1" "$delivery"

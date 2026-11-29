@@ -533,19 +533,18 @@ bd dolt push
 ```
 
 `git status --porcelain` prints nothing before `end-pass`, on every exit: the fleet view removes
-your tree only when nothing in it can be lost. **Close the parent too, when you were the last
-child**, with `bd close` and before the push:
+your tree only when nothing in it can be lost. **Close the parents too, where yours was the last
+open child**, after `bd close` and before the push:
 
 ```bash
-bd show <id> --json | jq -r '(if type=="array" then .[0] else . end) | .parent // empty'
-bd children <parent> --json | jq -r '.[].status'            # closed children are included by default
-bd close <parent> --reason "All children closed; last was <id>, delivered in PR #NN"
+.cerebro/cerebro/scripts/close-parents <id> <n>        # <n> is the pull request
 ```
 
-An empty first line means no parent. Close the parent only when **every** child reads `closed`,
-then repeat one level up; if the walk ran after the push, push again. A parent that plainly is not done stays open with `--append-notes`
-saying why; its scope is the navigator's. Say what you merged and anything the navigator should
-know, then finish: no second bead, no staying alive in case one appears.
+It prints `closed <parent>` for each parent it closed, walking up, and nothing for a bead with no
+parent; if you ran it after the push, push again. A parent it reports `open` is not done: where it
+plainly will not be, say why with `bd update <parent> --append-notes`; its scope is the
+navigator's. Exit 1 is a failed read or write: run it again. Say what you merged and anything the
+navigator should know, then finish: no second bead, no staying alive in case one appears.
 
 Never take another bead, alter agreed UX, or skip a failing test, review, or required check. Ask
 the navigator only for a genuine UX, scope, or approach decision; otherwise decide and record it.

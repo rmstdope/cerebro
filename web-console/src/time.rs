@@ -3,8 +3,9 @@
 //! A pure core over plain records - intervals, session marks and transcript events - and a
 //! small reading edge below it. The intervals are `scripts/fleet-history`'s: it alone pairs the
 //! transition log, so its rules - both log generations, heartbeats, the bound on a stretch a dead
-//! session left, a broken line failing the read - are this tab's too (cb-3a2z). Only `working` and `asking` time counts: `idle` and `waiting` are
-//! a session with nothing in hand. `asking` is the time spent waiting on the navigator.
+//! session left, a broken line failing the read - are this tab's too (cb-3a2z).
+//! Only `working` and `asking` time counts: `idle` and `waiting` are a session with nothing in
+//! hand. `asking` is the time spent waiting on the navigator.
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},

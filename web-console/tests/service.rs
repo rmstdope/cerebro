@@ -1374,7 +1374,6 @@ async fn only_this_console_may_rank_a_plain_bead_within_p0_to_p4() {
     }
 }
 
-/// The Time tab's read over a consumer at ROOT, with its kept transcripts in KEPT.
 /// A consumer that can answer `scripts/fleet-history` for real: a git tree with the script, and
 /// what it sources, mounted at `.cerebro/cerebro/scripts`.
 fn time_consumer() -> tempfile::TempDir {
@@ -1391,6 +1390,7 @@ fn time_consumer() -> tempfile::TempDir {
     root
 }
 
+/// The Time tab's read over a consumer at ROOT, with its kept transcripts in KEPT.
 async fn time(root: &std::path::Path, kept: &std::path::Path, query: &str) -> (StatusCode, serde_json::Value) {
     let response = ReadOnlyService::new(
         ReaderPaths {

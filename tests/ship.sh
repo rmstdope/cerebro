@@ -168,7 +168,10 @@ reset_stubs() {
 # `.cerebro` state and declarations cleared and the stubs reset each time. A case that changes git on
 # it fails the suite at the next `shared`.
 shared_consumer=""
-shared_git() { git -C "$shared_origin" for-each-ref && git -C "$shared_tree" status --porcelain --branch; }
+shared_git() {
+  git -C "$shared_origin" for-each-ref && git -C "$shared_tree" rev-parse HEAD &&
+    git -C "$shared_tree" status --porcelain --branch
+}
 shared() {
   if [[ -z "$shared_consumer" ]]; then
     fresh
@@ -538,7 +541,8 @@ for args in "--drawing" "--drawing Xavier cb-x 7 $head" "--drawing ship cb-x 7 $
 done
 pass "a malformed drawing hand-over exits 2"
 
-shared; ux_board; swept_now; hand_drawing
+# The merge gate is declared here: it is the navigator's say over builders' merges, not drawings.
+shared; ux_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; hand_drawing
 [[ $status -eq 0 ]] || fail "the drawing hand-over exited $status: $err"
 [[ "$(bead .assignee)" == ship && "$(bead .status)" == open ]] || fail "the bead is not open and held by ship: $(cat "$stub/board.json")"
 has mockup:shipping || fail "no mockup:shipping label"
@@ -549,7 +553,7 @@ has mockup:shipping || fail "no mockup:shipping label"
 [[ -e "$stub/pushed" ]] || fail "the board was not pushed"
 rm "$stub/pushed"; hand_drawing
 [[ $status -eq 0 && -e "$stub/pushed" ]] || fail "a repeated drawing hand-over did not just push: $status $err"
-pass "a drawing hand-over writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
+pass "a drawing hand-over, merge gate or not, writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
 
 drawing_refused() {
   hand_drawing

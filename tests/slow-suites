@@ -4,19 +4,21 @@
 #
 # Refresh from a main CI run's Bash suites log when a suite grows past ~10s or shrinks below it:
 #   gh run view <id> --log | grep -E 'ok +tests/' | sed -E 's/.*ok +tests\/([^ ]+) \(([0-9]+)s\)/\2 \1/' | sort -rn | awk '$1 >= 10'
-# Durations on ubuntu-latest, run 42858875027 (cb-yf8h's PR, 00d798f), every suite of 10s or more:
-fleet-role-triggers.sh   # 114s
-fleet-retry.sh           # 90s
-fleet-view-restart.sh    # 65s
-fleet-producer-start.sh  # 37s
-fleet-refused.sh         # 34s
-fleet-board.sh           # 31s
-launchers.sh             # 23s
-web-console.sh           # 19s
-fleet-keys.sh            # 19s
-fleet-launch.sh          # 18s
-launch-preflight.sh      # 14s
-install.sh               # 14s
-agent-state.sh           # 14s
-suite-runner.sh          # 13s
-fleet-one-window.sh      # 12s
+# Durations on ubuntu-latest, run 46227931860 (main, 1fa24b6), every suite of 10s or more, and
+# ux-deliver.sh, 9s there but 10-13s in four of the five runs before it:
+fleet-role-triggers.sh   # 83s
+fleet-retry.sh           # 41s
+fleet-refused.sh         # 30s
+ship.sh                  # 25s
+launchers.sh             # 24s
+fleet-view-restart.sh    # 20s
+fleet-keys.sh            # 18s
+fleet-producer-start.sh  # 17s
+fleet-launch.sh          # 17s
+install.sh               # 15s
+fleet-one-window.sh      # 13s
+producer-brief.sh        # 11s
+agent-state.sh           # 11s
+web-console.sh           # 10s
+label-routes.sh          # 10s
+ux-deliver.sh            # 9s

@@ -69,7 +69,7 @@ family; run cp-e.1.1 42
 pass "closes every parent whose last open member that was, past open events, naming the pull request"
 
 family; run cp-e.1.1
-[ "$(closed | head -n 1)" = "cp-e.1|All children closed; last was cp-e.1.1" ] || fail "without a pull request: $(closed)"
+[ "$(closed | sed -n 1p)" = "cp-e.1|All children closed; last was cp-e.1.1" ] || fail "without a pull request: $(closed)"
 pass "names no pull request when given none"
 
 family

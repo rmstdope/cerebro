@@ -4962,7 +4962,7 @@ mod tests {
                 bead("cb-ready", Some(1), "can start now"),
                 bead("cb-wait", Some(1), "blocked by dependency"),
             ],
-            assignable: vec![crate::model::Candidate::new("cb-ready", Some(2))],
+            assignable: vec![crate::model::Candidate::new("cb-ready", Some(1))],
             ..WorkBuckets::default()
         });
         let buffer = render(&app, 99, 40);

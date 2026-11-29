@@ -770,8 +770,8 @@ pub fn read_candidates(
 }
 
 /// The beads a builder ROLE may be handed, via `<scripts_dir>/assignable-beads` - the one place
-/// that rule lives (cb-10d.1). Ids in the script's order. A failure is returned as itself: an empty
-/// list would say there is nothing to build.
+/// that rule lives (cb-10d.1). Each bead's id and priority, in the script's order. A failure is
+/// returned as itself: an empty list would say there is nothing to build.
 pub fn read_assignable(
     paths: &ReaderPaths,
     commands: &dyn CommandRunner,
@@ -796,8 +796,8 @@ fn read_queue(
 }
 
 /// The beads a bugfixer may be handed, via `<scripts_dir>/bugfix-candidates`.
-/// Ids in the script's order. A failure is returned as itself: an empty list would say there is
-/// no bug to fix.
+/// Each bead's id and priority, in the script's order. A failure is returned as itself: an empty
+/// list would say there is no bug to fix.
 pub fn read_bugfixable(
     paths: &ReaderPaths,
     commands: &dyn CommandRunner,

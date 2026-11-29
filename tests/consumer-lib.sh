@@ -320,22 +320,86 @@ d="$work_dir/place-copy"
   || fail "--copy: root-hints.sh should be a real file too"
 pass "place-scripts --copy copies the script and its libraries, executable"
 
-# Every `source "$x/lib"' line in scripts/ must be one place-scripts follows. Read here with an
-# independent expression, so a change to the tool's extractor that stops seeing a real line goes
-# red rather than agreeing with itself.
+# A repository of its own, holding a copy of the tool: place-scripts reads the `scripts/' two
+# directories above itself, so this is how a spelling nobody ships is put in front of it.
+place_repo="$work_dir/place-repo"
+mkdir -p "$place_repo/tests/lib" "$place_repo/scripts"
+cp "$repo_root/tests/lib/place-scripts" "$place_repo/tests/lib/place-scripts"
+for lib in guarded braced first second prefixed evaluated; do : >"$place_repo/scripts/$lib.sh"; done
+
+cat >"$place_repo/scripts/anywhere" <<'EOF'
+#!/usr/bin/env bash
+if ! source "$x/guarded.sh"; then exit 1; fi
+[ -n "$x" ] && . "${x}/braced.sh"
+source "$x/first.sh"; source "$x/second.sh" 2>/dev/null || true
+A=1 B="two words" source "$x/prefixed.sh"
+eval source "$x/evaluated.sh"
+EOF
+d="$work_dir/place-anywhere"
+"$place_repo/tests/lib/place-scripts" "$d" anywhere
+for lib in guarded braced first second prefixed evaluated; do
+  [[ -L "$d/$lib.sh" ]] || fail "place-scripts: did not place $lib.sh, sourced off the start of a line"
+done
+pass "place-scripts follows a sourced library wherever the source sits on the line"
+
+cat >"$place_repo/scripts/lookalikes" <<'EOF'
+#!/usr/bin/env bash
+# then source "$(somewhere)/nothing.sh"
+local source="$1"
+echo "a source of $source is gone"
+jq -r '.[] | . as $b | . + {a: 1} | if . == null then . else . / 2 end | . // empty'
+  . | length
+EOF
+"$place_repo/tests/lib/place-scripts" "$work_dir/place-lookalikes" lookalikes \
+  || fail "place-scripts: it refused text that sources nothing"
+pass "place-scripts reads no source in a comment, a message or a jq program"
+
+n=0
+for line in \
+  'source "$(dirname "${BASH_SOURCE[0]}")/first.sh"' \
+  'if ! source $x/first.sh; then exit 1; fi' \
+  '  . "$lib"' \
+  'true && source "$x/$lib"' \
+  'case $y in a) . ./first.sh ;; esac' \
+  'source first.sh' \
+  'eval "source $x/first.sh"' \
+  'source "$x/absent.sh"' \
+  'source "$x/first.sh"; source "$lib"'; do
+  n=$((n + 1))
+  printf '#!/usr/bin/env bash\n%s\n' "$line" >"$place_repo/scripts/refused-$n"
+  d="$work_dir/place-refused-$n"
+  set +e
+  out="$("$place_repo/tests/lib/place-scripts" "$d" "refused-$n" 2>&1)"; status=$?
+  set -e
+  [[ $status -eq 2 ]] || fail "place-scripts: '$line' should exit 2, got $status: $out"
+  grep -qF "scripts/refused-$n:2:" <<<"$out" \
+    || fail "place-scripts: refusing '$line' should name script and line, got: $out"
+  [[ ! -e "$d/refused-$n" ]] || fail "place-scripts: it placed a script it refused"
+done
+pass "place-scripts refuses a source it cannot resolve, naming the script and the line"
+
+# Every `source "$x/lib"' in scripts/ must be one place-scripts follows, and nothing there may be
+# one it refuses. Read here with an independent expression, so a change to the tool's extractor
+# that stops seeing a real source goes red rather than agreeing with itself.
+all=()
 for f in "$repo_root"/scripts/*; do
   [[ -f "$f" ]] || continue
   s="$(basename "$f")"
-  libs="$(awk 'match($0, /^[[:space:]]*(source|\.)[[:space:]]+"\$[A-Za-z_][A-Za-z_0-9]*\/[^"]+"/) {
-                 t = substr($0, RSTART, RLENGTH); sub(/^.*\//, "", t); sub(/"$/, "", t); print t }' "$f")"
+  all+=("$s")
+  libs="$(awk '!/^[[:space:]]*#/ { line = $0
+                 while (match(line, /(source|\.)[[:space:]]+"\$[{]?[A-Za-z_][A-Za-z_0-9]*[}]?\/[^"]+"/)) {
+                   t = substr(line, RSTART, RLENGTH); line = substr(line, RSTART + RLENGTH)
+                   sub(/^.*\//, "", t); sub(/"$/, "", t); print t } }' "$f")"
   [[ -n "$libs" ]] || continue
   d="$work_dir/corpus-$s"
-  "$repo_root/tests/lib/place-scripts" "$d" "$s"
+  "$repo_root/tests/lib/place-scripts" "$d" "$s" || fail "place-scripts refused scripts/$s"
   while read -r lib; do
     [[ -n "$lib" ]] || continue
     [[ -e "$d/$lib" ]] || fail "place-scripts $s: did not place $lib, which $s sources"
   done <<<"$libs"
 done
+"$repo_root/tests/lib/place-scripts" "$work_dir/corpus-all" "${all[@]}" \
+  || fail "place-scripts refused a script in scripts/"
 pass "every sourced library in scripts/ is placed with the script that sources it"
 
 # --- what the library is allowed to need ----------------------------------------------------------------

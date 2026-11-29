@@ -163,7 +163,7 @@ This list includes:
 For each listed epic, list children and verify the family in one sweep once:
 
 ```bash
-bd children <epic-id> --json | jq -r '.[].id'
+.cerebro/cerebro/scripts/epic-family-members <epic-id>
 ```
 
 - A child already verified on its own is not verified again in the sweep; the sweep is for the

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#
+# The members of one epic's family, one id per line: what Psylocke verifies in a family sweep.
+#
+#     .cerebro/cerebro/scripts/epic-family-members <epic-id>
+#
+# Direct children, by the rule epic-family.sh holds. No output is a family with no members.
+#
+#   exit 0  the family printed
+#   exit 1  the board could not be read; nothing printed
+#   exit 2  usage error
+
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Which beads under an epic are its family: the rule tests/lib/epic-family.json holds.
+source "$script_dir/epic-family.sh"
+
+if [[ $# -ne 1 || -z "$1" || "$1" == -* ]]; then
+  echo "usage: epic-family-members <epic-id>" >&2
+  exit 2
+fi
+
+root="$("$script_dir/consumer-root" --shared 2>/dev/null)" || {
+  echo "epic-family-members: not in a git repository, or this copy of cerebro has no consumer" >&2
+  exit 1
+}
+
+children="$(epic_family_children "$root" "$1")" || exit 1
+jq -r '.[].id' <<<"$children"

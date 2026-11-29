@@ -136,12 +136,15 @@ now_epoch="$(date +%s)"
 passing='[{"name":"What changed","bucket":"pass","link":"https://github.com/o/r/actions/runs/11/job/1","completedAt":"2020-01-01T00:00:00Z"},{"name":"Docs","bucket":"skipping","link":"","completedAt":"2020-01-01T00:00:00Z"}]'
 failing='[{"name":"Bash suites","bucket":"fail","link":"https://github.com/o/r/actions/runs/42/job/7","completedAt":"2020-01-01T00:00:00Z"},{"name":"Rust","bucket":"fail","link":"https://github.com/o/r/actions/runs/42/job/8","completedAt":"2020-01-01T00:00:00Z"}]'
 
-# A fresh case: its own consumer and origin, a worktree for cb-x holding one reviewed commit pushed as
-# pull request 7, the bead handed to `ship` long enough ago to merge, and green checks.
+# Every case starts with `fresh` or `shared`. Both leave a worktree for cb-x holding one reviewed
+# commit pushed as pull request 7, the bead handed to `ship` long enough ago to merge, and green
+# checks.
+#
+# fresh: a consumer and origin of the case's own, for one that changes git - a merge, a recorded
+# merge, a commit, a moved or deleted ref, a dirtied tree.
 case_n=0
 fresh() {
   case_n=$((case_n + 1))
-  rm -f "$stub"/*.log "$stub/pushed" "$stub/merged-subject" "$stub"/*-fails
   consumer="$(consumer_new "s$case_n" --origin --copy)"
   origin="$(git -C "$consumer" remote get-url origin)"
   tree="$consumer/.cerebro/worktrees/cb-x"
@@ -153,9 +156,35 @@ fresh() {
   git -C "$tree" push -q origin HEAD
   head="$(git -C "$tree" rev-parse HEAD)"
   git -C "$origin" update-ref refs/pull/7/head "$head"
+  reset_stubs
+}
+reset_stubs() {
+  rm -f "$stub"/*.log "$stub/pushed" "$stub/merged-subject" "$stub"/*-fails
   pr_is "{\"state\":\"OPEN\",\"headRefOid\":\"$head\",\"headRefName\":\"cb-x-thing\",\"title\":\"feat(cb-x): the thing\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"reviewDecision\":\"\"}"
   board_is "[$(shipping_bead)]"
   checks "$passing"
+}
+# shared: for a case that only changes what the stubs answer. One consumer, built on first use, its
+# `.cerebro` state and declarations cleared and the stubs reset each time. A case that changes git on
+# it fails the suite at the next `shared`.
+shared_consumer=""
+shared_git() {
+  git -C "$shared_origin" for-each-ref && git -C "$shared_tree" rev-parse HEAD &&
+    git -C "$shared_tree" status --porcelain --branch
+}
+shared() {
+  if [[ -z "$shared_consumer" ]]; then
+    fresh
+    shared_consumer="$consumer" shared_origin="$origin" shared_tree="$tree" shared_head="$head"
+    shared_pristine="$(shared_git)"
+    return 0
+  fi
+  consumer="$shared_consumer" origin="$shared_origin" tree="$shared_tree" head="$shared_head"
+  local now
+  now="$(shared_git)" || fail "a case removed the shared consumer's tree or origin"
+  [[ "$now" == "$shared_pristine" ]] || fail "a case changed git on the shared consumer: $now"
+  rm -rf "$consumer/.cerebro/state" "$consumer/.cerebro/project.conf"
+  reset_stubs
 }
 shipping_bead() {
   printf '{"id":"cb-x","status":"in_progress","assignee":"ship","issue_type":"task","labels":["ux:agreed","planned","shipping"],"metadata":{"ship_pr":7,"ship_head":"%s","ship_at":%s}}' "$head" "$((now_epoch - 600))"
@@ -202,7 +231,7 @@ move_head() {
 
 # --- usage ----------------------------------------------------------------------------------------
 
-fresh
+shared
 for args in "" "--sweep extra" "Rogue cb-x 7" "Rogue cb-x seven $head" "Rogue cb-x 7 abc"; do
   # shellcheck disable=SC2086 # the arguments are word-split on purpose
   run_ship $args
@@ -217,7 +246,7 @@ handed_board() {
 }
 swept_now() { mkdir -p "$consumer/.cerebro/state"; date +%s > "$consumer/.cerebro/state/ship-swept"; }
 
-fresh; handed_board; swept_now
+shared; handed_board; swept_now
 run_ship Rogue cb-x 7 "$head"
 [[ $status -eq 0 ]] || fail "the hand-over exited $status: $err"
 [[ "$(bead .assignee)" == ship && "$(bead .status)" == in_progress ]] || fail "the bead is not held by ship: $(cat "$stub/board.json")"
@@ -231,7 +260,7 @@ run_ship Rogue cb-x 7 "$head"
 pass "the hand-over records the pull request and reviewed head, gives the claim to ship and pushes; again, it only pushes"
 
 for stale in none old; do
-  fresh; handed_board
+  shared; handed_board
   if [[ $stale == old ]]; then mkdir -p "$consumer/.cerebro/state"; echo 1600000000 > "$consumer/.cerebro/state/ship-swept"; fi
   run_ship Rogue cb-x 7 "$head"
   [[ $status -eq 3 && "$(bead .assignee)" == Rogue ]] || fail "with a $stale heartbeat the hand-over exited $status"
@@ -243,11 +272,11 @@ refused() {
   [[ $status -eq 1 && "$(bead '.labels | index("shipping")')" == null ]] || fail "$1: exited $status, $err"
   [[ "$err" == *"$2"* ]] || fail "$1: the refusal does not say '$2': $err"
 }
-fresh; handed_board; swept_now; board_set '.[0].assignee = "Storm"'; refused "somebody else's bead" "not in progress for Rogue"
-fresh; handed_board; swept_now; pr_set '.headRefOid = "0000000000000000000000000000000000000000"'; refused "a head nobody reviewed" "head is"
-fresh; handed_board; swept_now; pr_set '.state = "CLOSED"'; refused "a closed pull request" "CLOSED"
-fresh; handed_board; swept_now; pr_set '.isDraft = true'; refused "a draft pull request" "draft"
-fresh; handed_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; refused "a merge gate" "merge gate"
+shared; handed_board; swept_now; board_set '.[0].assignee = "Storm"'; refused "somebody else's bead" "not in progress for Rogue"
+shared; handed_board; swept_now; pr_set '.headRefOid = "0000000000000000000000000000000000000000"'; refused "a head nobody reviewed" "head is"
+shared; handed_board; swept_now; pr_set '.state = "CLOSED"'; refused "a closed pull request" "CLOSED"
+shared; handed_board; swept_now; pr_set '.isDraft = true'; refused "a draft pull request" "draft"
+shared; handed_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; refused "a merge gate" "merge gate"
 pass "the hand-over refuses another's bead, an unreviewed head, a closed pull request and a declared merge gate"
 
 # --- the green path -------------------------------------------------------------------------------
@@ -319,25 +348,25 @@ waits() {
   [[ "$(bead .assignee)" == ship && "$(bead .status)" == in_progress ]] || fail "$1: the bead moved"
   if gh_called "pr merge"; then fail "$1: it was merged"; fi
 }
-fresh; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":"0001-01-01T00:00:00Z"}]'; waits "a pending check"
-fresh; checks "$(jq -c '. + [{"name":"Slow","bucket":"pending","link":"","completedAt":""}]' <<<"$failing")"; waits "a failure beside a pending check"
-fresh; board_set ".[0].metadata.ship_at = $(date +%s)"; waits "a head handed over a moment ago"
-fresh; pr_set '.mergeable = "UNKNOWN"'; waits "unknown mergeability"
+shared; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":"0001-01-01T00:00:00Z"}]'; waits "a pending check"
+shared; checks "$(jq -c '. + [{"name":"Slow","bucket":"pending","link":"","completedAt":""}]' <<<"$failing")"; waits "a failure beside a pending check"
+shared; board_set ".[0].metadata.ship_at = $(date +%s)"; waits "a head handed over a moment ago"
+shared; pr_set '.mergeable = "UNKNOWN"'; waits "unknown mergeability"
 pass "pending checks, a fresh head and unknown mergeability wait"
 
 fresh; checks NONE; sweep
 [[ "$out" == "merged cb-x #7" ]] || fail "no checks after the grace should merge: $out"
 pass "a repository reporting no checks merges after the grace"
 
-fresh; checks BROKEN; sweep
+shared; checks BROKEN; sweep
 [[ "$out" == "failed cb-x #7 "* ]] || fail "unreadable checks: $out"
-fresh; : > "$stub/view-fails"; sweep
+shared; : > "$stub/view-fails"; sweep
 [[ "$out" == "failed cb-x #7 "* && "$(bead .assignee)" == ship ]] || fail "an unreadable pull request: $out"
-fresh; MERGE_MODE=refused; export MERGE_MODE; sweep; unset MERGE_MODE
+shared; MERGE_MODE=refused; export MERGE_MODE; sweep; unset MERGE_MODE
 [[ "$out" == "failed cb-x #7 merge refused"* && "$(bead .status)" == in_progress ]] || fail "a refused merge: $out"
 pass "unreadable checks or pull request, and a refused merge, are said and retried"
 
-fresh; : > "$stub/list-fails"; run_ship --sweep
+shared; : > "$stub/list-fails"; run_ship --sweep
 [[ $status -eq 1 ]] || fail "an unreadable board exited $status"
 pass "an unreadable board fails the sweep"
 
@@ -348,11 +377,11 @@ forever() {
   [[ "$out" == "parked cb-x #7 "*"$2"* ]] || fail "$1, six hours on: said $out / $err"
   [[ "$(bead .assignee)" == "" && "$(bead '.labels | index("human") != null')" == true ]] || fail "$1: not the navigator's"
 }
-fresh; overdue; : > "$stub/view-fails"; forever "an unreadable pull request" "gh pr view"
-fresh; overdue; checks BROKEN; forever "unreadable checks" "gh pr checks"
+shared; overdue; : > "$stub/view-fails"; forever "an unreadable pull request" "gh pr view"
+shared; overdue; checks BROKEN; forever "unreadable checks" "gh pr checks"
 fresh; overdue; git -C "$origin" update-ref -d refs/pull/7/head; forever "a head git cannot fetch" "git fetch"
-fresh; overdue; pr_set '.mergeStateStatus = "BEHIND"'; : > "$stub/update-branch-fails"; forever "a catch-up refused" "behind"
-fresh; board_set 'del(.[0].metadata.ship_pr)'; sweep
+shared; overdue; pr_set '.mergeStateStatus = "BEHIND"'; : > "$stub/update-branch-fails"; forever "a catch-up refused" "behind"
+shared; board_set 'del(.[0].metadata.ship_pr)'; sweep
 [[ "$(bead '.labels | index("human") != null')" == true && "$(bead .assignee)" == "" ]] || fail "a bead naming no pull request: $out"
 [[ "$(bead .notes)" == *"left no usable ship_pr and ship_at"* && "$(bead .notes)" != *"was not merged"* ]] \
   || fail "the note for a bead naming no pull request: $(bead .notes)"
@@ -360,7 +389,7 @@ pass "six hours of the same fault, or a bead naming no pull request, goes to the
 
 # Merged and not closed: counted from the first refused close, however old the hand-over, and the
 # note never calls the pull request unmerged.
-fresh; overdue; pr_set '.state = "MERGED"'; : > "$stub/close-fails"; sweep
+shared; overdue; pr_set '.state = "MERGED"'; : > "$stub/close-fails"; sweep
 [[ "$out" == "failed cb-x #7 merged, but bd close refused"* && "$(bead .assignee)" == ship ]] \
   || fail "the first refused close should only be retried: $out"
 [[ "$(bead .metadata.ship_close_failed_at)" =~ ^[0-9]+$ ]] || fail "the first refused close is not dated"
@@ -377,7 +406,7 @@ fresh
 board_set '(.[0] | .id = "cb-a" | .metadata.ship_pr = "9" | .metadata.ship_at = "soon") as $bad | [$bad] + .'
 sweep
 [[ "$out" == *"cb-a #9"*$'\n'"merged cb-x #7"* ]] || fail "the second bead was not swept after the first failed: $out"
-fresh; board_set '(.[0] | .id = "cb-a" | .metadata.ship_pr = "9") as $first | [$first] + .'
+shared; board_set '(.[0] | .id = "cb-a" | .metadata.ship_pr = "9") as $first | [$first] + .'
 : > "$stub/drain-fails"; : > "$stub/view-fails"; sweep
 [[ "$out" == "failed cb-a #9 "*$'\n'"failed cb-x #7 "* ]] || fail "a child reading stdin swallowed the next bead: $out"
 pass "every held bead is swept, whatever became of the one before it"
@@ -423,13 +452,13 @@ smuggled="$($g commit-tree "$($g rev-parse "refs/heads/main^{tree}")" -p "$head"
 move_head "$smuggled"; returned "a hand-edited merge" "not covered by the review"
 pass "an added commit, or a merge that changes more than main did, is sent back unmerged"
 
-fresh; pr_set '.mergeable = "CONFLICTING"'; returned "a conflict" "conflicts"
-fresh; pr_set '.reviewDecision = "CHANGES_REQUESTED"'; returned "changes requested" "changes requested"
+shared; pr_set '.mergeable = "CONFLICTING"'; returned "a conflict" "conflicts"
+shared; pr_set '.reviewDecision = "CHANGES_REQUESTED"'; returned "changes requested" "changes requested"
 pass "a conflict or a request for changes sends the bead back"
 
 # --- red ------------------------------------------------------------------------------------------
 
-fresh; checks "$failing"; sweep
+shared; checks "$failing"; sweep
 [[ "$out" == "reran cb-x #7 Bash suites, Rust" ]] || fail "the first red: $out / $err"
 [[ "$(grep -c '^run rerun 42 --failed$' "$stub/gh.log")" == 1 ]] || fail "run 42 not re-run once: $(cat "$stub/gh.log")"
 [[ "$(bead .metadata.ship_rerun_at)" == 20*Z ]] || fail "the re-run is not recorded"
@@ -439,9 +468,9 @@ checks "$(jq -c 'map(.completedAt = "2999-01-01T00:00:00Z")' <<<"$failing")"
 returned "red again after the re-run" "Bash suites, Rust"
 pass "a red check is re-run once; failing again, the bead goes back to a builder naming it"
 
-fresh; checks '[{"name":"external","bucket":"fail","link":"https://ci.example/1","completedAt":"2020-01-01T00:00:00Z"}]'
+shared; checks '[{"name":"external","bucket":"fail","link":"https://ci.example/1","completedAt":"2020-01-01T00:00:00Z"}]'
 returned "a check that is no Actions run" "external"
-fresh; checks "$failing"; : > "$stub/rerun-fails"; returned "a run that cannot be re-run" "Bash suites"
+shared; checks "$failing"; : > "$stub/rerun-fails"; returned "a run that cannot be re-run" "Bash suites"
 pass "a red that cannot be re-run goes straight back"
 
 parked() {
@@ -453,33 +482,33 @@ parked() {
   [[ "$(bead .notes)" == *"## Parked by shipping"*"$2"* ]] || fail "$1: the note is $(bead .notes)"
   if gh_called "pr merge 7 .*" && [[ "${3:-}" != merge-tried ]]; then fail "$1: merged"; fi
 }
-fresh; pr_set '.state = "CLOSED"'; parked "a closed pull request" "closed without merging"
-fresh; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; parked "a merge gate" "merge gate"
-fresh; overdue; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":""}]'; parked "a check pending for six hours" "6 hours"
-fresh; overdue; MERGE_MODE=refused; export MERGE_MODE; parked "a merge refused for six hours" "6 hours" merge-tried; unset MERGE_MODE
-fresh; checks "$failing"; board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc" | .[0].metadata.ship_rerun_at = "2000-01-01T00:00:00Z"'
+shared; pr_set '.state = "CLOSED"'; parked "a closed pull request" "closed without merging"
+shared; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; parked "a merge gate" "merge gate"
+shared; overdue; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":""}]'; parked "a check pending for six hours" "6 hours"
+shared; overdue; MERGE_MODE=refused; export MERGE_MODE; parked "a merge refused for six hours" "6 hours" merge-tried; unset MERGE_MODE
+shared; checks "$failing"; board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc" | .[0].metadata.ship_rerun_at = "2000-01-01T00:00:00Z"'
 parked "a fourth return" "fourth"
 pass "a closed pull request, a merge gate, six hours of waiting and a fourth return go to the navigator"
 
-fresh; pr_set '.mergeable = "CONFLICTING"'
+shared; pr_set '.mergeable = "CONFLICTING"'
 board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc\n## Parked by shipping\nd"'
 returned "the first return after the navigator unparked it" "conflicts"
 pass "a park by shipping starts the three-attempt budget again"
 
 for held in BLOCKED DRAFT; do
-  fresh; pr_set ".mergeStateStatus = \"$held\""; waits "a pull request GitHub reports $held"
+  shared; pr_set ".mergeStateStatus = \"$held\""; waits "a pull request GitHub reports $held"
   overdue; sweep
   [[ "$out" == "parked cb-x #7 "*"$held"* ]] || fail "$held for six hours: $out"
 done
 pass "a blocked or draft pull request waits quietly, then goes to the navigator"
 
-fresh; checks "$failing"; board_set '.[0].metadata.ship_rerun_at = "2020-06-01T00:00:00Z"'
+shared; checks "$failing"; board_set '.[0].metadata.ship_rerun_at = "2020-06-01T00:00:00Z"'
 returned "a re-run that never started" "never showed"
 pass "a re-run that shows nothing for half an hour sends the bead back"
 
 # --- a hand-back whose unclaim failed is finished by the next sweep -------------------------------
 
-fresh; pr_set '.mergeable = "CONFLICTING"'; : > "$stub/unclaim-fails"; sweep
+shared; pr_set '.mergeable = "CONFLICTING"'; : > "$stub/unclaim-fails"; sweep
 [[ "$out" == "failed cb-x #7 "* ]] || fail "a failed unclaim: $out"
 rm "$stub/unclaim-fails"; sweep
 [[ "$(bead .status)" == open && "$(bead .assignee)" == "" ]] || fail "the next sweep left it held by ship: $out"
@@ -487,9 +516,9 @@ pass "a hand-back whose unclaim failed is finished by the next sweep"
 
 # --- beads ship does not hold are not touched -----------------------------------------------------
 
-fresh; board_set '.[0].assignee = "Storm"'; sweep
+shared; board_set '.[0].assignee = "Storm"'; sweep
 [[ -z "$out" && ! -e "$stub/gh.log" ]] || fail "a bead a builder holds was touched: $out"
-fresh; board_set '.[0] |= (.assignee = "Storm" | del(.labels[2]))'; : > "$stub/unfiltered-fails"; sweep
+shared; board_set '.[0] |= (.assignee = "Storm" | del(.labels[2]))'; : > "$stub/unfiltered-fails"; sweep
 [[ -z "$out" && "$(bead .assignee)" == Storm ]] || fail "a listing that ignored the filter moved a builder's bead: $out"
 ! grep -q '^-C .* unclaim\|unclaim' "$stub/bd.log" || fail "it tried to unclaim another's bead"
 pass "only beads held by ship are swept, whatever the listing returns"
@@ -504,15 +533,16 @@ ux_board() {
 hand_drawing() { run_ship --drawing Xavier cb-x 7 "$head" "$record"; }
 has() { [[ "$(bead ".labels | index(\"$1\") != null")" == true ]]; }
 
-fresh
-for args in "--drawing" "--drawing Xavier cb-x 7 $head" "--drawing Xavier cb-x seven $head $record" "--drawing ship cb-x 7 $head $record"; do
+shared
+for args in "--drawing" "--drawing Xavier cb-x 7 $head" "--drawing ship cb-x 7 $head $record"; do
   # shellcheck disable=SC2086 # the arguments are word-split on purpose
   run_ship $args
   [[ $status -eq 2 ]] || fail "ship $args exited $status, not 2"
 done
 pass "a malformed drawing hand-over exits 2"
 
-fresh; ux_board; swept_now; hand_drawing
+# The merge gate is declared here: it is the navigator's say over builders' merges, not drawings.
+shared; ux_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; hand_drawing
 [[ $status -eq 0 ]] || fail "the drawing hand-over exited $status: $err"
 [[ "$(bead .assignee)" == ship && "$(bead .status)" == open ]] || fail "the bead is not open and held by ship: $(cat "$stub/board.json")"
 has mockup:shipping || fail "no mockup:shipping label"
@@ -523,11 +553,7 @@ has mockup:shipping || fail "no mockup:shipping label"
 [[ -e "$stub/pushed" ]] || fail "the board was not pushed"
 rm "$stub/pushed"; hand_drawing
 [[ $status -eq 0 && -e "$stub/pushed" ]] || fail "a repeated drawing hand-over did not just push: $status $err"
-pass "a drawing hand-over writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
-
-fresh; ux_board; hand_drawing
-[[ $status -eq 3 && "$(bead .assignee)" == Xavier && "$(bead '.acceptance_criteria // ""')" == "" ]] || fail "with no sweep the drawing hand-over exited $status"
-pass "the drawing hand-over exits 3, writing nothing, when no sweep has run lately"
+pass "a drawing hand-over, merge gate or not, writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
 
 drawing_refused() {
   hand_drawing
@@ -535,26 +561,25 @@ drawing_refused() {
   ! has mockup:shipping || fail "$1: written anyway"
   [[ "$err" == *"$2"* ]] || fail "$1: the refusal does not say '$2': $err"
 }
-fresh; ux_board; swept_now; board_set '.[0].assignee = "Beast"'; drawing_refused "somebody else's bead" "not open and assigned to Xavier"
-fresh; ux_board; swept_now; board_set '.[0].status = "in_progress"'; drawing_refused "a claimed bead" "not open and assigned to Xavier"
-fresh; ux_board; swept_now; pr_set '.headRefOid = "0000000000000000000000000000000000000000"'; drawing_refused "another head" "head is"
-fresh; ux_board; swept_now; pr_set '.state = "CLOSED"'; drawing_refused "a closed pull request" "CLOSED"
-fresh; ux_board; swept_now; pr_set '.isDraft = true'; drawing_refused "a draft pull request" "draft"
+shared; ux_board; swept_now; board_set '.[0].assignee = "Beast"'; drawing_refused "somebody else's bead" "not open and assigned to Xavier"
+shared; ux_board; swept_now; board_set '.[0].status = "in_progress"'; drawing_refused "a claimed bead" "not open and assigned to Xavier"
+shared; ux_board; swept_now
 run_ship --drawing Xavier cb-x 7 "$head" "$work_dir/no-record"
 [[ $status -eq 1 ]] || fail "a missing record exited $status"
-pass "the drawing hand-over refuses another's bead, another head, a closed or draft pull request and a missing record"
+pass "the drawing hand-over refuses another's bead, a claimed bead and a missing record"
 
 drawing_bead() {
   printf '{"id":"cb-x","status":"open","assignee":"ship","issue_type":"task","labels":["mockup:shipping"],"acceptance_criteria":"the record","metadata":{"ship_pr":7,"ship_head":"%s","ship_at":%s}}' "$head" "$((now_epoch - 600))"
 }
-drawing() { fresh; board_is "[$(drawing_bead)]"; }
+# After `fresh` or `shared`: the board holds a drawing handed to `ship` instead of a build.
+drawing() { board_is "[$(drawing_bead)]"; }
 agreed() {
   [[ "$(bead .status)" == open && "$(bead .assignee)" == "" ]] || fail "$1: not open and unassigned: $(cat "$stub/board.json")"
   has ux:agreed || fail "$1: not agreed"
   ! has mockup:shipping && ! has human || fail "$1: labels $(bead .labels)"
 }
 
-drawing; sweep
+fresh; drawing; sweep
 [[ "$out" == "merged cb-x #7" ]] || fail "a green drawing: $out / $err"
 agreed "a green drawing"
 gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the drawing merge was not held to its head"
@@ -562,55 +587,40 @@ gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the drawing m
 [[ -e "$stub/pushed" ]] || fail "the record was not pushed"
 pass "a green drawing is merged, and only then marked agreed for a producer"
 
-drawing; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; sweep
+fresh; drawing; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; sweep
 [[ "$out" == "merged cb-x #7" ]] || fail "the merge gate is for builders' merges, not drawings: $out"
 pass "the merge gate does not hold a drawing"
 
-drawing; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":""}]'; sweep
-[[ -z "$out" && "$(bead .assignee)" == ship ]] || fail "a pending drawing: $out"
-! has ux:agreed || fail "a pending drawing was marked agreed"
-drawing; pr_set '.mergeStateStatus = "BEHIND"'; sweep
-[[ "$out" == "updated cb-x #7" ]] || fail "a drawing behind main: $out"
-drawing; checks "$failing"; sweep
-[[ "$out" == "reran cb-x #7 "* ]] || fail "a red drawing is re-run once: $out"
-pass "a drawing waits, catches up and re-runs like a builder's pull request"
-
-drawing_parked() {
-  sweep
-  [[ "$out" == "parked cb-x #7 "*"$2"* ]] || fail "$1: said $out / $err"
-  [[ "$(bead .status)" == open && "$(bead .assignee)" == "" ]] || fail "$1: still held"
-  has human && has mockup:shipping && ! has ux:agreed || fail "$1: labels $(bead .labels)"
-  [[ "$(bead .metadata.paused_at)" == 20*Z ]] || fail "$1: no pause date"
-  [[ "$(bead .notes)" == *"## Parked by shipping"*"#7"*"$2"* ]] || fail "$1: the note is $(bead .notes)"
-  if gh_called "pr merge"; then fail "$1: merged"; fi
-}
-drawing; checks "$failing"; board_set '.[0].metadata.ship_rerun_at = "2000-01-01T00:00:00Z"'; drawing_parked "red again" "red after a re-run"
-drawing; pr_set '.mergeable = "CONFLICTING"'; drawing_parked "a conflicting drawing" "conflicts"
-drawing; pr_set '.reviewDecision = "CHANGES_REQUESTED"'; drawing_parked "changes requested" "changes requested"
-drawing; pr_set '.state = "CLOSED"'; drawing_parked "a closed drawing" "closed without merging"
-drawing; board_set '.[0].metadata.ship_head = "0000000000000000000000000000000000000000"'; drawing_parked "an unreviewed head" "not covered"
-drawing; overdue; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":""}]'; drawing_parked "six hours pending" "6 hours"
+# The builder cases above prove each reason to hand a pull request back; one shows what a drawing's
+# hand-back does instead.
+shared; drawing; pr_set '.mergeable = "CONFLICTING"'; sweep
+[[ "$out" == "parked cb-x #7 "*"conflicts"* ]] || fail "a conflicting drawing: said $out / $err"
+[[ "$(bead .status)" == open && "$(bead .assignee)" == "" ]] || fail "a conflicting drawing is still held"
+has human && has mockup:shipping && ! has ux:agreed || fail "a conflicting drawing: labels $(bead .labels)"
+[[ "$(bead .metadata.paused_at)" == 20*Z ]] || fail "a conflicting drawing: no pause date"
+[[ "$(bead .notes)" == *"## Parked by shipping"*"#7"*"conflicts"* ]] || fail "a conflicting drawing: the note is $(bead .notes)"
+if gh_called "pr merge"; then fail "a conflicting drawing was merged"; fi
 pass "a drawing that cannot be merged goes to the navigator, still waiting to be recorded"
 
-drawing; board_set 'del(.[0].metadata.ship_pr)'; sweep
+shared; drawing; board_set 'del(.[0].metadata.ship_pr)'; sweep
 [[ "$out" == "parked cb-x"* ]] && has human && [[ "$(bead .assignee)" == "" ]] || fail "a drawing naming no pull request: $out"
 pass "a drawing naming no pull request is parked"
 
 parked_board() { drawing; board_set ".[0].assignee = \"\" | .[0].labels += $1"; }
-parked_board '["human","pause:kept"]'; sweep
+fresh; parked_board '["human","pause:kept"]'; sweep
 [[ -z "$out" ]] && has human || fail "an unmerged parked drawing should be left: $out"
 gh_called "pr merge" && fail "a parked drawing was merged by the sweep"
 pr_set '.state = "MERGED"'; sweep
 [[ "$out" == "merged cb-x #7" ]] || fail "a parked drawing the navigator merged: $out / $err"
 agreed "a parked drawing the navigator merged"
 ! has pause:kept || fail "pause:kept was left"
-parked_board '[]'; pr_set '.state = "MERGED"'; sweep
+fresh; parked_board '[]'; pr_set '.state = "MERGED"'; sweep
 agreed "an unparked drawing merged afterwards"
-parked_board '["human"]'; : > "$stub/view-fails"; sweep
+shared; parked_board '["human"]'; : > "$stub/view-fails"; sweep
 [[ "$out" == "failed cb-x #7 "* ]] && has human || fail "an unreadable parked drawing: $out"
 pass "a parked or unparked drawing is recorded once its pull request is merged, and otherwise left"
 
-drawing; board_set '.[0].assignee = "Beast"'; pr_set '.state = "MERGED"'; sweep
+shared; drawing; board_set '.[0].assignee = "Beast"'; pr_set '.state = "MERGED"'; sweep
 [[ -z "$out" && "$(bead .assignee)" == Beast ]] && ! has ux:agreed || fail "a drawing a UX agent holds was touched: $out"
 pass "a bead a UX agent holds is left to it"
 

@@ -7300,6 +7300,7 @@ mod tests {
         let start = Instant::now();
         assert!(app.history_due(start), "nothing has been asked yet");
         assert!(app.begin_history_refresh(start));
+        assert!(!app.begin_history_refresh(start), "a refusal reaches the caller");
         // A work or fleet read in flight says nothing about History, and the reverse.
         assert!(app.begin_work_refresh(start, Utc::now()));
         assert!(app.begin_refresh(start));
@@ -8385,6 +8386,7 @@ mod tests {
         let start = Instant::now();
         assert!(app.health_due(start), "nothing has been asked yet");
         assert!(app.begin_health_refresh(start));
+        assert!(!app.begin_health_refresh(start), "a refusal reaches the caller");
         // A work, fleet or History read in flight says nothing about Health, and the reverse.
         assert!(app.begin_work_refresh(start, Utc::now()));
         assert!(app.begin_refresh(start));

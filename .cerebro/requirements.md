@@ -1,6 +1,6 @@
 # Requirements
 
-Agreed with the navigator 2026-11-22. Each requirement keeps its ID for ever;
+Agreed with the navigator 2026-11-29. Each requirement keeps its ID for ever;
 a dropped one is struck, never renumbered.
 
 ## Setting up a project (SET)
@@ -86,6 +86,9 @@ BRD-8  When the project declares dependabot_merge review, Cerebro merges a green
        is held to the reviewed head, and findings or a refused merge hand it back to the
        navigator.
        Proven by: nothing yet
+BRD-9  A builder's reviewed pull request is merged and its bead closed by ship after the
+       builder's session has ended, and only at the head the review covered.
+       Proven by: nothing yet
 
 ## Sessions and spend (SES)
 
@@ -103,6 +106,15 @@ SES-5  From the web console, the navigator starts, finishes or kills an agent. E
        does exactly what s, f or k would do on that row in the fleet view, and shows only when
        that key would.
        Proven by: tests/web-console.sh
+SES-6  The navigator sees in the web console's Time tab where the fleet's time went, leaving
+       out time spent waiting on the navigator unless they tick it.
+       Proven by: nothing yet
+SES-7  Every fleet session's transcript is kept beyond the agent CLI's own retention, so the
+       navigator can read a past pass.
+       Proven by: nothing yet
+SES-8  The navigator can declare a cheaper reviewer-small line in agents.conf, and a producer's
+       small diff is reviewed on it.
+       Proven by: nothing yet
 
 ## Worktrees (WKT)
 
@@ -119,4 +131,10 @@ TST-1  The navigator asks test-code-ratio how many lines of test code the projec
 TST-2  A pull request or a single-commit push to main that changes only docs/, README.md,
        LICENSE, agents.conf.example, .cerebro/requirements.md or .cerebro/test-architecture.md
        skips the gate; any other path beside them runs it.
+       Proven by: nothing yet
+
+## Drawings (DRW)
+
+DRW-1  A designer opens each UX drawing as one tabbed page per question, by its file link on
+       the desktop and by a private link on a phone.
        Proven by: nothing yet

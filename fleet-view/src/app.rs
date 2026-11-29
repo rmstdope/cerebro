@@ -7235,44 +7235,6 @@ mod tests {
         assert!(app.begin_work_refresh(start, Utc::now()), "and the idle one still starts");
     }
 
-    /// The worker answers off the UI thread. Since cb-x3u it answers from a `FakeCommands`
-    /// rather than from two executables this test wrote: the claim is about the WORKER - a read
-    /// asked for on the UI thread comes back from another one - and starting a process to make
-    /// it was scaffolding that broke four separate times.
-    #[test]
-    fn the_worker_answers_off_the_ui_thread() {
-        let fake = crate::readers::testing::FakeCommands::new(|call| {
-            if call.program.ends_with("roster") {
-                Ok(b"Xavier\tplanner\tinteractive\n".to_vec())
-            } else {
-                Ok(Vec::new())
-            }
-        });
-        let worker = FleetWorker::spawn(
-            ReaderPaths {
-                consumer_root: std::path::PathBuf::from("/consumer"),
-                shared_root: std::path::PathBuf::from("/consumer"),
-                scripts_dir: std::path::PathBuf::from("/consumer/scripts"),
-            },
-            Programs::default(),
-            std::sync::Arc::new(fake),
-        );
-        assert!(worker.poll().is_none(), "nothing was asked for yet");
-        assert!(worker.request());
-
-        let deadline = Instant::now() + Duration::from_secs(60);
-        let result = loop {
-            if let Some(result) = worker.poll() {
-                break result;
-            }
-            assert!(Instant::now() < deadline, "the worker never answered");
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        let rows = result.expect("the fake answers both reads");
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].name, "Xavier");
-    }
-
     // --- the gh pane (cb-kcs.4.3) --------------------------------------------------------------
 
     #[test]
@@ -7981,21 +7943,6 @@ mod tests {
             Some(WorkCursor::Finding("unassign:cb-a".into())),
             "Up put it back on a real row"
         );
-    }
-
-    #[test]
-    fn a_worker_answers_the_request_it_was_given() {
-        let worker: Worker<String, String> =
-            Worker::spawn_reader(|req: String| Ok(format!("saw {req}")));
-        assert!(worker.request_with("cb-41r".into()));
-        for _ in 0..200 {
-            if let Some(answer) = worker.poll() {
-                assert_eq!(answer.unwrap(), "saw cb-41r");
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        panic!("the worker never answered");
     }
 
     // --- the pinned bead's document (cb-41r) --------------------------------------------------

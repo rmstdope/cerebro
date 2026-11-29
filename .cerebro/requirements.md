@@ -88,7 +88,7 @@ BRD-8  When the project declares dependabot_merge review, Cerebro merges a green
        Proven by: nothing yet
 BRD-9  A builder's reviewed pull request is merged and its bead closed by ship after the
        builder's session has ended, and only at the head the review covered.
-       Proven by: nothing yet
+       Proven by: tests/ship.sh
 
 ## Sessions and spend (SES)
 
@@ -111,10 +111,10 @@ SES-6  The navigator sees in the web console's Time tab where the fleet's time w
        Proven by: nothing yet
 SES-7  Every fleet session's transcript is kept beyond the agent CLI's own retention, so the
        navigator can read a past pass.
-       Proven by: nothing yet
+       Proven by: tests/transcript-keep.sh
 SES-8  The navigator can declare a cheaper reviewer-small line in agents.conf, and a producer's
        small diff is reviewed on it.
-       Proven by: nothing yet
+       Proven by: tests/review-model.sh
 
 ## Worktrees (WKT)
 
@@ -137,4 +137,4 @@ TST-2  A pull request or a single-commit push to main that changes only docs/, R
 
 DRW-1  A designer opens each UX drawing as one tabbed page per question, by its file link on
        the desktop and by a private link on a phone.
-       Proven by: nothing yet
+       Proven by: tests/ux-sheet.sh, tests/ux-sheet-render

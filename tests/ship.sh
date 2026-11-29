@@ -340,6 +340,22 @@ pass "a failed board push is said and pushed by the next sweep"
 
 overdue() { board_set '.[0].metadata.ship_at = 1600000000'; }
 
+# --- handed over, then swept ----------------------------------------------------------------------
+
+# The two halves together: the sweep, run with no builder left, acts on the record the hand-over
+# itself wrote, not on one a case seeded.
+fresh; handed_board; swept_now
+run_ship Rogue cb-x 7 "$head"
+[[ $status -eq 0 ]] || fail "the hand-over exited $status: $err"
+if gh_called "pr merge"; then fail "the hand-over merged before any sweep"; fi
+# Age the hand-over past the sweep's grace for a fresh head.
+board_set ".[0].metadata.ship_at = \"$((now_epoch - 600))\""
+sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "the sweep after a hand-over said: $out / $err"
+gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the merge was not held to the handed-over head: $(cat "$stub/gh.log")"
+[[ "$(bead .status)" == closed ]] || fail "the handed-over bead was not closed"
+pass "a builder's hand-over is merged at its head and the bead closed by a later sweep"
+
 # --- waiting --------------------------------------------------------------------------------------
 
 waits() {

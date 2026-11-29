@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Proves `scripts/verifier-epic-candidates`: epic families ready for one verification sweep.
+# Proves `scripts/verifier-epic-candidates`: epic families ready for one verification sweep, and
+# `scripts/epic-family-members`: the ids in one of them.
 #
 # A family is listed when all children are closed and the epic or any child is still unverified.
 # This includes OPEN eligible epics and CLOSED epics alike.
@@ -183,5 +184,46 @@ while IFS= read -r row; do
 done <<<"$rows"
 [ -z "$bad" ] || fail "verifier-epic-candidates disagrees with tests/lib/epic-family.json:$bad"
 pass "answers every row of the epic-family table"
+
+# --- the members of a family, by the same table (cb-eaaw) --------------------------------------
+#
+# `epic-family-members` is what Psylocke lists a due family with, so it answers `family` itself.
+members() {
+  PATH="$stub_dir:$PATH" bash "$consumer/.cerebro/cerebro/scripts/epic-family-members" "$@"
+}
+bad=""
+while IFS= read -r row; do
+  name="$(jq -r '.name' <<<"$row")"
+  epic_id="$(jq -r '.epic.id' <<<"$row")"
+  want="$(jq -r '.family[]' <<<"$row")"
+  set_stdout "children.$epic_id" "$(jq -c '.under' <<<"$row")"
+  if ! ids="$(members "$epic_id")"; then
+    bad="$bad
+  $name: epic-family-members failed"
+    continue
+  fi
+  if [ "$ids" != "$want" ]; then
+    bad="$bad
+  $name: printed '$ids', family is '$want'"
+  fi
+done <<<"$rows"
+[ -z "$bad" ] || fail "epic-family-members disagrees with tests/lib/epic-family.json:$bad"
+pass "epic-family-members prints the family of every table row"
+
+set_stdout "children.ep-garbled" 'not json'
+for id in ep-garbled ep-unreadable; do
+  status=0
+  out="$(members "$id" 2>/dev/null)" || status=$?
+  [ "$status" = 1 ] && [ -z "$out" ] || fail "$id: exit $status, output '$out'; wanted exit 1 and nothing"
+done
+pass "epic-family-members exits 1 on a failed or unreadable read"
+
+for args in "" "--help" "ep-a ep-b"; do
+  status=0
+  # shellcheck disable=SC2086  # the words are the arguments under test
+  members $args >/dev/null 2>&1 || status=$?
+  [ "$status" = 2 ] || fail "arguments '$args': exit $status, wanted 2"
+done
+pass "epic-family-members refuses bad usage"
 
 suite_passed

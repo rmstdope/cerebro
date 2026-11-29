@@ -300,8 +300,9 @@ Each of these answers one question in one place. Add a caller, never a second co
   `production_code_paths` and `test_code_paths`; like `app-paths`, it fails rather than guesses.
 - `scripts/work-beads` — the board read, and the epic rule. Which beads under an epic are its
   family (an `event` never is) is held to `tests/lib/epic-family.json`, which it,
-  `verifier-epic-candidates`, `verifier-pass-epic-family`, `ship` (those three through
-  `scripts/epic-family.sh`), `sweep-epics.sh` and the fleet view's `model.rs` all answer.
+  `verifier-epic-candidates`, `epic-family-members` (the ids Psylocke verifies in a family sweep),
+  `verifier-pass-epic-family`, `ship` (those four through `scripts/epic-family.sh`),
+  `sweep-epics.sh` and the fleet view's `model.rs` all answer.
 - `scripts/close-parents` — a closed bead's parents closed where no member is left open; its walk,
   in `scripts/epic-family.sh`, is the one `ship` takes too.
 - `scripts/worktree-safety.sh` — whether a worktree can go without losing anything.

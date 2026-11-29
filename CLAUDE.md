@@ -154,12 +154,12 @@ Load-bearing across files: a change to one must keep the others consistent with 
   not a bead, and walk what their pass finds.
 - **Nothing merges red or with unresolved review findings.** Producers obtain the review their
   changes need before delivery. Three merges go without a review, none of them red: a green
-  Dependabot pull request, merged by Cerebro through `scripts/dependabot-sweep` (cb-hpwc), unless
-  the consumer declares `dependabot_merge review`, when Cerebro has a `review-subagent` read it
-  first and merges it only with no findings (cb-au3o), and a red one becomes a `bugfix` bead; a UX
+  Dependabot pull request, merged by Cerebro through `scripts/dependabot-sweep` (cb-hpwc); a UX
   agent's `docs/`-only drawing pull request (`scripts/ux-deliver`, `scripts/ship --drawing`); and
   Sage's pull request of exactly the requirements and test-architecture files just agreed with the
-  navigator (`agents/qa.md`).
+  navigator (`agents/qa.md`). A consumer that declares `dependabot_merge review` drops the first:
+  Cerebro has a `review-subagent` read that pull request and merges it only with no findings
+  (cb-au3o). Either way a red Dependabot pull request becomes a `bugfix` bead.
 - **A builder's pass ends at the hand-over** (cb-tbrh): `scripts/ship` merges, with no model, only
   the head the review covers, and the supervising view runs its sweep. A builder merges itself only
   when `ship` exits 3 (nobody is sweeping) or the pull request is the cerebro submodule's.
@@ -204,9 +204,9 @@ The crate is a pure core over a small impure edge, so the tests exercise the cor
 - `session.rs` — the hosted pty child; it owns the process and kills it on `Drop`.
 - `history.rs` — the lines an alternate screen scrolls out of its region, which the output log
   carries for the web console.
-- `log.rs` — the only writer of `decisions.jsonl`, `evaluations.jsonl` and `errors.jsonl`, save
-  that `scripts/launch-refused` appends a launcher's refusal to `errors.jsonl` (cb-ccl); its root
-  is a constructor parameter, never resolved.
+- `log.rs` — the only writer of `decisions.jsonl`, `evaluations.jsonl` and `errors.jsonl`; its
+  root is a constructor parameter, never resolved. The one other writer is
+  `scripts/launch-refused`, which appends a launcher's refusal to `errors.jsonl` (cb-ccl).
 - `main.rs` — the terminal and the event loop, under an RAII guard.
 
 Rules a change must keep:
@@ -229,8 +229,10 @@ Rules a change must keep:
 - A decision that also has a bash implementation is held to a shared table under `tests/lib/`
   (`session-args.cases`, `sweep-findings.json`, `triage.cases`, `sweep-tell.cases`,
   `epic-family.json`).
-- A script bound that must fit inside a Rust threshold changes with it: `scripts/producer-brief`'s
-  two bounded reads together, and `scripts/ux-brief`'s pull, stay under `HANDOVER_GRACE_SECONDS`.
+- No const here has a literal twin in the scripts, but some bounds must fit one another; change
+  either side with the other in view. `scripts/producer-brief`'s two bounded reads together, and
+  `scripts/ux-brief`'s pull, stay under `HANDOVER_GRACE_SECONDS`; `app::SHIP_INTERVAL` stays well
+  under `scripts/ship`'s `heartbeat_seconds`.
 
 ## Where each rule lives
 

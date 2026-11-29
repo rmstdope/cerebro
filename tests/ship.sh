@@ -281,6 +281,28 @@ fresh; pr_set '.state = "MERGED"'; sweep
 gh_called "pr merge" && fail "it was merged again"
 pass "a pull request already merged only has its bead closed"
 
+# tests/lib/epic-family.json is the rule every implementation answers (cb-kaey). Here the swept bead
+# is a closed child of the row's open epic, beside everything the row files under it, so the epic
+# closes when the row's family is closed, or empty and the swept bead its only member.
+fresh; pr_set '.state = "MERGED"'
+table="$repo_root/tests/lib/epic-family.json"
+rows="$(jq -c '.[] | select(has("_") | not)' "$table")" || fail "could not read $table"
+[ -n "$rows" ] || fail "$table has no rows"
+bad=""
+while IFS= read -r row; do
+  name="$(jq -r '.name' <<<"$row")"
+  board_is "$(jq -c --argjson swept "$(shipping_bead)" '(.epic.id) as $epic
+    | [$swept + {parent: $epic}, .epic + {status: "open", issue_type: "epic", labels: []}]
+      + [.under[] + {parent: $epic, labels: []}]' <<<"$row")"
+  sweep
+  want="$(jq -r 'if .family_closed or (.family | length == 0) then "closed" else "open" end' <<<"$row")"
+  got="$(jq -r --arg id "$(jq -r '.epic.id' <<<"$row")" '.[] | select(.id == $id) | .status' "$stub/board.json")"
+  [ "$got" = "$want" ] || bad="$bad
+  $name: the parent is $got, not $want"
+done <<<"$rows"
+[ -z "$bad" ] || fail "ship disagrees with tests/lib/epic-family.json:$bad"
+pass "answers every row of the epic-family table when it closes a delivered bead's parents"
+
 fresh; : > "$stub/push-fails"; sweep
 [[ "$out" == *"failed board push"* ]] || fail "a failed push is not said: $out"
 rm "$stub/push-fails" "$stub/pushed" 2>/dev/null || true; sweep
@@ -299,7 +321,7 @@ waits() {
 }
 fresh; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":"0001-01-01T00:00:00Z"}]'; waits "a pending check"
 fresh; checks "$(jq -c '. + [{"name":"Slow","bucket":"pending","link":"","completedAt":""}]' <<<"$failing")"; waits "a failure beside a pending check"
-fresh; board_set ".[0].metadata.ship_at = $now_epoch"; waits "a head handed over a moment ago"
+fresh; board_set ".[0].metadata.ship_at = $(date +%s)"; waits "a head handed over a moment ago"
 fresh; pr_set '.mergeable = "UNKNOWN"'; waits "unknown mergeability"
 pass "pending checks, a fresh head and unknown mergeability wait"
 

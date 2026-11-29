@@ -23,7 +23,7 @@
 #
 # THE SWEEP stamps `.cerebro/state/ship-swept` and then takes each in-progress bead assigned to
 # `ship` one step, in this order:
-#   merged already          the bead is closed, and each parent whose last child that was
+#   merged already          the bead is closed, and each parent whose last open member that was
 #   closed unmerged, or a `merge` gate declared                                   -> parked
 #   a head the review does not cover, changes requested, or conflicts with main   -> returned
 #   a head younger than two minutes, a pending check, unknown mergeability        -> waits
@@ -92,6 +92,7 @@ fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/candidate-label-policy.sh"
+source "$script_dir/epic-family.sh"
 source "$script_dir/pr-ship.sh"
 source "$script_dir/worktree-safety.sh"
 root="$("$script_dir/consumer-root" --shared)"
@@ -272,21 +273,12 @@ covered() {
   return 1
 }
 
-# Close the bead, then every parent whose last open child that was.
+# Close the bead, then every parent whose last open member that was. A parent the walk cannot read
+# or close stays open for `sweep-epics.sh` to offer.
 close_with_parents() {
-  local current="$id" parent open
   bd --actor "$holder" -C "$root" close "$id" --reason "Delivered in PR #$number" >/dev/null || return 1
   wrote=true
-  while :; do
-    parent="$(bd -C "$root" show "$current" --json \
-      | jq -r '(if type == "array" then .[0] else . end) | .parent // empty')" || return 0
-    [[ -n "$parent" ]] || return 0
-    open="$(bd -C "$root" children "$parent" --json | jq '[.[] | select(.status != "closed")] | length')" || return 0
-    [[ "$open" == 0 ]] || return 0
-    bd --actor "$holder" -C "$root" close "$parent" \
-      --reason "All children closed; last was $current, delivered in PR #$number" >/dev/null || return 0
-    current="$parent"
-  done
+  epic_family_close_parents "$root" "$id" ", delivered in PR #$number" "$holder" >/dev/null || true
 }
 
 # The builder's tree, once nothing in it can be lost. A tree the view still records for its owner is

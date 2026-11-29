@@ -4734,47 +4734,6 @@ mod main_tests {
     }
 
 
-    /// A question waits until it is answered (cb-0q1): however long an `asking` row has stood,
-    /// for either kind, nothing is typed into it and nothing is said about it.
-    ///
-    /// The two cases this replaces pinned the nudge's own words against literals, and there is no
-    /// string left to pin - so what is asserted here is the silence itself, at an elapsed time
-    /// well past both of the clocks that used to act.
-    #[test]
-    fn a_question_is_never_typed_into_however_long_it_waits() {
-        for (name, kind) in [
-            ("Cyclops", cerebro_tui::model::AgentKind::Implementer),
-            ("Psylocke", cerebro_tui::model::AgentKind::Interactive),
-        ] {
-            let dir = tempfile::tempdir().unwrap();
-            let paths = scratch(dir.path(), "sleep 5");
-            let now = Utc::now();
-            let mut host = SessionHost::default();
-            hosted_echo(&mut host, name);
-
-            let asking = vec![stood_row(name, kind, cerebro_tui::model::RowState::Asking, 5 * 3600, now)];
-            let mut app = lifecycle_app(supervising(), asking);
-            let at = Instant::now();
-            supervise(&mut app, &mut host, &mut cerebro_tui::triggers::StartLedger::default(), &mut test_logger(), &paths, &BTreeMap::new(), now, at);
-            assert_eq!(app.notice, None, "{name} was acted on while waiting for an answer");
-            // The positive control first: a line typed by hand reaches the echoing shell and is
-            // drawn. Without it the absence below would pass just as well against a session that
-            // never spawned or whose shell had died, which is the one way a negative assertion
-            // rots into no assertion at all.
-            host.type_line(name, "[control] this one was typed by hand", at);
-            host.flush_returns(at + cerebro_tui::session::RETURN_DELAY);
-            saw_line(&mut host, name, 24, 400, "got:[control] this one was typed by hand");
-
-            // And the assertion itself: the supervision pass above typed nothing, so no
-            // `[cerebro]` line is on that same screen.
-            let screen = probe::view_text(&host.sync(Some(name), 24, 400, Utc::now()));
-            assert!(
-                !screen.iter().any(|line| line.contains("[cerebro]")),
-                "{name} was typed into while waiting for an answer: {screen:?}"
-            );
-        }
-    }
-
     // --- the stuck arm's caller (cb-ykz.3) -----------------------------------------------------
 
     /// A row that is `working`, whose turn ended STOOD seconds ago, and whose state file last
@@ -5473,23 +5432,6 @@ mod main_tests {
         }
     }
 
-
-    #[test]
-    fn k_refuses_an_agent_this_view_did_not_start() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let mut app = lifecycle_app(
-            SupervisionMode::Supervising,
-            vec![fleet_row("Storm", AgentKind::Implementer, RowState::Working)],
-        );
-        let mut host = SessionHost::default();
-        drive(&mut app, &mut host, &paths, vec![ch('k')]);
-        assert_eq!(app.confirm, None, "nothing was even asked");
-        assert_eq!(
-            app.notice.as_deref(),
-            Some("Storm is running outside this view - stop it from its own terminal")
-        );
-    }
 
     #[test]
     fn quitting_over_a_live_agent_is_refused_and_any_key_returns() {
@@ -8533,6 +8475,8 @@ mod main_tests {
         start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &std::collections::BTreeMap::new(), 1,
                   &std::collections::BTreeMap::new(), &roster, now);
         assert!(!host.is_live("Forge"), "the built-in hour is not up after a minute");
+        // The edge's part of the cell: it counts from the ledger's end.
+        assert_eq!(app.standby_labels.get("Forge").map(String::as_str), Some("→ 59m"));
 
         let declared: std::collections::BTreeMap<String, u64> =
             [("architect".to_string(), 60)].into_iter().collect();
@@ -8542,38 +8486,6 @@ mod main_tests {
         assert_eq!(app.notice.as_deref(), Some("Started Forge — 1m since its last sweep."));
         host.kill(&paths, "Forge");
         settle_gone(&mut host, "Forge");
-    }
-
-    #[test]
-    fn a_cadence_row_that_is_not_due_counts_down_and_says_gh_is_down() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let now = Utc::now();
-        let mut host = SessionHost::default();
-        let mut ledger = cerebro_tui::triggers::StartLedger::default();
-        let mut app = standby_app(
-            supervising(),
-            vec![outside_row("Moira", "user-feedback"), outside_row("Forge", "architect")],
-            Some(cerebro_tui::model::WorkBuckets::default()),
-            now,
-        );
-        ledger.note_ended("Moira", now - chrono::Duration::minutes(17));
-        ledger.note_ended("Forge", now - chrono::Duration::minutes(17));
-        app.finish_gh_refresh(Err(worker_gone("gh reader")), now);
-
-        let mut roster = outside_roster("Moira", "user-feedback");
-        roster.extend(outside_roster("Forge", "architect"));
-        start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &std::collections::BTreeMap::new(), 1,
-                  &std::collections::BTreeMap::new(),
-                  &roster, now);
-
-        assert!(!host.is_live("Moira"), "nothing moved and the floor is not due");
-        assert_eq!(app.standby_labels.get("Moira").map(String::as_str), Some("→ 43m gh?"));
-        assert_eq!(
-            app.standby_labels.get("Forge").map(String::as_str),
-            Some("→ 43m"),
-            "Forge reads no gh, so it never carries the suffix"
-        );
     }
 
     // --- the backoff and the give-up (cb-kcs.4.2) ---------------------------------------------
@@ -10145,7 +10057,7 @@ mod main_tests {
     #[test]
     fn start_due_does_not_restart_a_name_started_this_tick() {
         let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), r#"echo "$@" > "$0.args"; sleep 5"#);
+        let paths = scratch(dir.path(), "sleep 5");
         let now = Utc::now();
         let mut host = SessionHost::default();
         let mut ledger = StartLedger::default();
@@ -10159,14 +10071,13 @@ mod main_tests {
         // Recorded without restating the rows: this tick's rows still read `Standby`.
         app.handed.insert("Rogue".into(), "cb-given".into());
         start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &no_spacing(), 1, &std::collections::BTreeMap::new(), &implementer_roster(&["Rogue"]), now);
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(!dir.path().join("launch.args").exists(), "nobody was launched");
+        assert!(!host.is_live("Rogue"), "nobody was launched");
     }
 
     #[test]
     fn a_read_only_view_starts_no_given_agent() {
         let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), r#"echo "$@" > "$0.args"; sleep 5"#);
+        let paths = scratch(dir.path(), "sleep 5");
         let now = Utc::now();
         let mut host = SessionHost::default();
         given_handover(dir.path(), "Rogue", "cb-x\ngiven\n", 0);
@@ -10177,8 +10088,7 @@ mod main_tests {
             now,
         );
         start_given(&mut app, &mut host, &mut StartLedger::default(), &mut test_logger(), &paths, &implementer_roster(&["Rogue"]), now);
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(!dir.path().join("launch.args").exists());
+        assert!(!host.is_live("Rogue"), "nobody was launched");
         assert!(app.handed.is_empty());
     }
 

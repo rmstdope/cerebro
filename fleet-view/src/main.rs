@@ -4048,6 +4048,42 @@ mod main_tests {
         assert_eq!(*events.borrow(), vec!["enter", "leave"], "leaving twice is refused");
     }
 
+    /// A read asked for on the UI thread is answered from another one. `FakeCommands` rather than
+    /// real executables (cb-x3u): the claim is about the WORKER. The bound is spent only on
+    /// failure, and is generous so a loaded machine cannot spend it.
+    #[test]
+    fn the_worker_answers_off_the_ui_thread() {
+        let read_on = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::clone(&read_on);
+        let fake = cerebro_tui::readers::testing::FakeCommands::new(move |call| {
+            seen.lock().unwrap().push(std::thread::current().id());
+            if call.program.ends_with("roster") {
+                Ok(b"Xavier\tplanner\tinteractive\n".to_vec())
+            } else {
+                Ok(Vec::new())
+            }
+        });
+        let worker = FleetWorker::spawn(
+            ReaderPaths {
+                consumer_root: PathBuf::from("/consumer"),
+                shared_root: PathBuf::from("/consumer"),
+                scripts_dir: PathBuf::from("/consumer/scripts"),
+            },
+            Programs::default(),
+            Arc::new(fake),
+        );
+        assert!(worker.poll().is_none(), "nothing was asked for yet");
+        assert!(worker.request());
+
+        let rows = probe::wait_for(Duration::from_secs(60), || worker.poll())
+            .expect("the worker never answered")
+            .expect("the fake answers both reads");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "Xavier");
+        let ui = std::thread::current().id();
+        assert!(read_on.lock().unwrap().iter().all(|id| *id != ui), "a read ran on the UI thread");
+    }
+
     /// A `bd` that takes a whole second must not stop the screen from drawing or the keyboard
     /// from working for that second. The work read runs on its own thread, so the loop goes on
     /// handling every keystroke while it is still in flight.

@@ -1,8 +1,11 @@
 //! Where the fleet's time went: the Time tab's read (cb-koio.2).
 //!
-//! A pure core over plain records - transitions, session marks and transcript events - and a
-//! small reading edge below it. Only `working` and `asking` time counts: `idle` and `waiting` are
-//! a session with nothing in hand. `asking` is the time spent waiting on the navigator.
+//! A pure core over plain records - intervals, session marks and transcript events - and a
+//! small reading edge below it. The intervals are `scripts/fleet-history`'s: it alone pairs the
+//! transition log, so its rules - both log generations, heartbeats, the bound on a stretch a dead
+//! session left, a broken line failing the read - are this tab's too (cb-3a2z).
+//! Only `working` and `asking` time counts: `idle` and `waiting` are a session with nothing in
+//! hand. `asking` is the time spent waiting on the navigator.
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -11,8 +14,9 @@ use std::{
     time::SystemTime,
 };
 
+use cerebro_tui::{CommandRunner, ReadError, ReaderPaths};
 use chrono::{DateTime, Duration, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The four periods the tab offers.
@@ -46,13 +50,20 @@ impl Period {
     }
 }
 
-/// One line of `transitions.jsonl`: AGENT went into state TO, in PHASE.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Transition {
-    pub ts: DateTime<Utc>,
+/// One interval of `fleet-history --json --phases`: AGENT was in STATE, through these phases.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Interval {
     pub agent: String,
-    pub to: String,
+    pub state: String,
+    pub phases: Vec<Stretch>,
+}
+
+/// The part of an interval spent in one phase; the last of one still running has no end.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Stretch {
     pub phase: Option<String>,
+    pub from_ts: DateTime<Utc>,
+    pub to_ts: Option<DateTime<Utc>>,
 }
 
 /// A session boundary from `decisions*.jsonl`: a start, carrying the role it was started as, or
@@ -74,7 +85,7 @@ pub struct Transcript {
 
 #[derive(Clone, Debug, Default)]
 pub struct Records {
-    pub transitions: Vec<Transition>,
+    pub intervals: Vec<Interval>,
     pub marks: Vec<Mark>,
     pub transcripts: Vec<Arc<Transcript>>,
 }
@@ -126,29 +137,10 @@ pub struct ActivityTime {
 
 const NO_PHASE: &str = "no phase";
 
-/// The most one unbroken stretch of `working` counts for. Nothing writes a transition while an
-/// agent works inside one phase, but a stretch of days is a session that died without its end
-/// being recorded. An `asking` stretch has no ceiling: a question waits until it is answered.
-pub const WORKING_CEILING_HOURS: i64 = 8;
 const UNKNOWN_ROLE: &str = "unknown";
 
 fn timestamp(value: &Value) -> Option<DateTime<Utc>> {
     value.as_str()?.parse::<DateTime<Utc>>().ok()
-}
-
-/// Every line of `transitions.jsonl` that parses; one that does not is skipped.
-pub fn parse_transitions(text: &str) -> Vec<Transition> {
-    text.lines()
-        .filter_map(|line| {
-            let value: Value = serde_json::from_str(line).ok()?;
-            Some(Transition {
-                ts: timestamp(&value["ts"])?,
-                agent: value["agent"].as_str()?.to_string(),
-                to: value["to"].as_str()?.to_string(),
-                phase: value["phase"].as_str().map(str::to_string),
-            })
-        })
-        .collect()
 }
 
 /// The session starts and ends in one `decisions*.jsonl`. Those logs run to tens of megabytes of
@@ -290,9 +282,9 @@ pub fn account(records: &Records, period_start: Option<DateTime<Utc>>, now: Date
         list.sort_by_key(|(from, _, _)| *from);
     }
 
-    let mut by_agent: BTreeMap<&str, Vec<&Transition>> = BTreeMap::new();
-    for transition in &records.transitions {
-        by_agent.entry(transition.agent.as_str()).or_default().push(transition);
+    let mut by_agent: BTreeMap<&str, Vec<&Interval>> = BTreeMap::new();
+    for interval in &records.intervals {
+        by_agent.entry(interval.agent.as_str()).or_default().push(interval);
     }
     let mut marks: HashMap<&str, Vec<&Mark>> = HashMap::new();
     for mark in &records.marks {
@@ -303,28 +295,30 @@ pub fn account(records: &Records, period_start: Option<DateTime<Utc>>, now: Date
     }
 
     let mut tree: BTreeMap<String, BTreeMap<String, AgentSum>> = BTreeMap::new();
-    for (agent, mut transitions) in by_agent {
-        transitions.sort_by_key(|transition| transition.ts);
+    for (agent, intervals) in by_agent {
+        let mut stretches: Vec<(&str, &Stretch)> = intervals
+            .iter()
+            .flat_map(|interval| interval.phases.iter().map(|stretch| (interval.state.as_str(), stretch)))
+            .collect();
+        stretches.sort_by_key(|(_, stretch)| stretch.from_ts);
         let agent_marks = marks.get(agent).map(Vec::as_slice).unwrap_or(&[]);
         let mut last_working: Option<(Option<DateTime<Utc>>, String)> = None;
-        for (index, transition) in transitions.iter().enumerate() {
-            let begin = transition.ts;
-            let mut end = transitions.get(index + 1).map(|next| next.ts).unwrap_or(now).min(now);
+        for (state, stretch) in stretches {
+            let begin = stretch.from_ts;
+            let mut end = stretch.to_ts.unwrap_or(now).min(now);
+            // The session's own end, or the next one's start: nothing runs past it.
             if let Some(mark) = agent_marks.iter().find(|mark| mark.ts > begin) {
                 end = end.min(mark.ts);
             }
-            if transition.to == "working" {
-                end = end.min(begin + Duration::hours(WORKING_CEILING_HOURS));
-            }
             let session = agent_marks.iter().rev().find(|mark| mark.start.is_some() && mark.ts <= begin);
             let session_key = session.map(|mark| mark.ts);
-            let phase = match transition.to.as_str() {
+            let phase = match state {
                 "working" => {
-                    let phase = transition.phase.clone().unwrap_or_else(|| NO_PHASE.to_string());
+                    let phase = stretch.phase.clone().unwrap_or_else(|| NO_PHASE.to_string());
                     last_working = Some((session_key, phase.clone()));
                     phase
                 }
-                "asking" => transition.phase.clone().unwrap_or_else(|| match &last_working {
+                "asking" => stretch.phase.clone().unwrap_or_else(|| match &last_working {
                     Some((key, phase)) if *key == session_key => phase.clone(),
                     _ => NO_PHASE.to_string(),
                 }),
@@ -341,7 +335,7 @@ pub fn account(records: &Records, period_start: Option<DateTime<Utc>>, now: Date
             let sum = tree.entry(role).or_default().entry(agent.to_string()).or_default();
             sum.sessions.insert(session_key);
             let slot = sum.phases.entry(phase).or_default();
-            if transition.to == "asking" {
+            if state == "asking" {
                 slot.waiting += seconds(from, end);
                 continue;
             }
@@ -506,16 +500,44 @@ fn jsonl_files(dir: &Path) -> Result<Vec<(PathBuf, u64)>, String> {
     Ok(files)
 }
 
-/// Everything recorded for the consumer at SHARED_ROOT, with transcripts from TRANSCRIPT_DIRS. A
-/// missing file is no records; any other failure is an error, never an empty answer.
-pub fn read_records(shared_root: &Path, transcript_dirs: &[PathBuf], caches: &TimeCaches) -> Result<Records, String> {
+/// How long `scripts/fleet-history` may take: it walks two local logs with `jq`, so this bounds a
+/// hang rather than budgeting the read.
+const HISTORY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// `fleet-history`'s status for a project with no transition log at all.
+const NO_LOG: i32 = 3;
+
+/// The intervals still running at SINCE or later (none: all of them), as `scripts/fleet-history`
+/// pairs them. No log yet is no intervals; any other failure is an error.
+fn read_intervals(
+    paths: &ReaderPaths,
+    commands: &dyn CommandRunner,
+    since: Option<DateTime<Utc>>,
+) -> Result<Vec<Interval>, String> {
+    let program = paths.scripts_dir.join("fleet-history");
+    let since = since.unwrap_or(DateTime::UNIX_EPOCH).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let args = ["--json", "--phases", "--since", &since];
+    match commands.run(&program, &args, Some(&paths.consumer_root), HISTORY_TIMEOUT) {
+        Ok(stdout) => serde_json::from_slice(&stdout)
+            .map_err(|error| format!("fleet-history produced invalid output: {error}")),
+        Err(ReadError::Exit { status: Some(NO_LOG), .. }) => Ok(Vec::new()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Everything recorded for the consumer at PATHS that can matter from SINCE on, with transcripts
+/// from TRANSCRIPT_DIRS. A missing file is no records; any other failure is an error, never an empty
+/// answer.
+pub fn read_records(
+    paths: &ReaderPaths,
+    commands: &dyn CommandRunner,
+    since: Option<DateTime<Utc>>,
+    transcript_dirs: &[PathBuf],
+    caches: &TimeCaches,
+) -> Result<Records, String> {
+    let shared_root = paths.shared_root.as_path();
     let state = shared_root.join(".cerebro/state");
-    let transitions_path = state.join("transitions.jsonl");
-    let transitions = match std::fs::read(&transitions_path) {
-        Ok(bytes) => parse_transitions(&String::from_utf8_lossy(&bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(format!("{}: {error}", transitions_path.display())),
-    };
+    let intervals = read_intervals(paths, commands, since)?;
     let mut marks = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for (path, _) in jsonl_files(&state)? {
@@ -549,7 +571,7 @@ pub fn read_records(shared_root: &Path, transcript_dirs: &[PathBuf], caches: &Ti
     }
     caches.marks.keep_only(&seen);
     caches.transcripts.keep_only(&seen);
-    Ok(Records { transitions, marks, transcripts })
+    Ok(Records { intervals, marks, transcripts })
 }
 
 #[cfg(test)]
@@ -561,8 +583,14 @@ mod tests {
         format!("2026-11-20T{hhmm}:00Z").parse().unwrap()
     }
 
-    fn go(agent: &str, hhmm: &str, to: &str, phase: Option<&str>) -> Transition {
-        Transition { ts: at(hhmm), agent: agent.into(), to: to.into(), phase: phase.map(str::to_string) }
+    /// AGENT in STATE and PHASE from FROM to TO; an empty TO is still running.
+    fn spent(agent: &str, state: &str, phase: Option<&str>, from: &str, to: &str) -> Interval {
+        let stretch = Stretch {
+            phase: phase.map(str::to_string),
+            from_ts: at(from),
+            to_ts: (!to.is_empty()).then(|| at(to)),
+        };
+        Interval { agent: agent.into(), state: state.into(), phases: vec![stretch] }
     }
 
     fn start(agent: &str, hhmm: &str, role: &str) -> Mark {
@@ -582,14 +610,12 @@ mod tests {
     #[test]
     fn counts_working_and_asking_per_role_agent_phase() {
         let records = Records {
-            transitions: vec![
-                go("Storm", "10:00", "working", Some("build")),
-                go("Storm", "11:00", "asking", Some("build")),
-                go("Storm", "11:30", "working", Some("review")),
-                go("Storm", "12:00", "waiting", None),
-                go("Rogue", "10:00", "idle", None),
-                go("Rogue", "10:30", "working", Some("triage")),
-                go("Rogue", "10:45", "waiting", None),
+            intervals: vec![
+                spent("Storm", "working", Some("build"), "10:00", "11:00"),
+                spent("Storm", "asking", Some("build"), "11:00", "11:30"),
+                spent("Storm", "working", Some("review"), "11:30", "12:00"),
+                spent("Rogue", "idle", None, "10:00", "10:30"),
+                spent("Rogue", "working", Some("triage"), "10:30", "10:45"),
             ],
             marks: vec![start("Storm", "09:59", "producer"), start("Rogue", "09:59", "orchestrator")],
             transcripts: vec![],
@@ -607,23 +633,9 @@ mod tests {
     }
 
     #[test]
-    fn a_working_stretch_counts_at_most_the_ceiling_and_asking_has_none() {
-        let records = Records {
-            transitions: vec![
-                go("Forge", "00:00", "working", Some("index")),
-                go("Cerebro", "00:00", "asking", Some("triage")),
-            ],
-            ..Default::default()
-        };
-        let report = account(&records, None, at("23:00"));
-        assert_eq!(phase(&report, "unknown", "Forge", "index").working, WORKING_CEILING_HOURS as f64 * 3600.0);
-        assert_eq!(phase(&report, "unknown", "Cerebro", "triage").waiting, 23.0 * 3600.0);
-    }
-
-    #[test]
     fn clips_to_the_period() {
         let records = Records {
-            transitions: vec![go("Storm", "10:00", "working", Some("build")), go("Storm", "12:00", "waiting", None)],
+            intervals: vec![spent("Storm", "working", Some("build"), "10:00", "12:00")],
             marks: vec![start("Storm", "09:00", "producer")],
             transcripts: vec![],
         };
@@ -634,17 +646,16 @@ mod tests {
 
     #[test]
     fn an_open_interval_runs_to_now() {
-        let records = Records { transitions: vec![go("Storm", "10:00", "working", Some("ci"))], ..Default::default() };
+        let records = Records { intervals: vec![spent("Storm", "working", Some("ci"), "10:00", "")], ..Default::default() };
         assert_eq!(phase(&account(&records, None, at("10:10")), "unknown", "Storm", "ci").working, 600.0);
     }
 
     #[test]
     fn asking_without_phase_takes_the_last_working_phase() {
         let records = Records {
-            transitions: vec![
-                go("Storm", "10:00", "working", Some("gate")),
-                go("Storm", "10:10", "asking", None),
-                go("Storm", "10:20", "waiting", None),
+            intervals: vec![
+                spent("Storm", "working", Some("gate"), "10:00", "10:10"),
+                spent("Storm", "asking", None, "10:10", "10:20"),
             ],
             marks: vec![start("Storm", "09:00", "producer")],
             transcripts: vec![],
@@ -655,13 +666,10 @@ mod tests {
     #[test]
     fn role_comes_from_the_session_start() {
         let records = Records {
-            transitions: vec![
-                go("Cyclops", "08:00", "working", None),
-                go("Cyclops", "08:30", "waiting", None),
-                go("Cyclops", "10:00", "working", Some("plan")),
-                go("Cyclops", "10:30", "waiting", None),
-                go("Cyclops", "12:00", "working", Some("build")),
-                go("Cyclops", "12:30", "waiting", None),
+            intervals: vec![
+                spent("Cyclops", "working", None, "08:00", "08:30"),
+                spent("Cyclops", "working", Some("plan"), "10:00", "10:30"),
+                spent("Cyclops", "working", Some("build"), "12:00", "12:30"),
             ],
             marks: vec![start("Cyclops", "09:00", "planner"), start("Cyclops", "11:00", "producer")],
             transcripts: vec![],
@@ -676,7 +684,7 @@ mod tests {
     #[test]
     fn an_interval_ends_at_the_session_end() {
         let records = Records {
-            transitions: vec![go("Storm", "10:00", "working", Some("build")), go("Storm", "12:00", "idle", None)],
+            intervals: vec![spent("Storm", "working", Some("build"), "10:00", "12:00")],
             marks: vec![start("Storm", "09:00", "producer"), end("Storm", "10:20")],
             transcripts: vec![],
         };
@@ -686,7 +694,7 @@ mod tests {
     #[test]
     fn activities_divide_working_time_by_transcript_segments() {
         let records = Records {
-            transitions: vec![go("Storm", "10:00", "working", Some("build")), go("Storm", "11:00", "waiting", None)],
+            intervals: vec![spent("Storm", "working", Some("build"), "10:00", "11:00")],
             marks: vec![start("Storm", "09:00", "producer")],
             transcripts: vec![Arc::new(Transcript {
                 agent: "Storm".into(),
@@ -709,7 +717,7 @@ mod tests {
     #[test]
     fn time_before_the_first_transcript_is_undetailed_before() {
         let records = Records {
-            transitions: vec![go("Storm", "10:00", "working", Some("build")), go("Storm", "11:00", "waiting", None)],
+            intervals: vec![spent("Storm", "working", Some("build"), "10:00", "11:00")],
             marks: vec![start("Storm", "09:00", "producer")],
             transcripts: vec![Arc::new(Transcript {
                 agent: "Rogue".into(),
@@ -784,6 +792,34 @@ mod tests {
         std::fs::write(dir.join(format!("{stem}.jsonl")), lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")).unwrap();
     }
 
+    /// `read_records` over a consumer with no transition log.
+    fn read(root: &Path, dirs: &[PathBuf], caches: &TimeCaches) -> Result<Records, String> {
+        let paths = ReaderPaths {
+            consumer_root: root.into(),
+            shared_root: root.into(),
+            scripts_dir: root.join("scripts"),
+        };
+        read_records(&paths, &NoLog, None, dirs, caches)
+    }
+
+    struct NoLog;
+
+    impl CommandRunner for NoLog {
+        fn run(
+            &self,
+            program: &Path,
+            args: &[&str],
+            _cwd: Option<&Path>,
+            _timeout: std::time::Duration,
+        ) -> Result<Vec<u8>, ReadError> {
+            Err(ReadError::Exit {
+                source: cerebro_tui::Invocation::new(program, args),
+                status: Some(NO_LOG),
+                stderr: String::new(),
+            })
+        }
+    }
+
     #[test]
     fn read_records_keeps_the_larger_copy_of_a_session() {
         let root = tempfile::tempdir().unwrap();
@@ -791,7 +827,7 @@ mod tests {
         transcript_file(&kept, "s1", "Storm", root.path(), 1);
         transcript_file(&live, "s1", "Storm", root.path(), 3);
         transcript_file(&live, "s2", "Rogue", root.path(), 0);
-        let records = read_records(root.path(), &[kept, live], &TimeCaches::default()).unwrap();
+        let records = read(root.path(), &[kept, live], &TimeCaches::default()).unwrap();
         let mut got: Vec<(String, usize)> = records.transcripts.iter().map(|t| (t.agent.clone(), t.events.len())).collect();
         got.sort();
         assert_eq!(got, [("Rogue".to_string(), 1), ("Storm".to_string(), 4)]);
@@ -803,11 +839,11 @@ mod tests {
         let dir = root.path().join("kept");
         let caches = TimeCaches::default();
         transcript_file(&dir, "s1", "Storm", root.path(), 1);
-        assert_eq!(read_records(root.path(), &[dir.clone()], &caches).unwrap().transcripts[0].events.len(), 2);
+        assert_eq!(read(root.path(), &[dir.clone()], &caches).unwrap().transcripts[0].events.len(), 2);
         transcript_file(&dir, "s1", "Storm", root.path(), 5);
-        assert_eq!(read_records(root.path(), &[dir.clone()], &caches).unwrap().transcripts[0].events.len(), 6);
+        assert_eq!(read(root.path(), &[dir.clone()], &caches).unwrap().transcripts[0].events.len(), 6);
         std::fs::remove_file(dir.join("s1.jsonl")).unwrap();
-        assert!(read_records(root.path(), &[dir], &caches).unwrap().transcripts.is_empty());
+        assert!(read(root.path(), &[dir], &caches).unwrap().transcripts.is_empty());
         assert_eq!(caches.transcripts.len(), 0, "a file that has gone leaves the cache");
     }
 
@@ -816,12 +852,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let not_a_dir = root.path().join("kept");
         std::fs::write(&not_a_dir, "").unwrap();
-        let error = read_records(root.path(), &[not_a_dir], &TimeCaches::default()).unwrap_err();
+        let error = read(root.path(), &[not_a_dir], &TimeCaches::default()).unwrap_err();
         assert!(error.contains("kept"), "{error}");
     }
 
     #[test]
-    fn marks_and_transitions_skip_what_does_not_parse() {
+    fn marks_skip_what_does_not_parse() {
         let marks = parse_marks(concat!(
             "{\"event\":\"evaluate\",\"ts\":\"2026-11-20T10:00:00Z\",\"agent\":\"A\"}\n",
             "{\"event\":\"start\",\"ts\":\"2026-11-20T10:00:00Z\",\"agent\":\"A\",\"role\":\"qa\"}\n",
@@ -829,7 +865,5 @@ mod tests {
             "{\"event\":\"start\" broken\n",
         ));
         assert_eq!(marks, [start("A", "10:00", "qa"), end("A", "10:05")]);
-        let transitions = parse_transitions("{\"ts\":\"2026-11-20T10:00:00Z\",\"agent\":\"A\",\"to\":\"working\",\"phase\":null}\n{}\n");
-        assert_eq!(transitions, [go("A", "10:00", "working", None)]);
     }
 }

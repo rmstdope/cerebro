@@ -36,13 +36,16 @@ not at first: then it is the hatched band along each tile's bottom, and without 
 sized by working time alone, and a period with nothing else says to tick it. The period, the box
 and the level are remembered in `localStorage`. Below 600 px the tiles become a list of bars. The page reads
 `GET /api/time?period=24h|7d|30d|all` once a minute. That answers from
-`.cerebro/state/transitions.jsonl` (each agent's state and phase), the `start`, `end`, `exit` and
-`retire` events of `decisions*.jsonl` (each session's role and end) and the sessions' transcripts.
+`scripts/fleet-history --json --phases` (how long each agent was in each state and phase, from both
+generations of the transition log), the `start`, `end`, `exit` and `retire` events of
+`decisions*.jsonl` (each session's role and end) and the sessions' transcripts.
 The transcripts are read from `.cerebro/state/transcripts/` and from Claude Code's own
 `~/.claude/projects/<root>/` (`CLAUDE_CONFIG_DIR` moves it). Only `working` and `asking` count.
-One unbroken `working` stretch counts for at most 8 hours, since a longer one is a session that
-died without its end being recorded. What an agent did inside a phase is known only from the first
-transcript on, and the page says so for a period that reaches further back. A read that fails is a
+A stretch longer than a day that its own session never closed is a session that died, and is left
+out whole, as in every `fleet-history` report, even where `decisions*.jsonl` recorded an earlier
+end for it; a shorter one ends at that recorded end. A transition line that does not parse fails
+the read. What an agent did inside a phase is known only from the first transcript on, and the
+page says so for a period that reaches further back. A read that fails is a
 502 carrying why, and the page keeps the tiles it last read. A service with no `/api/time`, one
 started before the Time tab existed, cannot be mended by retrying: the page says so and names the
 restart that mends it. Any `/api` path the service does not have is a 404, never the page itself.

@@ -245,11 +245,23 @@ err="$(run "$tmp" --json 2>&1 >/dev/null)"
 status=$?
 out="$(run "$tmp" --json 2>/dev/null)"
 set -e
-[[ "$status" -ne 0 ]] || fail "no log at all must exit non-zero, not read as a quiet fleet"
+[[ "$status" -eq 3 ]] || fail "no log at all exits 3 - not zero, and not the status of a broken one, got $status"
 [[ -z "$out" ]] || fail "and print nothing on stdout"
 grep -q "no transition log" <<<"$err" || fail "and say the record is missing, got: $err"
 rm -rf "$tmp"
 pass "a missing log exits non-zero"
+
+# --- a log that cannot be read is not a missing one -----------------------------------------------
+tmp="$(new_fixture)"
+mkdir "$tmp/.cerebro/state/transitions.jsonl"
+set +e
+err="$(run "$tmp" --json 2>&1 >/dev/null)"
+status=$?
+set -e
+[[ "$status" -eq 1 ]] || fail "an unreadable log exits 1, got $status: $err"
+grep -q "could not read the transition log" <<<"$err" || fail "and say what is wrong, got: $err"
+rm -rf "$tmp"
+pass "a log that cannot be read is not a missing one"
 
 # --- an unknown argument is refused -------------------------------------------------------------
 tmp="$(new_fixture)"
@@ -333,6 +345,57 @@ out="$(run "$tmp" --json --since 30d)"
 [[ "$(jq -r '.[0].minutes' <<<"$out")" == "200" ]] || fail "with its full length"
 rm -rf "$tmp"
 pass "an abandoned interval is a dead session, not a stall"
+
+# --- --phases lists the phases inside a stretch ---------------------------------------------------
+# A phase change inside one state is `changed:false` - a heartbeat, so the stretch is unbroken - but
+# a caller accounting time per phase (cerebro-web's Time tab) needs to know where it fell.
+tmp="$(new_fixture)"
+{
+  line "$(ago 120)" Cyclops working design ah-aaa
+  line "$(ago 100)" Cyclops working design ah-aaa false
+  line "$(ago 90)"  Cyclops working build  ah-aaa false
+  line "$(ago 60)"  Cyclops asking  build  ah-aaa
+  line "$(ago 50)"  Cyclops working review ah-aaa
+} > "$tmp/.cerebro/state/transitions.jsonl"
+
+out="$(run "$tmp" --json --phases)"
+[[ "$(jq -r 'length' <<<"$out")" == 3 ]] || fail "a phase change does not split the stretch, got $(jq -r 'length' <<<"$out")"
+want="$(jq -cn --arg a "$(ago 120)" --arg b "$(ago 90)" --arg c "$(ago 60)" \
+  '[{phase: "design", from_ts: $a, to_ts: $b}, {phase: "build", from_ts: $b, to_ts: $c}]')"
+[[ "$(jq -c '.[0].phases' <<<"$out")" == "$want" ]] || fail "each phase inside the stretch, got $(jq -c '.[0].phases' <<<"$out")"
+[[ "$(jq -r '.[2].phases[0].to_ts' <<<"$out")" == "null" ]] || fail "the last phase of an open stretch is open"
+[[ "$(run "$tmp" --json | jq -r '.[0] | has("phases")')" == "false" ]] || fail "phases are listed only when asked for"
+set +e
+run "$tmp" --summary --phases >/dev/null 2>&1
+status=$?
+set -e
+[[ "$status" -eq 2 ]] || fail "--phases belongs to --json"
+rm -rf "$tmp"
+pass "--phases lists the phases inside a stretch"
+
+# --- a stretch only a fresh session closed is bounded like an open one ----------------------------
+# A session that died leaves a stretch nobody closes - until the same name is started again, and its
+# first write (`from: null`) would otherwise turn a dead week into a week of work.
+tmp="$(new_fixture)"
+{
+  line "$(ago 9000)" Storm   working build ah-bbb
+  line "$(ago 100)"  Storm   working design ah-ccc true ""    # a week later: dead
+  line "$(ago 9000)" Beast   working build ah-ddd
+  line "$(ago 7600)" Beast   idle    ""    ""     true ""     # 1400m: within the day
+  line "$(ago 9000)" Rogue   asking  build ah-eee
+  line "$(ago 100)"  Rogue   working build ah-eee true asking # answered by the same session
+  line "$(ago 9000)" Cyclops waiting ""    ""
+  line "$(ago 100)"  Cyclops working build ah-fff true ""     # between passes, nothing abandoned
+} > "$tmp/.cerebro/state/transitions.jsonl"
+
+out="$(run "$tmp" --json --since 30d)"
+closed() { jq -r --arg a "$1" '[.[] | select(.agent == $a and (.open | not)) | .minutes] | join(",")' <<<"$out"; }
+[[ "$(closed Storm)" == "" ]] || fail "a dead session's stretch is dropped, got $(closed Storm)"
+[[ "$(closed Beast)" == "1400" ]] || fail "one inside the bound is kept, got $(closed Beast)"
+[[ "$(closed Rogue)" == "8900" ]] || fail "one its own session closed keeps its length, got $(closed Rogue)"
+[[ "$(closed Cyclops)" == "8900" ]] || fail "a pass that ended was not abandoned, got $(closed Cyclops)"
+rm -rf "$tmp"
+pass "a stretch only a fresh session closed is bounded like an open one"
 
 # --- --since takes an ISO timestamp as well as a span -------------------------------------------
 tmp="$(new_fixture)"

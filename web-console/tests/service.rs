@@ -843,7 +843,9 @@ async fn without_a_live_fleet_view_nobody_is_on_standby() {
 
     // A view that died without tidying: its socket file is left, and nothing answers on it.
     let socket = root.path().join("control.sock");
-    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+    // A datagram socket, which refuses a stream connect whoever holds it: a dropped listener can
+    // live on in a process another test spawns meanwhile (macOS sets close-on-exec a step late).
+    drop(std::os::unix::net::UnixDatagram::bind(&socket).unwrap());
     publish_standby_with(root.path(), &["Moira"], Some(&socket), chrono::Duration::seconds(60));
     assert_eq!(fleet_states(root.path()).await, states(&[("Storm", "Dead"), ("Moira", "Dead")]));
 }
@@ -1138,7 +1140,8 @@ async fn with_no_supervising_fleet_view_nothing_is_done() {
     // A view that stopped refreshing and left a socket nobody answers, or one that is read-only
     // and names no socket.
     let socket = root.path().join("control.sock");
-    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+    // Datagram, as in `without_a_live_fleet_view_nobody_is_on_standby`.
+    drop(std::os::unix::net::UnixDatagram::bind(&socket).unwrap());
     publish_control(root.path(), Some(&socket), chrono::Duration::seconds(60));
     assert_eq!(act(root.path(), acting("Storm", "start", &[])).await.0, StatusCode::SERVICE_UNAVAILABLE);
     publish_control(root.path(), None, chrono::Duration::zero());
@@ -1374,9 +1377,35 @@ async fn only_this_console_may_rank_a_plain_bead_within_p0_to_p4() {
     }
 }
 
+/// A consumer that can answer `scripts/fleet-history` for real: a git tree with the script, and
+/// what it sources, mounted at `.cerebro/cerebro/scripts`.
+fn time_consumer() -> tempfile::TempDir {
+    let root = tempfile::tempdir().unwrap();
+    let scripts = root.path().join(".cerebro/cerebro/scripts");
+    std::fs::create_dir_all(&scripts).unwrap();
+    let ours = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts");
+    for script in ["fleet-history", "consumer-root", "root-hints.sh"] {
+        std::os::unix::fs::symlink(ours.join(script), scripts.join(script)).unwrap();
+    }
+    let status = std::process::Command::new("git").args(["init", "-q"]).current_dir(root.path()).status().unwrap();
+    assert!(status.success());
+    std::fs::create_dir_all(root.path().join(".cerebro/state")).unwrap();
+    root
+}
+
 /// The Time tab's read over a consumer at ROOT, with its kept transcripts in KEPT.
 async fn time(root: &std::path::Path, kept: &std::path::Path, query: &str) -> (StatusCode, serde_json::Value) {
-    let response = service_at(root)
+    let response = ReadOnlyService::new(
+        ReaderPaths {
+            consumer_root: root.to_path_buf(),
+            shared_root: root.to_path_buf(),
+            scripts_dir: root.join(".cerebro/cerebro/scripts"),
+        },
+        Programs::default(),
+        Arc::new(RealCommands),
+        SupervisionMode::Supervising,
+        PathBuf::from("/assets"),
+    )
         .with_transcript_dirs(vec![kept.to_path_buf()])
         .router()
         .oneshot(get(&format!("/api/time{query}")))
@@ -1391,17 +1420,33 @@ fn ago(minutes: i64) -> String {
     (chrono::Utc::now() - chrono::Duration::minutes(minutes)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
+/// One line of the transition log, MINUTES ago.
+fn transition(minutes: i64, agent: &str, to: &str, phase: &str, changed: bool) -> String {
+    let phase = (!phase.is_empty()).then_some(phase);
+    serde_json::json!({"ts": ago(minutes), "agent": agent, "from": "working", "to": to, "phase": phase,
+                       "bead": null, "changed": changed})
+    .to_string()
+}
+
 #[tokio::test]
 async fn time_reports_a_fixture_consumer() {
-    let root = tempfile::tempdir().unwrap();
+    let root = time_consumer();
     let state = root.path().join(".cerebro/state");
-    std::fs::create_dir_all(&state).unwrap();
-    let line = |minutes: i64, to: &str, phase: &str| {
-        serde_json::json!({"ts": ago(minutes), "agent": "Storm", "to": to, "phase": phase}).to_string()
-    };
+    // The first half of the work is in the rotated generation, and its change of phase is a
+    // heartbeat, as `scripts/agent-state` writes one.
+    std::fs::write(
+        state.join("transitions.1.jsonl"),
+        format!("{}\n", transition(120, "Storm", "working", "design", true)),
+    )
+    .unwrap();
     std::fs::write(
         state.join("transitions.jsonl"),
-        [line(120, "working", "build"), line(60, "asking", "build"), line(30, "waiting", "")].join("\n"),
+        [
+            transition(90, "Storm", "working", "build", false),
+            transition(60, "Storm", "asking", "build", true),
+            transition(30, "Storm", "waiting", "", true),
+        ]
+        .join("\n"),
     )
     .unwrap();
     std::fs::write(
@@ -1431,12 +1476,14 @@ async fn time_reports_a_fixture_consumer() {
     let role = &report["roles"][0];
     assert_eq!(role["name"], "producer");
     assert_eq!(role["agents"][0]["name"], "Storm");
-    let build = &role["agents"][0]["phases"][0];
-    assert_eq!(build["name"], "build");
-    assert_eq!(build["working"].as_f64().unwrap().round(), 3600.0);
+    let phases = role["agents"][0]["phases"].as_array().unwrap();
+    let phase = |name: &str| phases.iter().find(|p| p["name"] == name).expect(name);
+    assert_eq!(phase("design")["working"].as_f64().unwrap().round(), 1800.0);
+    let build = phase("build");
+    assert_eq!(build["working"].as_f64().unwrap().round(), 1800.0);
     assert_eq!(build["waiting"].as_f64().unwrap().round(), 1800.0);
     assert_eq!(build["activities"][0]["name"], "editing code");
-    assert_eq!(build["activities"][0]["seconds"].as_f64().unwrap().round(), 2400.0);
+    assert_eq!(build["activities"][0]["seconds"].as_f64().unwrap().round(), 1200.0);
     assert!(report["detail_from"].is_string());
 }
 
@@ -1450,18 +1497,44 @@ async fn time_refuses_an_unknown_period() {
 
 #[tokio::test]
 async fn time_with_no_records_is_an_empty_report() {
-    let root = tempfile::tempdir().unwrap();
+    let root = time_consumer();
     let (status, report) = time(root.path(), &root.path().join("none"), "").await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(report["roles"], serde_json::json!([]));
     assert!(report["detail_from"].is_null());
 }
 
+/// The one limit is `fleet-history`'s: a stretch nothing ended within a day is a dead session.
 #[tokio::test]
-async fn time_with_an_unreadable_log_is_a_502() {
-    let root = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(root.path().join(".cerebro/state/transitions.jsonl")).unwrap();
-    let (status, body) = time(root.path(), root.path(), "?period=all").await;
-    assert_eq!(status, StatusCode::BAD_GATEWAY);
-    assert!(body["error"].as_str().unwrap().contains("transitions.jsonl"));
+async fn time_leaves_out_what_fleet_history_reads_as_a_dead_session() {
+    let root = time_consumer();
+    std::fs::write(
+        root.path().join(".cerebro/state/transitions.jsonl"),
+        [
+            transition(3000, "Rogue", "working", "build", true),
+            transition(600, "Storm", "working", "build", true),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    let (status, report) = time(root.path(), &root.path().join("none"), "?period=all").await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let agents = report["roles"][0]["agents"].as_array().unwrap();
+    assert_eq!(agents.len(), 1, "{report}");
+    assert_eq!(agents[0]["name"], "Storm");
+    assert_eq!((agents[0]["working"].as_f64().unwrap() / 60.0).round(), 600.0, "past the old 8 h ceiling");
+}
+
+#[tokio::test]
+async fn time_with_a_broken_or_unreadable_log_is_a_502() {
+    let root = time_consumer();
+    let log = root.path().join(".cerebro/state/transitions.jsonl");
+    std::fs::write(&log, format!("{}\n{{broken\n", transition(10, "Storm", "working", "build", true))).unwrap();
+    let broken = time(root.path(), root.path(), "?period=all").await;
+    std::fs::remove_file(&log).unwrap();
+    std::fs::create_dir(&log).unwrap();
+    for (status, body) in [broken, time(root.path(), root.path(), "?period=all").await] {
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+        assert!(body["error"].as_str().unwrap().contains("could not read the transition log"), "{body}");
+    }
 }

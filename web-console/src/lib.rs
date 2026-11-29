@@ -293,7 +293,15 @@ async fn time_report(
         return Err((StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": "a period is 24h, 7d, 30d or all"}))));
     };
     let read = tokio::task::spawn_blocking(move || {
-        let records = time::read_records(&state.reader_paths.shared_root, &state.transcript_dirs, &state.time_caches)?;
+        let since = period.start(Utc::now());
+        let records = time::read_records(
+            &state.reader_paths,
+            state.commands.as_ref(),
+            since,
+            &state.transcript_dirs,
+            &state.time_caches,
+        )?;
+        // Taken after the read, so nothing it saw lies in the report's future.
         let now = Utc::now();
         Ok::<_, String>(time::account(&records, period.start(now), now))
     })

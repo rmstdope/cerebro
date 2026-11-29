@@ -454,11 +454,26 @@ pub struct AgentFacts<'a> {
 /// The work a pass found: each bead in its role's queue, with its revision.
 ///
 /// ONE rule for every guarded role (cb-nlya): the work changed if a bead came, went, or was
-/// written to. Not a per-role pick of facts - that was fixed five times by adding the field it had
+/// written to after the pass ended (`still_holds`). Not a per-role pick of facts - that was fixed five times by adding the field it had
 /// left out, and one of those fields was later dropped again (d0102cf, 8226b9b). Order and counts
 /// are deliberately absent: whatever moves them writes a bead or changes the set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fingerprint(BTreeMap<String, Option<DateTime<Utc>>>);
+
+impl Fingerprint {
+    /// Is NOW still the work this pass found, the pass having ENDED then? The same beads, each at
+    /// the revision found or at one dated no later than the end: a write while the pass ran is the
+    /// pass's own - the claim it was started with, a bead it gave back untouched - and is not news
+    /// to it. A bead returned afterwards is.
+    fn still_holds(&self, now: &Fingerprint, ended: DateTime<Utc>) -> bool {
+        self.0.len() == now.0.len()
+            && now.0.iter().all(|(id, revision)| {
+                self.0
+                    .get(id)
+                    .is_some_and(|found| found == revision || revision.is_some_and(|at| at <= ended))
+            })
+    }
+}
 
 /// The queue ROLE's guard watches, and the one place that names it.
 ///
@@ -596,7 +611,7 @@ fn condition(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> Option<String> {
 ///
 /// The record is the queue as the pass FOUND it, the bead it was handed included (cb-r9ac). A
 /// pass that closes that bead therefore reads as changed, and one that gives it back untouched
-/// as unchanged; a record taken after the hand-off cannot tell the two apart and held the only
+/// as unchanged (`Fingerprint::still_holds`); a record taken after the hand-off cannot tell the two apart and held the only
 /// bugfixer while three candidates waited.
 fn unchanged(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> bool {
     let (Some(last), Some(now_print)) = (agent.last_fingerprint, fingerprint(agent.role, facts))
@@ -606,7 +621,7 @@ fn unchanged(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> bool {
     let (Some(started), Some(ended)) = (agent.started_at, agent.ended_at) else {
         return false;
     };
-    *last == now_print && ended > started
+    ended > started && last.still_holds(&now_print, ended)
 }
 
 /// Whether ROLE's condition WAS true and the unchanged-work guard is what dropped it.
@@ -2110,6 +2125,8 @@ mod tests {
                 last_fingerprint: Some(&print),
             };
             assert!(held_by_unchanged_work(&found, after_pass), "{role}: an unchanged queue is held");
+            // A claim and a give-back by the pass itself move the revision too (FLV-11).
+            assert!(held_by_unchanged_work(&board(10), after_pass), "{role}: the pass's own write is held");
             assert!(!held_by_unchanged_work(&returned, after_pass), "{role}: a new revision is held");
             assert!(trigger(&returned, after_pass, at(3_000)).is_some(), "{role}: and starts it");
         }

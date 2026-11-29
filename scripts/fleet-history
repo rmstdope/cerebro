@@ -93,8 +93,9 @@
 #
 # It fails LOUDLY - non-zero, a message on stderr, NOTHING on stdout - when a log line will not
 # parse or no log exists at all - the second alone with exit 3, so that a caller can tell a project
-# nothing has been recorded for from a record that is broken (1). A caller deciding whether anything has stalled must never read a
-# broken query as "all clear"; that is `scripts/work-beads`' rule and the reason for it is the same.
+# nothing has been recorded for from a record that is broken (1). A caller deciding whether
+# anything has stalled must never read a broken query as "all clear"; that is
+# `scripts/work-beads`' rule and the reason for it is the same.
 #
 # The log is under .cerebro/, which is git-ignored, so it is local to this machine and starts empty
 # in a fresh clone. See scripts/agent-state's own header for where each field comes from.

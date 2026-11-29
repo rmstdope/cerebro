@@ -843,7 +843,9 @@ async fn without_a_live_fleet_view_nobody_is_on_standby() {
 
     // A view that died without tidying: its socket file is left, and nothing answers on it.
     let socket = root.path().join("control.sock");
-    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+    // A datagram socket, which refuses a stream connect whoever holds it: a dropped listener can
+    // live on in a process another test spawns meanwhile (macOS sets close-on-exec a step late).
+    drop(std::os::unix::net::UnixDatagram::bind(&socket).unwrap());
     publish_standby_with(root.path(), &["Moira"], Some(&socket), chrono::Duration::seconds(60));
     assert_eq!(fleet_states(root.path()).await, states(&[("Storm", "Dead"), ("Moira", "Dead")]));
 }
@@ -1138,7 +1140,8 @@ async fn with_no_supervising_fleet_view_nothing_is_done() {
     // A view that stopped refreshing and left a socket nobody answers, or one that is read-only
     // and names no socket.
     let socket = root.path().join("control.sock");
-    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+    // Datagram, as in `without_a_live_fleet_view_nobody_is_on_standby`.
+    drop(std::os::unix::net::UnixDatagram::bind(&socket).unwrap());
     publish_control(root.path(), Some(&socket), chrono::Duration::seconds(60));
     assert_eq!(act(root.path(), acting("Storm", "start", &[])).await.0, StatusCode::SERVICE_UNAVAILABLE);
     publish_control(root.path(), None, chrono::Duration::zero());

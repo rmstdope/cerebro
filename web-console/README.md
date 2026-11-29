@@ -42,8 +42,10 @@ generations of the transition log), the `start`, `end`, `exit` and `retire` even
 The transcripts are read from `.cerebro/state/transcripts/` and from Claude Code's own
 `~/.claude/projects/<root>/` (`CLAUDE_CONFIG_DIR` moves it). Only `working` and `asking` count.
 A stretch longer than a day that its own session never closed is a session that died, and is left
-out, as in every `fleet-history` report; a transition line that does not parse fails the read. What an agent did inside a phase is known only from the first
-transcript on, and the page says so for a period that reaches further back. A read that fails is a
+out whole, as in every `fleet-history` report, even where `decisions*.jsonl` recorded an earlier
+end for it; a shorter one ends at that recorded end. A transition line that does not parse fails
+the read. What an agent did inside a phase is known only from the first transcript on, and the
+page says so for a period that reaches further back. A read that fails is a
 502 carrying why, and the page keeps the tiles it last read. A service with no `/api/time`, one
 started before the Time tab existed, cannot be mended by retrying: the page says so and names the
 restart that mends it. Any `/api` path the service does not have is a 404, never the page itself.

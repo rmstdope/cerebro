@@ -984,6 +984,33 @@ grep -qF 'is not a tool I know' "$errors" \
   || fail "agents.conf refusal: expected the sentence in errors.jsonl, got: $(cat "$errors")"
 pass "a refused line refuses the launch, records it, and never reaches the stub"
 
+# --- an unusable answer refuses, and never starts a session on settings nobody wrote ---
+#
+# Any answer that is not a well-formed hit, miss or refusal - a fork failure, a crash, a future
+# usage error - must stop the launch. Read as a miss it would start the session on the default tool
+# with no model while claiming the file names no line for this agent, which is a sentence about a
+# file nobody managed to read.
+broken_conf_consumer="$(consumer_new broken-agents-conf --copy)"
+printf 'gate_fast make check\n' > "$broken_conf_consumer/.cerebro/project.conf"
+printf 'default tool=copilot\n' > "$broken_conf_consumer/.cerebro/agents.conf"
+cat > "$broken_conf_consumer/.cerebro/cerebro/scripts/agents-conf" <<'BROKEN'
+#!/usr/bin/env bash
+echo "agents-conf: something went wrong" >&2
+exit 1
+BROKEN
+chmod +x "$broken_conf_consumer/.cerebro/cerebro/scripts/agents-conf"
+launch_split "$broken_conf_consumer/.cerebro/cerebro/scripts" Xavier
+[[ $status -eq 2 ]] || fail "unusable agents-conf: expected exit 2, got $status: $err"
+grep -q '^ARG:--agent$' <<<"$out" \
+  && fail "unusable agents-conf: the stub must never be reached: $out"
+grep -q 'agents.conf could not be read' <<<"$err" \
+  || fail "unusable agents-conf: expected a refusal naming the file, got: $err"
+grep -q 'names no line for' <<<"$err" \
+  && fail "unusable agents-conf: must not claim the file names no line, got: $err"
+[[ -f "$broken_conf_consumer/.cerebro/state/errors.jsonl" ]] \
+  || fail "unusable agents-conf: expected the refusal in the fixture's errors.jsonl"
+pass "an unusable agents-conf answer refuses the launch rather than starting on a default"
+
 # --- the old file is inert ---
 #
 # `.cerebro/models.conf' and `project.conf's `agent_cli' decide nothing on this path any more, and

@@ -30,10 +30,26 @@ case "$1 $2" in
     [[ -e "$STUB_DIR/list-fails" ]] && { echo "gh: could not resolve to a repository" >&2; exit 1; }
     cat "$STUB_DIR/prs.json" ;;
   "pr view")
+    [[ -e "$STUB_DIR/view-fails-$3" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
+    # `--jq .state` is the question after a merge: MERGED once the stub merged it, else what the
+    # case's fixture says, else OPEN.
+    if [[ "$*" == *"--jq .state"* ]]; then
+      if grep -qx "merged $3" "$STUB_DIR/merged" 2>/dev/null; then echo MERGED
+      elif [[ -e "$STUB_DIR/pr-$3.json" ]]; then jq -r .state "$STUB_DIR/pr-$3.json"
+      else echo OPEN; fi
+      exit 0
+    fi
     [[ -e "$STUB_DIR/pr-$3.json" ]] || { echo "gh: no pull requests found" >&2; exit 1; }
     cat "$STUB_DIR/pr-$3.json" ;;
+  "pr checks")
+    [[ -e "$STUB_DIR/checks-fail-$3" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
+    checks="$(cat "$STUB_DIR/checks-$3.json")"
+    [[ "$checks" != "[]" ]] || { echo "no checks reported on the 'x' branch" >&2; exit 1; }
+    echo "$checks"
+    jq -e 'all(.[]; .bucket == "pass" or .bucket == "skipping")' >/dev/null <<<"$checks" || exit 1 ;;
   "pr merge")
     [[ -e "$STUB_DIR/merge-fails-$3" ]] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
+    [[ -e "$STUB_DIR/merge-queued-$3" ]] && exit 0          # accepted, and not merged
     echo "merged $3" >> "$STUB_DIR/merged" ;;
   *) echo "dependabot-sweep stub: unexpected gh $*" >&2; exit 1 ;;
 esac
@@ -121,29 +137,34 @@ chmod +x "$stub/bd"
 # dependabot_merge declared (merge_mode sets one).
 reset_case() {
   rm -f "$consumer/.cerebro/project.conf"
-  rm -f "$stub"/*.json "$stub"/*.log "$stub/merged" "$stub/pushed" "$stub"/*-fails*
+  rm -f "$stub"/*.json "$stub"/*.log "$stub/merged" "$stub/pushed" "$stub"/*-fail* "$stub"/merge-queued-*
   echo '[]' > "$stub/board.json"
-  printf '%s' "${1:-[]}" > "$stub/prs.json"
+  # Each pull request's checks go where `gh pr checks` reads them; `gh pr list` never carries them.
+  local n checks
+  while IFS=$'\t' read -r n checks; do
+    [[ -z "$n" ]] || printf '%s' "$checks" > "$stub/checks-$n.json"
+  done < <(jq -r '.[] | "\(.number)\t\(.checks | tojson)"' <<<"${1:-[]}")
+  jq -c 'map(del(.checks))' <<<"${1:-[]}" > "$stub/prs.json"
 }
 
-# pr <number> <rollup JSON> [branch] - one open Dependabot pull request, as `gh pr list` prints it.
+# pr <number> <checks JSON> [branch] - one open Dependabot pull request as `gh pr list` prints it,
+# with the checks reset_case hands to `gh pr checks`.
 pr() {
-  jq -cn --argjson n "$1" --argjson rollup "$2" --arg branch "${3:-dependabot/npm_and_yarn/dep-$1}" \
+  jq -cn --argjson n "$1" --argjson checks "$2" --arg branch "${3:-dependabot/npm_and_yarn/dep-$1}" \
     '{number: $n, title: "Bump dep-\($n) from 1.0.0 to 2.0.0", url: "https://github.com/o/r/pull/\($n)",
-      headRefName: $branch, headRefOid: "head-\($n)", statusCheckRollup: $rollup}'
+      headRefName: $branch, headRefOid: "head-\($n)", checks: $checks}'
 }
 prs() { jq -cs . <<<"$(printf '%s\n' "$@")"; }
 
 run() { STUB_DIR="$stub" PATH="$stub:$PATH" bash "$sweep" "$@"; }
 
-success='{"__typename":"CheckRun","name":"Tests","status":"COMPLETED","conclusion":"SUCCESS"}'
-skipped='{"__typename":"CheckRun","name":"Docs","status":"COMPLETED","conclusion":"SKIPPED"}'
-neutral='{"__typename":"CheckRun","name":"Lint","status":"COMPLETED","conclusion":"NEUTRAL"}'
-failure='{"__typename":"CheckRun","name":"Tests","status":"COMPLETED","conclusion":"FAILURE"}'
-cancelled='{"__typename":"CheckRun","name":"Tests","status":"COMPLETED","conclusion":"CANCELLED"}'
-running='{"__typename":"CheckRun","name":"E2E","status":"IN_PROGRESS","conclusion":""}'
-ctx_pending='{"__typename":"StatusContext","context":"ci/legacy","state":"PENDING"}'
-ctx_error='{"__typename":"StatusContext","context":"ci/legacy","state":"ERROR"}'
+check() { jq -cn --arg name "$1" --arg bucket "$2" '{name: $name, bucket: $bucket, link: "", completedAt: ""}'; }
+success="$(check Tests pass)"
+skipped="$(check Docs skipping)"
+failure="$(check Tests fail)"
+cancelled="$(check Tests cancel)"
+running="$(check E2E pending)"
+unknown="$(check Lint something-new)"
 
 board() { cat "$stub/board.json"; }
 merge_mode() { mkdir -p "$consumer/.cerebro"; printf 'dependabot_merge %s\n' "$1" > "$consumer/.cerebro/project.conf"; }
@@ -151,29 +172,29 @@ merged() { cat "$stub/merged" 2>/dev/null || true; }
 
 # --- a green pull request is merged, majors included, with no review --------------------------------
 
-reset_case "$(prs "$(pr 1 "[$success,$skipped,$neutral]")")"
+reset_case "$(prs "$(pr 1 "[$success,$skipped]")")"
 out="$(run)" || fail "a sweep over one green pull request exited non-zero"
 [[ "$(merged)" == "merged 1" ]] || fail "the green pull request was not merged: [$(merged)]"
-grep -qx 'pr merge 1 --squash --delete-branch' "$stub/gh.log" || fail "the merge was not a squash: $(cat "$stub/gh.log")"
+grep -qx 'pr merge 1 --squash --delete-branch --match-head-commit head-1' "$stub/gh.log" || fail "the merge was not a squash: $(cat "$stub/gh.log")"
 grep -q 'merged #1' <<<"$out" || fail "the sweep did not report the merge: $out"
 [[ "$(board)" == "[]" ]] || fail "a green pull request filed a bead"
 [[ ! -e "$stub/pushed" ]] || fail "a sweep that wrote nothing pushed the board"
-pass "a green pull request is merged with --squash, and nothing is filed"
+pass "a green pull request is squash-merged, held to the head that was listed, and nothing is filed"
 
 # --- a pull request whose CI has not finished waits -------------------------------------------------
 
-for rollup in "[]" "[$success,$running]" "[$ctx_pending]"; do
+for rollup in "[]" "[$success,$running]" "[$unknown]"; do
   reset_case "$(prs "$(pr 3 "$rollup")")"
   out="$(run)" || fail "a sweep over a pending pull request ($rollup) exited non-zero"
   [[ -z "$(merged)" ]] || fail "a pull request with CI unfinished ($rollup) was merged"
   [[ "$(board)" == "[]" ]] || fail "a pull request with CI unfinished ($rollup) filed a bead"
   grep -q 'waiting #3' <<<"$out" || fail "the sweep did not say #3 waits ($rollup): $out"
 done
-pass "no checks, a running check, or a pending status: the pull request waits"
+pass "no checks, a running check, or an unknown bucket: the pull request waits"
 
 # --- a red pull request gets exactly one P4 bug bead, and stays open ----------------------------------
 
-for rollup in "[$failure]" "[$cancelled]" "[$ctx_error]" "[$failure,$running]"; do
+for rollup in "[$failure]" "[$cancelled]" "[$failure,$running]"; do
   reset_case "$(prs "$(pr 2 "$rollup")")"
   out="$(run)" || fail "a sweep over a red pull request ($rollup) exited non-zero"
   [[ -z "$(merged)" ]] || fail "a red pull request ($rollup) was merged"
@@ -191,7 +212,7 @@ for rollup in "[$failure]" "[$cancelled]" "[$ctx_error]" "[$failure,$running]"; 
   [[ "$(wc -l < "$stub/pushed")" -eq 1 ]] || fail "the board was not pushed exactly once after filing"
 done
 grep -qF 'Tests' <<<"$(jq -r '.[0].description' <<<"$(board)")" || fail "the bead does not name the failing check"
-pass "a failed, cancelled or errored check files one P4 bugfix bug naming the pull request, with no re-run"
+pass "a failed or cancelled check files one P4 bugfix bug naming the pull request, with no re-run"
 
 # --- a later sweep files no second bead ---------------------------------------------------------------
 
@@ -312,7 +333,8 @@ set +e; out="$(run 2>"$stub/err")"; status=$?; set -e
 grep -q 'bd create' "$stub/err" || fail "a refused bd create said nothing on stderr: $(cat "$stub/err")"
 
 follow_case dependabot/npm_and_yarn/other "$superseded"
-jq '. + [{"number": 1, "title": "Bump dep-1", "url": "u", "headRefName": "b1", "statusCheckRollup": ['"$success"']}]' \
+printf '[%s]' "$success" > "$stub/checks-1.json"
+jq '. + [{"number": 1, "title": "Bump dep-1", "url": "u", "headRefName": "b1", "headRefOid": "head-1"}]' \
   "$stub/prs.json" > "$stub/p.tmp" && mv "$stub/p.tmp" "$stub/prs.json"
 touch "$stub/update-fails"
 set +e; out="$(run 2>/dev/null)"; status=$?; set -e
@@ -329,6 +351,44 @@ echo '{"state":"MERGED"}' > "$stub/pr-1.json"
 out="$(run 2>/dev/null)" || fail "a merge that failed after merging made the sweep exit non-zero"
 grep -q 'merged #1' <<<"$out" || fail "a pull request merged before gh failed was not reported merged: $out"
 pass "a pull request gh merged before failing (the branch delete) is reported merged"
+
+# --- merged only when GitHub says MERGED -------------------------------------------------------------
+
+reset_case "$(prs "$(pr 1 "[$success]")" "$(pr 4 "[$success]")")"
+touch "$stub/merge-queued-1"
+out="$(run 2>/dev/null)" || fail "a merge gh accepted but did not make made the sweep exit non-zero"
+! grep -q '^merged #1' <<<"$out" || fail "gh's exit 0 was believed with the pull request still open: $out"
+grep -q 'merge refused #1 .*MERGED' <<<"$out" || fail "the unmade merge was not reported: $out"
+grep -qx 'merged #4 Bump dep-4 from 1.0.0 to 2.0.0' <<<"$out" || fail "the next pull request was not merged: $out"
+pass "gh pr merge exiting 0 is not a merge until GitHub says MERGED"
+
+reset_case "$(prs "$(pr 1 "[$success]")")"
+touch "$stub/view-fails-1"
+out="$(run 2>/dev/null)" || fail "an unconfirmed merge made the sweep exit non-zero"
+grep -q '^merge unconfirmed #1' <<<"$out" || fail "a merge GitHub could not be asked about was not said so: $out"
+set +e; out="$(run --merge 1 head-1 2>/dev/null)"; status=$?; set -e
+[[ "$status" -eq 1 ]] || fail "--merge unconfirmed exited $status, not 1"
+grep -q '^merge unconfirmed #1' <<<"$out" || fail "--merge did not say the merge is unconfirmed: $out"
+pass "a merge GitHub cannot be asked about is reported unconfirmed, not merged or refused"
+
+# --- unreadable checks are never a verdict ---------------------------------------------------------
+
+reset_case "$(prs "$(pr 1 "[$success]")" "$(pr 4 "[$success]")")"
+touch "$stub/checks-fail-1"
+set +e; out="$(run 2>"$stub/err")"; status=$?; set -e
+[[ "$status" -eq 1 ]] || fail "unreadable checks exited $status, not 1"
+[[ "$(merged)" == "merged 4" ]] || fail "unreadable checks merged it or stopped the rest: [$(merged)]"
+grep -q '#1.*HTTP 502' "$stub/err" || fail "unreadable checks were not said on stderr: $(cat "$stub/err")"
+[[ "$(board)" == "[]" ]] || fail "unreadable checks filed a bead"
+pass "a pull request whose checks cannot be read is left, said on stderr, and the rest is swept"
+
+follow_case dependabot/npm_and_yarn/group-y "$superseded"
+touch "$stub/checks-fail-5"
+set +e; run >/dev/null 2>&1; status=$?; set -e
+[[ "$status" -eq 1 ]] || fail "a follow with unreadable checks exited $status, not 1"
+[[ "$(jq -r '.[0].metadata.dependabot_pr' <<<"$(board)")" == 2 ]] || fail "a bead was moved without its new checks: $(board)"
+[[ "$(jq length <<<"$(board)")" == 1 ]] || fail "the replacement of an unmoved bead was filed again: $(board)"
+pass "a bead is not moved onto a replacement whose checks cannot be read"
 
 # --- dependabot_merge review: a green pull request is never merged by the sweep (cb-au3o) -----------
 
@@ -391,6 +451,10 @@ refuse_merge() {  # <why> <args...>
   [[ -z "$(merged)" ]] || fail "--merge $why merged"
   [[ -s "$stub/err" ]] || fail "--merge $why said nothing on stderr"
 }
+reset_case "$(prs "$(pr 1 "[]")")"; merge_mode review
+refuse_merge "with no checks" --merge 1 head-1
+reset_case "$(prs "$(pr 1 "[$success]")")"; merge_mode review; touch "$stub/checks-fail-1"
+refuse_merge "with unreadable checks" --merge 1 head-1
 reset_case "$(prs "$(pr 1 "[$success]")")"; merge_mode review
 refuse_merge "with a head that moved since the review" --merge 1 head-old
 reset_case "$(prs "$(pr 1 "[$running]")")"; merge_mode review
@@ -402,7 +466,7 @@ refuse_merge "of a pull request that is not an open Dependabot one" --merge 7 he
 reset_case "$(prs "$(pr 1 "[$success]")")"; merge_mode review
 echo '[{"id":"cb-h","status":"open","title":"t","metadata":{"dependabot_pr":"1"},"notes":""}]' > "$stub/board.json"
 refuse_merge "of a pull request a bead holds" --merge 1 head-1
-pass "--merge refuses a moved head, unfinished or red CI, a stranger, and a held pull request"
+pass "--merge refuses a moved head, missing, unreadable, unfinished or red CI, a stranger, and a held pull request"
 
 # --- --hand-back: a review with findings goes to the navigator as a bead -------------------------------
 

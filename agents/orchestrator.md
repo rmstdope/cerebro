@@ -119,7 +119,8 @@ It does the work itself; you do not judge its pull requests one by one.
   onto the replacement, and a note on it says so.
 
 Its lines are `merged`, `merge refused` (with GitHub's reason: a protected branch the pull request
-is behind, say; Dependabot rebases it and the next turn tries again), `filed`, `followed`, `held
+is behind, say; Dependabot rebases it and the next turn tries again), `merge unconfirmed` (GitHub
+could not be asked whether it merged; the next turn's sweep says what it is now), `filed`, `followed`, `held
 by`, `waiting`, `awaiting review`, and `orphaned` — a bead whose pull request Dependabot closed
 with no replacement, or replaced by one another bead already names, which is the navigator's to
 close or keep. The script prints an orphan on every turn until then; tell the navigator once per

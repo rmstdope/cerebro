@@ -400,8 +400,8 @@ advance() {
       rerun_at="$(meta ship_rerun_at)"
       if [[ -n "$rerun_at" ]]; then
         # A failure that finished before the re-run was asked for is the old one still showing.
-        stale="$(jq -r --arg at "$rerun_at" \
-          'any(.[]; (.bucket == "fail" or .bucket == "cancel") and (.completedAt // "") <= $at)' <<<"$checks")"
+        stale="$(pr_red_checks "$checks" \
+          | jq -r --arg at "$rerun_at" 'any(.[]; (.completedAt // "") <= $at)')"
         if [[ "$stale" == true ]]; then
           if jq -en --arg at "$rerun_at" --argjson limit "$rerun_seconds" \
                'now - ($at | fromdateiso8601) >= $limit' >/dev/null; then
@@ -415,8 +415,8 @@ advance() {
         return 0
       fi
       # The run of each red check, or `none` for one that is no GitHub Actions run.
-      runs="$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel")
-          | ((.link // "") | capture("/actions/runs/(?<run>[0-9]+)").run) // "none"] | unique | .[]' <<<"$checks")"
+      runs="$(pr_red_checks "$checks" | jq -r '[.[]
+          | ((.link // "") | capture("/actions/runs/(?<run>[0-9]+)").run) // "none"] | unique | .[]')"
       if grep -qx none <<<"$runs"; then
         hand_back return_from_ship "red, with no run to re-run: $(pr_red_names "$checks")"
         return 0

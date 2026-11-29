@@ -137,4 +137,23 @@ commit "code" scripts/y
   || fail "workflow_dispatch does not run"
 pass "piped into ci-needed: a docs-only push skips, anything else runs"
 
+# A pull request is checked out as its merge commit, whose first parent is the base tip: the whole
+# branch is the change, however many commits it has.
+base="$(git -C "$repo" symbolic-ref --short HEAD)"
+pull_request() {    # pull_request <branch> <path>... : one commit per path, merged into base
+  local branch="$1" p
+  shift
+  git_q -C "$repo" checkout -q -b "$branch" "$base"
+  for p in "$@"; do commit "$branch $p" "$p"; done
+  git_q -C "$repo" checkout -q --detach "$base"
+  git_q -C "$repo" merge -q --no-ff -m "merge $branch" "$branch"
+}
+pull_request docs-pr docs/d.md docs/e.md
+[[ "$(decide pull_request "")" == "run=false" ]] \
+  || fail "a docs-only pull request of two commits does not skip"
+pull_request code-pr scripts/z docs/f.md
+[[ "$(decide pull_request "")" == "run=true" ]] \
+  || fail "a pull request whose earlier commit touches scripts/ does not run"
+pass "piped into ci-needed: a docs-only pull request skips, one touching anything else runs"
+
 suite_passed

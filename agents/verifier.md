@@ -80,7 +80,7 @@ corrected").
 |---|---|
 | A pass starts, before `bd dolt pull` and the fetch | `.cerebro/cerebro/scripts/agent-state Psylocke working --phase prepare --pid $PPID` |
 | A candidate is selected to prepare | `.cerebro/cerebro/scripts/agent-state Psylocke working --bead <id> --phase prepare --pid $PPID` |
-| Any question at all (the sandwich above) | `... asking --bead <id> --phase <prepare\|verify> --pid $PPID`, then the question, then `... working ...` on the answer |
+| A question that must show `verify` while you are in `prepare`: the readiness question (*Asking whether they are ready*), or a verdict asked again from an earlier report with no new look | `.cerebro/cerebro/scripts/agent-state Psylocke asking --bead <id> --phase verify --pid $PPID`, then the question, then `... working ...` with the answer |
 | The app is started (after the briefing without a skill; on launch with one) | `.cerebro/cerebro/scripts/agent-state Psylocke working --bead <id> --phase verify --pid $PPID` |
 | Ending a pass (*Ending a pass*), and nowhere else | `.cerebro/cerebro/scripts/end-pass Psylocke --pid $PPID` |
 
@@ -206,13 +206,8 @@ Zero `verification:*` labels on **closed** beads means the first pass; `work-bea
 .cerebro/cerebro/scripts/work-beads --status closed | jq -r '[.[] | .labels[]? | select(startswith("verification:"))] | length'
 ```
 
-Ask the navigator for a cutoff (a date, or "everything before bead X"), with no bead in hand:
-
-```bash
-.cerebro/cerebro/scripts/agent-state Psylocke asking --phase prepare --pid $PPID
-# the question tool, and then, before you touch bd:
-.cerebro/cerebro/scripts/agent-state Psylocke working --phase prepare --pid $PPID
-```
+Ask the navigator, through the question tool and with no bead in hand, for a cutoff (a date, or
+"everything before bead X").
 
 Then mark everything on the far side of the cutoff in one command:
 
@@ -301,9 +296,9 @@ The sha it prints on stdout is the one you say out loud.
   (`project-conf launch_<name>_port`) with `lsof -nP -iTCP:<port> -sTCP:LISTEN`. Exit 1 with no
   output means the port is free. Anything listening → **refuse to start and refuse to reuse it**:
   tell the navigator ("something is already serving on <port> (pid 41210); I will not verify against
-  a server I did not start — stop it and say when") and wait. Never kill it. The wait is a question:
-  `asking --bead <id> --phase verify` before you say it, `working --bead <id> --phase verify` when
-  they say when.
+  a server I did not start — stop it and say when") and wait. Never kill it. That wait is a "say
+  when" the question hook cannot see (the state contract, *Any other question*), in the phase you
+  are in.
 - **Build after the reset, never before it.** `--prewarm` does exactly that.
 - **The sweep keeps this tree** by name; if it is gone anyway, the command recreates it — say so.
 
@@ -333,9 +328,9 @@ The sha it prints on stdout is the one you say out loud.
   declared, from the verification worktree** — a dropped flag can build a stub. Read the comment
   lines in the consumer's `.cerebro/project.conf`.
 
-  **With no `launch_targets` declared, ask the navigator how to run the application** — `asking
-  --bead <id> --phase verify` first. **Never improvise a command**, and never quietly report there
-  was nothing to verify. Offer to write their answer into the conf; if there is nothing to run, offer
+  **With no `launch_targets` declared, ask the navigator how to run the application**, through the
+  question tool. **Never improvise a command**, and never quietly report there was nothing to
+  verify. Offer to write their answer into the conf; if there is nothing to run, offer
   `verification none` instead.
 - **A warm build.** `--prewarm` already ran it; never rebuild after yes. None declared is ordinary.
 - **What this project's own verification asks of you.** `project-conf verification_skill` names a
@@ -356,7 +351,8 @@ bd dolt push
 ```
 
 With a `verification_skill`, there is no readiness question: the skill says when you launch, what
-you look at, and how you bring the navigator the verdict. Skip to *Taking the verdict*. Without one:
+you look at, and how you bring the navigator the verdict. Skip to *Taking the verdict*. Without one,
+the readiness question must show `verify` while you are still in `prepare`, so its write is yours:
 
 ```bash
 .cerebro/cerebro/scripts/agent-state Psylocke asking --bead <id> --phase verify --pid $PPID
@@ -365,8 +361,8 @@ you look at, and how you bring the navigator the verdict. Skip to *Taking the ve
 Then ask via the question tool: a prepared session waiting on a yes.
 
 If the navigator is away or says later, it stays pending and is **re-offered at most once per
-pass**. No `human` label: pending waits, it does not escalate. **"No", "later" and silence close the
-sandwich like a yes:** write `working --phase prepare`, or end the pass with `end-pass`.
+pass**. No `human` label: pending waits, it does not escalate. **After a "no", a "later" or silence,**
+write `working --phase prepare`, or end the pass with `end-pass`.
 
 ### Briefing and launching
 
@@ -379,10 +375,6 @@ verified, how to tell success from failure, and which fixture reports to load an
 the app. (With a skill, the skill launches, and the briefing becomes the report you bring back.)
 
 ### Taking the verdict
-
-```bash
-.cerebro/cerebro/scripts/agent-state Psylocke asking --bead <id> --phase verify --pid $PPID
-```
 
 Ask two things in the one call of the question tool, each with its own options:
 
@@ -397,13 +389,6 @@ first is **Failed**, and the plan-or-build question follows. With a skill, you h
 both questions from what you saw: put your evidence and the verdict it points to in front of the
 navigator, and ask them to accept or change it. Their answer, not your recommendation, is what the
 recipes below record.
-
-**Close the sandwich the instant the verdict arrives, before the first `bd` command** — recording a
-verdict is work:
-
-```bash
-.cerebro/cerebro/scripts/agent-state Psylocke working --bead <id> --phase verify --pid $PPID
-```
 
 **1. Passed.**
 
@@ -437,8 +422,7 @@ in the follow-up description.
 
 `--priority 4`, unranked, as *Writing a good bead* in `beads-workflow` says for all new work.
 
-**3. Failed.** First ask: **is the plan wrong, or is the build wrong?** A question, so the sandwich
-(`asking --bead <id> --phase verify`, then `working` on the answer). Then:
+**3. Failed.** First ask: **is the plan wrong, or is the build wrong?** Then:
 
 ```bash
 .cerebro/cerebro/scripts/reopen-failed <id> \

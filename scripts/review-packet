@@ -19,6 +19,14 @@
 # sub-agent does with it: it fetches none of it again, and re-runs a test only when a finding says
 # why. Nothing here writes anything.
 #
+# A wholly deleted file is shown as its `diff --git', `deleted file mode' and `index' lines and one
+# stub naming its line count and the `git show' that reads it (neser nr-0f13): its lines are all
+# removals, and a refactoring that deletes copies would otherwise make a packet the size of what it
+# removes. Every other section, a rename or a file with lines deleted inside it included, is the
+# diff byte for byte, so the reviewer still sees every changed line that survives. GitHub reports a
+# rename as one entry when the contents are similar enough; one it does not recognise is a stub plus
+# the added file.
+#
 # The board's free text is quoted behind `> ', as `scripts/ux-brief' does, so a heading in a plan
 # cannot pass for one of the packet's own, and the diff is fenced by a run of backticks longer than
 # any the diff carries.
@@ -38,7 +46,7 @@ gated="$4"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$("$script_dir/consumer-root" --shared)"
 
-view="$(gh pr view "$pr" --json number,title,headRefOid,baseRefName,url)" || exit 1
+view="$(gh pr view "$pr" --json number,title,headRefOid,baseRefName,baseRefOid,url)" || exit 1
 head="$(jq -er '.headRefOid | strings | select(length > 0)' <<<"$view" 2>/dev/null)" || {
   echo "review-packet: gh pr view $pr printed no head sha" >&2
   exit 1
@@ -52,6 +60,27 @@ fi
 
 files="$(gh pr diff "$pr" --name-only)" || exit 1
 diff="$(gh pr diff "$pr")" || exit 1
+base="$(jq -r '.baseRefOid // "" | strings' <<<"$view")"
+[[ -n "$base" ]] || base="$(jq -r '.baseRefName' <<<"$view")"
+diff="$(awk -v read="git show \"\$(git merge-base $base $head)\":" '
+  function flush(   i, path) {
+    if (n == 0) return
+    if (!deleted) { for (i = 1; i <= n; i++) print buf[i]; n = 0; return }
+    # "diff --git a/P b/P": a deletion names the same P twice.
+    path = substr(buf[1], 14, (length(buf[1]) - 16) / 2)
+    for (i = 1; i <= n && i <= 3; i++) if (buf[i] ~ /^(diff --git |deleted file mode |index )/) print buf[i]
+    if (binary) print "# deleted, binary, not shown: " read path
+    else print "# deleted, " removed (removed == 1 ? " line" : " lines") " not shown: " read path
+    n = 0
+  }
+  /^diff --git / { flush(); header = 1; deleted = 0; binary = 0; removed = 0 }
+  header && /^@@/ { header = 0 }
+  header && /^Binary files / { header = 0; binary = 1 }
+  header && /^deleted file mode / { deleted = 1 }
+  !header && /^-/ { removed++ }
+  { buf[++n] = $0 }
+  END { flush() }
+' <<<"$diff")"
 
 # The diff is read separately from the head, so read the head again: a push in between would put
 # the newer head's diff under the gated head's name.

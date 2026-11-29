@@ -11,8 +11,11 @@ nothing, and ask nobody anything**: the session posts what you return.
 
 The prompt says which of the *Two jobs* you have, and gives you what you read:
 
-- **A producer's bead**: a **review packet** (`scripts/review-packet`) in the prompt, holding the
-  diff and the bead, its plan in the `design` field. Read the diff against the plan.
+- **A producer's bead**: a **review packet** (`scripts/review-packet`), holding the diff and the
+  bead, its plan in the `design` field. Read the diff against the plan. A large packet comes as the
+  path of the saved packet file instead of in the prompt: read that file whole first, and it is
+  your packet. A wholly deleted file appears as one `# deleted` line giving its line count and the
+  `git show` that reads it; run it when the deletion itself needs checking.
 - **A `bugfix` bead**, which has no plan: the same packet, whose description is the bug claim and
   whose notes carry the bug log. Read the diff against the bug claim and the reproduction test the
   bugfixer wrote first.

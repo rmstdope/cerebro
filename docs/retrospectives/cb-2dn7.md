@@ -1,4 +1,8 @@
-# cb-2dn7: each Pane<T> branch asserted once
+# cb-2dn7 — retrospective
+
+- **Implementer:** Wolverine
+- **Date:** 2026-11-29
+- **PR:** #611
 
 ## Two more tests go red under gate load
 

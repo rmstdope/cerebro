@@ -1,10 +1,14 @@
 # shellcheck shell=bash
 #
-# The tail of shipping a pull request, shared by `scripts/ux-deliver` and `scripts/ship` (cb-tbrh):
-# what its checks say, and a merge that is believed only when GitHub says MERGED.
+# The tail of shipping a pull request, shared by `scripts/ux-deliver` and `scripts/ship` (cb-tbrh)
+# and `scripts/dependabot-sweep` (cb-7r37): what its checks say, and a merge that is believed only
+# when GitHub says MERGED.
 #
 # SOURCED, NEVER EXECUTED, and sets no shell options of its own. Every `gh` call runs in the current
 # directory, so the caller has already `cd`ed to the repository it means.
+
+# What a failed check is.
+pr_jq_red='def red: .bucket == "fail" or .bucket == "cancel";'
 
 # pr_checks <n> <errfile> - the pull request's checks as a JSON array of {name, bucket, link,
 # completedAt}, read whatever gh's exit status (8 while pending, 1 on a failure). "No checks
@@ -26,9 +30,11 @@ pr_checks() {
 #   none         no checks at all
 #   green        every check passed or was skipped
 # A bucket this function does not know is pending: nothing unrecognised ever reads as green.
+# `none` is not green, and what it allows is the caller's: `ship` merges it, behind a review, and
+# `ux-deliver` after a grace period; `dependabot-sweep`, which has no review of its own to stand on,
+# leaves it waiting (the navigator, cb-7r37).
 pr_checks_verdict() {
-  jq -r '
-    def red: .bucket == "fail" or .bucket == "cancel";
+  jq -r "$pr_jq_red"'
     def done_ok: .bucket == "pass" or .bucket == "skipping";
     if length == 0 then "none"
     elif any(.[]; red) then (if all(.[]; red or done_ok) then "red" else "pending-red" end)
@@ -36,9 +42,14 @@ pr_checks_verdict() {
     else "pending" end' <<<"$1"
 }
 
+# pr_red_checks <json> - the failed or cancelled checks, as a JSON array.
+pr_red_checks() {
+  jq -c "$pr_jq_red"'[.[] | select(red)]' <<<"$1"
+}
+
 # pr_red_names <json> - the failed or cancelled checks' names, comma-separated.
 pr_red_names() {
-  jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$1"
+  pr_red_checks "$1" | jq -r 'map(.name) | join(", ")'
 }
 
 # pr_merge <n> <errfile> [<gh pr merge flag>...] - squash-merge, then ask GitHub. Status 0 only when

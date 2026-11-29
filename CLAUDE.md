@@ -288,7 +288,7 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/ship` — a reviewed pull request from a builder's hand-over to merged and closed, or back
   on the board, and a UX agent's drawing from `ux-deliver`'s hand-over to merged and `ux:agreed`;
   `scripts/pr-ship.sh` — what a pull request's checks say, and a merge believed only when GitHub
-  says MERGED, shared with `ux-deliver`.
+  says MERGED, shared with `ux-deliver` and `dependabot-sweep`.
 - `scripts/fleet-history` — the transition log paired into intervals: both generations, what ends
   one and when a dead session's is left out. `fleet-cost`, `fleet-health`, the fleet view's History
   and the web console's Time tab (`--phases`) ask it.

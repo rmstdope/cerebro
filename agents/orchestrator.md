@@ -119,7 +119,8 @@ It does the work itself; you do not judge its pull requests one by one.
   onto the replacement, and a note on it says so.
 
 Its lines are `merged`, `merge refused` (with GitHub's reason: a protected branch the pull request
-is behind, say; Dependabot rebases it and the next turn tries again), `filed`, `followed`, `held
+is behind, say; Dependabot rebases it and the next turn tries again), `merge unconfirmed` (GitHub
+could not be asked whether it merged; the next turn's sweep says what it is now), `filed`, `followed`, `held
 by`, `waiting`, `awaiting review`, and `orphaned` — a bead whose pull request Dependabot closed
 with no replacement, or replaced by one another bead already names, which is the navigator's to
 close or keep. The script prints an orphan on every turn until then; tell the navigator once per
@@ -150,7 +151,8 @@ bead:
 4. *No findings.*: `.cerebro/cerebro/scripts/dependabot-sweep --merge <n> <sha>`. It merges only
    while the pull request is still green and still at the head that was reviewed, and asks GitHub
    to hold the merge to that head. A refusal on stderr (the head moved, CI is no longer green, a
-   bead now holds it) needs nothing: the next turn's sweep says what it is now. A `merge refused`
+   bead now holds it) needs nothing: the next turn's sweep says what it is now, and so does it
+   after a `merge unconfirmed` line, which may well have merged: never hand that one back. A `merge refused`
    line is GitHub refusing the merge — usually a reviewed head it will never take (a required
    approval, say), though a head that moved in the last second or a passing gh failure reads the
    same: append that line to the review file and hand it back (step 5) either way, so the same head

@@ -9,19 +9,23 @@
 #
 # What a green pull request gets is the project's `dependabot_merge` (project.conf, cb-au3o):
 #
-#   auto, or absent  -> the sweep merges it (`gh pr merge --squash --delete-branch`), whatever the
-#                       version jump, and with no review: the navigator's deliberate exception for a
-#                       dependency bump. "Nothing merges red" still holds: only an all-green rollup.
+#   auto, or absent  -> the sweep merges it (squash, the branch deleted, held to the head listed),
+#                       whatever the version jump, and with no review: the navigator's deliberate
+#                       exception for a dependency bump. "Nothing merges red" still holds: only
+#                       checks that all passed or were skipped.
 #   review           -> the sweep never merges. It prints `awaiting review #<n> <title>`; Cerebro has
 #                       a review sub-agent read it, then runs `--merge <n> <sha>` when the review of
 #                       head <sha> has no findings, or `--hand-back <n> <file>` when it has.
 #   anything else    -> said on stderr and read as `review`: a typo never merges unreviewed.
 #
+# What the checks say, and whether a merge happened, are `scripts/pr-ship.sh`'s, as in `ship`.
+#
 # The rest of the sweep is the same under either:
 #
 #   * CI failed  -> one P4 `bugfix` bug bead naming the pull request, filed at once with no CI
 #                   re-run; the pull request stays open for whoever takes the bead.
-#   * CI not finished, or no checks at all -> left for a later turn.
+#   * CI not finished (or in a state gh does not call failed, STARTUP_FAILURE among them), or no
+#     checks at all -> left for a later turn.
 #   * Already named by a bead (any status) -> the bead's, never merged, reviewed or filed here.
 #
 # `--merge <n> <sha>` merges only an open Dependabot pull request no bead names, whose CI is green
@@ -38,12 +42,12 @@
 # replacement, a hand-back keeps its review.
 #
 # One line per pull request or bead on stdout. Exit 0, or 1 when something failed, said on stderr:
-# the open pull requests or the board unreadable (nothing is done at all), or a replaced pull request
-# unreadable or a bead write refused (everything else is still done, and what was written is
-# pushed), or a `--merge` or `--hand-back` refused. A merge the sweep tries and GitHub refuses is a
-# line, not a failure (under `--merge` it is the line and exit 1); a merge
-# gh reports failed after the pull request merged (the branch delete, say) is a merge. Bad
-# arguments exit 2.
+# the open pull requests or the board unreadable (nothing is done at all), or a pull request's
+# checks or a replaced pull request unreadable or a bead write refused (everything else is still
+# done, and what was written is pushed), or a `--merge` or `--hand-back` refused. A merge is
+# `merged` only when GitHub says MERGED, whatever gh's exit; otherwise it is `merge refused`, or
+# `merge unconfirmed` when GitHub could not be asked. Either is a line, not a failure (under
+# `--merge` it is the line and exit 1). Bad arguments exit 2.
 
 set -euo pipefail
 
@@ -66,6 +70,7 @@ fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/candidate-label-policy.sh"
+source "$script_dir/pr-ship.sh"
 root="$("$script_dir/consumer-root" --shared)"
 cd "$root"
 
@@ -82,7 +87,7 @@ esac
 # --- the reads, before anything is done ------------------------------------------------------------
 
 if ! prs="$(gh pr list --author app/dependabot --state open --limit 200 \
-             --json number,title,url,headRefName,headRefOid,statusCheckRollup)"; then
+             --json number,title,url,headRefName,headRefOid)"; then
   echo "dependabot-sweep: gh pr list failed - cannot see the Dependabot pull requests" >&2
   exit 1
 fi
@@ -95,21 +100,19 @@ if ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$prs" || ! jq -e 'type == "arra
   exit 1
 fi
 
-# The CI verdict of each open pull request - green, red or pending - as `<n>\t<verdict>\t<head>\t<title>`
-# lines. The sweep and `--merge` both read it, so they cannot disagree about what green is.
-verdicts() {
-  jq -r '
-    def red: (.conclusion // "") as $c | (.state // "") as $s
-      | ($c == "FAILURE" or $c == "TIMED_OUT" or $c == "CANCELLED" or $c == "ACTION_REQUIRED"
-         or $c == "STARTUP_FAILURE" or $s == "FAILURE" or $s == "ERROR");
-    def unfinished: if .__typename == "StatusContext"
-                    then (.state == "PENDING" or .state == "EXPECTED")
-                    else (.status != "COMPLETED") end;
-    .[] | (.statusCheckRollup // []) as $checks
-    | (if any($checks[]; red) then "red"
-       elif ($checks | length) == 0 or any($checks[]; unfinished) then "pending"
-       else "green" end) as $verdict
-    | "\(.number)\t\($verdict)\t\(.headRefOid // "-" | if . == "" then "-" else . end)\t\(.title)"' <<<"$prs"
+errfile="$(mktemp)"
+trap 'rm -f "$errfile"' EXIT
+
+# Each open pull request as `<n>\t<head>\t<title>`, a head gh did not list as `-`.
+listed() {
+  jq -r '.[] | "\(.number)\t\(.headRefOid // "-" | if . == "" then "-" else . end)\t\(.title)"' <<<"$prs"
+}
+
+# checks_of <n> - its checks (`pr_checks`); status 1, having said why, when they cannot be read.
+checks_of() {
+  pr_checks "$1" "$errfile" </dev/null && return 0
+  echo "dependabot-sweep: gh pr checks $1 failed - #$1 is left alone: $(head -n 1 "$errfile")" >&2
+  return 1
 }
 
 status=0
@@ -126,49 +129,50 @@ bead_for() {
 bead_title() {
   jq -r --argjson n "$1" '.[] | select(.number == $n) | "Dependabot update fails CI: \(.title) (#\(.number))"' <<<"$prs"
 }
+# <checks> is the pull request's, as `pr_checks` prints them.
 bead_body() {
-  jq -r --argjson n "$1" '.[] | select(.number == $n) |
+  jq -r --argjson n "$1" --arg failing "$(pr_red_names "$2")" '.[] | select(.number == $n) |
     "## Outcome\nDependabot'"'"'s update \"\(.title)\" merges with its CI green.\n\n" +
     "## Scope\nPull request: #\(.number) \(.url), branch `\(.headRefName)`.\n" +
-    "Failing checks: \([.statusCheckRollup[]? | select(.conclusion == "FAILURE" or .conclusion == "TIMED_OUT"
-        or .conclusion == "CANCELLED" or .conclusion == "ACTION_REQUIRED" or .conclusion == "STARTUP_FAILURE"
-        or .state == "FAILURE" or .state == "ERROR") | (.name // .context)] | join(", ")).\n\n" +
+    "Failing checks: \($failing).\n\n" +
     "Fix the pull request'"'"'s own branch and merge that pull request; it stays open until then. " +
     "If the failure is a flaky test rather than the update, the flaky test is a defect too: fix it as well.\n\n" +
     "Filed by the Dependabot sweep (`scripts/dependabot-sweep`) without re-running CI."' <<<"$prs"
 }
 
-# merge <n> <title> [<sha>] - the merge, and its one line; status 1 only when GitHub refused it. With
-# <sha>, GitHub itself refuses a head other than the one reviewed, so a rebase between the check
-# below and the merge cannot slip an unreviewed head through.
+# merge <n> <title> <sha> - the merge, and its one line; status 1 unless GitHub says MERGED. GitHub
+# itself refuses a head other than <sha>, so a rebase after the checks were read cannot slip an
+# unchecked or unreviewed head through. <sha> `-` (gh listed none) holds it to nothing.
 merge() {
-  local err head_flag=()
-  [[ -z "${3:-}" ]] || head_flag=(--match-head-commit "$3")
-  if err="$(gh pr merge "$1" --squash --delete-branch ${head_flag[@]+"${head_flag[@]}"} 2>&1 >/dev/null)"; then
-    say "merged #$1 $2"
-  elif [[ "$(jq -r '.state // ""' 2>/dev/null <<<"$(gh pr view "$1" --json state 2>/dev/null || true)" || true)" == MERGED ]]; then
-    say "merged #$1 $2"                             # gh failed after the merge, deleting the branch
-  else
-    say "merge refused #$1 $2: ${err%%$'\n'*}"
-    return 1
-  fi
+  local merged=0 why head_flag=()
+  [[ "$3" == - ]] || head_flag=(--match-head-commit "$3")
+  pr_merge "$1" "$errfile" --delete-branch ${head_flag[@]+"${head_flag[@]}"} </dev/null || merged=$?
+  case "$merged" in
+    0) say "merged #$1 $2"; return 0 ;;
+    2) say "merge unconfirmed #$1 $2: GitHub could not be asked whether it merged" ;;
+    *) why="$(head -n 1 "$errfile")"
+       say "merge refused #$1 $2: ${why:-GitHub does not say it is MERGED}" ;;
+  esac
+  return 1
 }
 
 # --- --merge and --hand-back: one pull request, after Cerebro's review -----------------------------
 
 if [[ "$action" != sweep ]]; then
-  line="$(verdicts | awk -F'\t' -v n="$target" '$1 == n' | head -n 1)"
+  line="$(listed | awk -F'\t' -v n="$target" '$1 == n')"
   if [[ -z "$line" ]]; then
     echo "dependabot-sweep: #$target is not an open Dependabot pull request" >&2
     exit 1
   fi
-  IFS=$'\t' read -r _ verdict head title <<<"$line"
+  IFS=$'\t' read -r _ head title <<<"$line"
   held="$(bead_for "$target")"
   if [[ -n "$held" ]]; then
     echo "dependabot-sweep: #$target is held by $held - it is the bead's, not the sweep's" >&2
     exit 1
   fi
   if [[ "$action" == merge ]]; then
+    checks="$(checks_of "$target")" || exit 1
+    verdict="$(pr_checks_verdict "$checks")"
     if [[ "$verdict" != green ]]; then
       echo "dependabot-sweep: #$target is not green ($verdict) - not merged" >&2
       exit 1
@@ -210,6 +214,7 @@ fi
 
 # --- follow: a bead whose pull request Dependabot replaced moves onto the replacement --------------
 
+unfollowed=""
 while IFS=$'\t' read -r id old; do
   [[ -n "$id" ]] || continue
   if ! view="$(gh pr view "$old" --json state,headRefName,comments)"; then
@@ -239,7 +244,14 @@ while IFS=$'\t' read -r id old; do
   body="$(mktemp)"
   rewrite=()
   if [[ "$(jq -r --arg id "$id" 'first(.[] | select(.id == $id) | .issue_type) // ""' <<<"$beads")" == bug ]]; then
-    bead_body "$new" > "$body"
+    if ! checks="$(checks_of "$new")"; then
+      rm -f "$body"
+      status=1
+      # Not moved yet, and not to be filed a second time below: the next sweep follows it.
+      unfollowed+=" $new "
+      continue
+    fi
+    bead_body "$new" "$checks" > "$body"
     rewrite=(--title "$(bead_title "$new")" --body-file "$body")
   fi
   if ! bd -C "$root" update "$id" --set-metadata "dependabot_pr=$new" ${rewrite[@]+"${rewrite[@]}"} --append-notes "## Dependabot replaced #$old with #$new
@@ -263,23 +275,28 @@ done < <(jq -r --argjson open "$prs" '
 
 # --- each open pull request ------------------------------------------------------------------------
 
-while IFS=$'\t' read -r n verdict _ title; do
-  [[ -n "$n" ]] || continue
+while IFS=$'\t' read -r n head title; do
+  [[ -n "$n" && "$unfollowed" != *" $n "* ]] || continue
   held="$(bead_for "$n")"
   if [[ -n "$held" ]]; then
     say "held by $held #$n $title"
     continue
   fi
+  if ! checks="$(checks_of "$n")"; then
+    status=1
+    continue
+  fi
+  verdict="$(pr_checks_verdict "$checks")"
   case "$verdict" in
     green)
       if [[ "$merge_mode" == review ]]; then
         say "awaiting review #$n $title"
       else
-        merge "$n" "$title" || true                # a refused merge is a line, not a failure
+        merge "$n" "$title" "$head" || true        # a refused merge is a line, not a failure
       fi ;;
-    red)
+    red|pending-red)                                # a failed check will not turn green by waiting
       body="$(mktemp)"
-      bead_body "$n" > "$body"
+      bead_body "$n" "$checks" > "$body"
       if id="$(bd -C "$root" create "$(bead_title "$n")" --type bug --labels "$bugfix_label" -p 4 \
                 --metadata "{\"dependabot_pr\":\"$n\"}" --body-file "$body" \
                 --acceptance "Dependabot's pull request #$n, or the one that replaces it, is merged with its CI green." \
@@ -294,9 +311,9 @@ while IFS=$'\t' read -r n verdict _ title; do
     *)
       say "waiting #$n $title (CI has not finished)" ;;
   esac
-done < <(verdicts)
+done < <(listed)
 
-if ! $said; then
+if ! $said && [[ "$(jq length <<<"$prs")" == 0 ]]; then
   echo "no open Dependabot pull requests"
 fi
 if $wrote; then

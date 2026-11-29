@@ -43,7 +43,7 @@ function fixtureConsumer() {
 /// The cerebro-web executable, built here and run directly: never as cargo's child.
 function serviceBinary() {
   const out = execFileSync("cargo", ["build", "-p", "cerebro-web", "--locked", "--message-format=json-render-diagnostics"],
-    { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], timeout: 170_000 });
   const built = out.split("\n").filter(Boolean).map(line => JSON.parse(line))
     .find(message => message.reason === "compiler-artifact" && message.target.name === "cerebro-web" && message.executable);
   return built.executable as string;
@@ -68,6 +68,8 @@ async function serve(binary: string, root: string) {
     });
     service = child;
     child.stderr!.on("data", chunk => { errors += chunk; });
+    // `close`, not the exit code, says all of stderr has arrived.
+    const closed = new Promise(resolve => child.once("close", resolve));
     const url = `http://127.0.0.1:${port}`;
     for (let poll = 0; poll < 100 && child.exitCode === null; poll++) {
       if (await fetch(`${url}/api/control`, { signal: AbortSignal.timeout(1000) }).then(answer => answer.ok, () => false)) {
@@ -76,6 +78,7 @@ async function serve(binary: string, root: string) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     child.kill("SIGKILL");
+    await closed;
     if (!/address already in use/i.test(errors)) throw new Error(`cerebro-web did not start: ${errors}`);
   }
   throw new Error("cerebro-web found no port it could bind in 10 attempts");

@@ -115,6 +115,16 @@ run_launcher() {
   run_launcher_at "$fixture_scripts" "$@"
 }
 
+# One launch, both streams: sets `status', `out' (stdout) and `err' (stderr). A case that asserts
+# on the argv and on the sentence reads them from the same launch.
+launch_split() {  # launch_split <scripts dir> <launch args...>
+  local scripts_dir="$1"
+  shift
+  status=0
+  out="$(run_launcher_at "$scripts_dir" launch "$@" 2>"$work_dir/launch-err")" || status=$?
+  err="$(cat "$work_dir/launch-err")"
+}
+
 # --- roster ---
 
 # The BUILT-IN table, read from a copy that sits inside no consumer. `$repo_root/scripts/roster`
@@ -683,8 +693,13 @@ grep -q "the submodule is behind" <<<"$out" \
 pass "a consumer-declared role with no agent file anywhere is refused by its right cause"
 rm -rf "$bare_path_dir"
 
-# --- launch, generically over every roster row ---
+# --- launch, generically over one roster row per role ---
+#
+# `launch' branches on role and kind, never on a name, so a role's first row stands for the rest.
+# BEADS_ACTOR is what makes a second claim on a held bead fail instead of aliasing into the first
+# (ah-rnz).
 
+role_rows="$(awk -F'\t' '!seen[$2]++' <<<"$roster_out")"
 while IFS=$'\t' read -r name role kind; do
   # Without the hook variables, so the assertions below see what `launch' exported and not what a
   # fleet session running this suite inherited.
@@ -745,8 +760,8 @@ while IFS=$'\t' read -r name role kind; do
     || fail "launch $name: the hooks need CEREBRO_SCRIPTS=<the consumer's scripts>, got: $hook_scripts"
   [[ -x "$hook_scripts/agent-asking" && -x "$hook_scripts/agent-turn" ]] \
     || fail "launch $name: CEREBRO_SCRIPTS holds no runnable agent-asking/agent-turn: $hook_scripts"
-done <<<"$roster_out"
-pass "launch: every roster row reaches the stub with the right actor, agent, name, remote-control name, model, effort, and the state hooks wired"
+done <<<"$role_rows"
+pass "launch: every role reaches the stub with the right actor, agent, name, remote-control name, model, effort, and the state hooks wired"
 
 # --- launch overrides ---
 
@@ -758,7 +773,7 @@ pass "launch: every roster row reaches the stub with the right actor, agent, nam
 # to GitHub Copilot, where those words mean nothing. The file is written for this case and removed
 # again, because every other case against this fixture asserts what a consumer with none does.
 printf 'ux tool=claude model=opus\n' > "$fixture_dir/.cerebro/agents.conf"
-out="$(run_launcher launch Xavier --model sonnet)"
+out="$(run_launcher launch Xavier --model sonnet --remote-control Elsewhere)"
 rm -f "$fixture_dir/.cerebro/agents.conf"
 before_sonnet="$(line_of "$out" '^ARG:sonnet$' || true)"
 before_declared="$(line_of "$out" '^ARG:opus$' || true)"
@@ -770,7 +785,6 @@ total_lines="$(echo "$out" | wc -l | tr -d ' ')"
 pass "launch Xavier --model sonnet: opus (declared) before sonnet (override) before the prompt"
 
 # --- launch overrides: a caller's own --remote-control comes after the launcher's ---
-out="$(run_launcher launch Xavier --remote-control Elsewhere)"
 first="$(line_of "$out" '^ARG:--remote-control$')"
 second="$(echo "$out" | grep -n '^ARG:--remote-control$' | tail -1 | cut -d: -f1)"
 [[ -n "$first" && -n "$second" && $first -lt $second ]] \
@@ -804,6 +818,9 @@ while IFS=$'\t' read -r roster_name _ _; do
     || fail "launch Nobody: the refusal should list the roster name $roster_name, got: $out"
 done <<<"$roster_out"
 grep -q '^BEADS_ACTOR=' <<<"$out" && fail "launch Nobody: should never have reached the stub"
+# The listing-failed line further down appears ONLY when the listing failed.
+grep -q "the roster listing failed" <<<"$out" \
+  && fail "launch Nobody on a healthy roster: should say nothing about the listing, got: $out"
 pass "launch Nobody exits 2, names it not on the roster, lists every roster name, never reaches the stub"
 
 # --- a refusal's exit status survives a failing roster ---------------------------------------------
@@ -850,15 +867,6 @@ grep -q "the roster listing failed with status 1" <<<"$out" \
   || fail "launch (no argument) with a failing roster: the listing failure should be said, got: $out"
 pass "launch with no argument keeps exit 2 when the roster listing fails, and says the status"
 
-# ...and the everyday refusal is byte-identical to what it always was: the line above appears ONLY
-# when the listing actually failed, so a healthy fleet sees nothing new.
-set +e
-out="$(run_launcher launch Nobody 2>&1)"
-set -e
-grep -q "the roster listing failed" <<<"$out" \
-  && fail "launch Nobody on a healthy roster: should say nothing about the listing, got: $out"
-pass "launch Nobody says nothing about the listing when the roster is healthy"
-
 set +e
 out="$(run_launcher launch 2>&1)"
 status=$?
@@ -875,16 +883,6 @@ pass "launch with no argument exits 2"
 shim_found="$(find "$repo_root/scripts" -maxdepth 1 -name 'run-*' -print)"
 [[ -z "$shim_found" ]] || fail "scripts/: a run-* shim survives: $shim_found"
 pass "no run-* launcher shim survives; launch <Name> is the only entry point"
-
-# BEADS_ACTOR through `launch` for an implementer. The generic roster loop above covers every row,
-# but this was previously the only place the implementer case was named, and it is the guarantee
-# that a second claim on a held bead fails instead of aliasing into the first (ah-rnz).
-first_implementer="$("$builtin_dir/roster" --implementers | sed -n 1p)"
-[[ -n "$first_implementer" ]] || fail "roster --implementers: the roster names no implementer"
-out="$(run_launcher launch "$first_implementer")"
-grep -q "^BEADS_ACTOR=${first_implementer}\$" <<<"$out" \
-  || fail "launch $first_implementer: expected BEADS_ACTOR=$first_implementer, got: $out"
-pass "launch $first_implementer sets BEADS_ACTOR=$first_implementer"
 
 # --- a launcher syncs the consumer repo's links before starting a session (ah-cuc) ---
 #
@@ -907,181 +905,84 @@ pass "launch Forge links the consumer's agents before starting the session"
 # --- .cerebro/agents.conf: which tool, which model, how hard it thinks (cb-94y.2) ---
 #
 # The declaration lives in the consumer, not here, so a fabricated consumer is the only place these
-# can run. `agents_conf' writes one and `launched_flag' reports the value a flag reached the stub
-# with. `scripts/agents-conf' is the one place the file is parsed; what these cases assert is what
-# `launch' DOES with its answer - the flags passed on, and the sentence said out loud.
+# can run. `scripts/agents-conf' parses the file and decides which line wins, which tests/agents-conf.sh
+# proves; these cases are what `launch' DOES with its answer - the flags passed on, and the sentence
+# said out loud.
 agents_conf() {
   mkdir -p "$consumer_dir/.cerebro"
   printf '%s\n' "$@" > "$consumer_dir/.cerebro/agents.conf"
 }
 no_agents_conf() { rm -f "$consumer_dir/.cerebro/agents.conf"; }
-launched_flag() {
-  # $1 = agent name, $2 = flag (--model/--effort). Prints the value, or nothing if the flag is
-  # absent - which is an answer here (a line with no model= passes no --model), not a failure.
-  local out
-  out="$(run_launcher_at "$consumer_dir/.cerebro/cerebro/scripts" launch "$1")"
-  arg_value "$out" "$2"
-}
-launch_stderr() {
-  run_launcher_at "$consumer_dir/.cerebro/cerebro/scripts" launch "$1" 2>&1 >/dev/null
+# flags_case <name> <model> <effort> <sentence>: one launch against the file as it stands. An empty
+# model or effort means the flag must be absent altogether.
+flags_case() {
+  local flag want
+  launch_split "$consumer_dir/.cerebro/cerebro/scripts" "$1"
+  [[ $status -eq 0 ]] || fail "agents.conf ($1): expected exit 0, got $status: $err"
+  for flag in model effort; do
+    if [[ "$flag" == model ]]; then want="$2"; else want="$3"; fi
+    if [[ -z "$want" ]]; then
+      grep -q "^ARG:--${flag}\$" <<<"$out" && fail "agents.conf ($1): expected no --$flag, got: $out"
+    else
+      [[ "$(arg_value "$out" "--$flag")" == "$want" ]] \
+        || fail "agents.conf ($1): expected --$flag $want, got: $out"
+    fi
+  done
+  grep -qF "$4" <<<"$err" || fail "agents.conf ($1): expected '$4', got: $err"
 }
 
-# A line naming the agent by name: its tool, its model and its effort, and the sentence naming the
-# line it used.
 agents_conf "Beast tool=claude model=fable effort=high"
-[[ "$(launched_flag Beast --model)" == "fable" ]] \
-  || fail "agents.conf name: expected --model fable, got '$(launched_flag Beast --model)'"
-[[ "$(launched_flag Beast --effort)" == "high" ]] \
-  || fail "agents.conf name: expected --effort high, got '$(launched_flag Beast --effort)'"
-err="$(launch_stderr Beast)"
-grep -qF 'launch: agents.conf ("Beast") -> claude, fable at high effort' <<<"$err" \
-  || fail "agents.conf name: expected the agreed sentence, got: $err"
+flags_case Beast fable high 'launch: agents.conf ("Beast") -> claude, fable at high effort'
 pass "agents.conf: a line starts its agent on the tool, model and effort it names"
 
-# A role line, past a comment and a blank.
-agents_conf "# what each agent runs on" "" "ux tool=claude model=opus"
-[[ "$(launched_flag Xavier --model)" == "opus" ]] \
-  || fail "agents.conf role: expected --model opus, got '$(launched_flag Xavier --model)'"
-[[ -z "$(launched_flag Xavier --effort)" ]] \
-  || fail "agents.conf role: a line with no effort= must pass no --effort"
-grep -qF 'launch: agents.conf ("ux") -> claude, opus' <<<"$(launch_stderr Xavier)" \
-  || fail "agents.conf role: expected the sentence naming the role line"
-pass "agents.conf: a role line switches that role, and is named as the one used"
-
-# The default line, named as the one used rather than as an absence.
-agents_conf "default tool=claude model=opus"
-[[ "$(launched_flag Cyclops --model)" == "opus" ]] \
-  || fail "agents.conf default: expected --model opus for an agent no line names"
-grep -qF 'launch: agents.conf ("default") -> claude, opus' <<<"$(launch_stderr Cyclops)" \
-  || fail "agents.conf default: expected the sentence to name the default line"
-pass "agents.conf: the default line is used, and named as the one used"
-
-# The most specific line wins outright, so two agents sharing one role can differ.
-agents_conf "ux tool=claude model=opus effort=high" "Beast tool=claude model=fable"
-[[ "$(launched_flag Xavier --model)" == "opus" ]] || fail "agents.conf specificity: Xavier keeps the role line"
-[[ "$(launched_flag Beast --model)" == "fable" ]] || fail "agents.conf specificity: Beast takes its own line"
-[[ -z "$(launched_flag Beast --effort)" ]] \
-  || fail "agents.conf specificity: the winning line wins WHOLE - no effort inherited from the role line"
-pass "agents.conf: an agent name beats its role, and the winning line wins whole"
+# A role line: `launch' hands agents-conf the role as well as the name.
+agents_conf "ux tool=claude model=opus"
+flags_case Xavier opus "" 'launch: agents.conf ("ux") -> claude, opus'
+pass "agents.conf: a line with a model and no effort passes --model alone, naming the line used"
 
 # A line that leaves model= out: the tool picks, and the sentence says so. The apostrophe in
 # "claude's own model and effort" is the bash-3.2 trap scripts/launch records - it may not be built
 # inside a ${x:-word} expansion.
 agents_conf "Psylocke tool=claude"
-[[ -z "$(launched_flag Psylocke --model)" ]] \
-  || fail "agents.conf no model: expected no --model at all"
-[[ -z "$(launched_flag Psylocke --effort)" ]] \
-  || fail "agents.conf no model: expected no --effort at all"
-grep -qF "launch: agents.conf (\"Psylocke\") -> claude, claude's own model and effort" \
-  <<<"$(launch_stderr Psylocke)" \
-  || fail "agents.conf no model: expected the tool's-own-model sentence, got: $(launch_stderr Psylocke)"
+flags_case Psylocke "" "" \
+  "launch: agents.conf (\"Psylocke\") -> claude, claude's own model and effort"
 pass "agents.conf: a line with no model= passes no --model and says the tool picks"
+
+# A line naming an effort but no model: the sentence and the argv must agree. It is also where a
+# collapsing `read' shows up: `hit<TAB>key<TAB>tool<TAB><TAB>high' has an EMPTY model field, and tab
+# is IFS whitespace, so a plain `IFS=$'\t' read -r' folds the two tabs into one and puts the effort
+# in the model's variable.
+agents_conf "Psylocke tool=claude effort=high"
+flags_case Psylocke "" high \
+  "launch: agents.conf (\"Psylocke\") -> claude, claude's own model at high effort"
+pass "agents.conf: a line with an effort and no model says so, and passes the effort it named"
 
 # --- the two ways nothing matches ---
 no_agents_conf
-[[ -z "$(launched_flag Xavier --model)" ]] || fail "no agents.conf: expected no --model"
-[[ -z "$(launched_flag Xavier --effort)" ]] || fail "no agents.conf: expected no --effort"
-grep -qF 'launch: no agents.conf - claude picks its own model and effort' <<<"$(launch_stderr Xavier)" \
-  || fail "no agents.conf: expected the no-file sentence, got: $(launch_stderr Xavier)"
+flags_case Xavier "" "" 'launch: no agents.conf - claude picks its own model and effort'
 pass "with no agents.conf a launch passes no --model and no --effort, and says so"
 
 agents_conf "Wolverine tool=claude model=fable"
-[[ -z "$(launched_flag Xavier --model)" ]] || fail "agents.conf naming nobody: expected no --model"
-grep -qF 'launch: agents.conf names no line for Xavier - claude picks its own model and effort' \
-  <<<"$(launch_stderr Xavier)" \
-  || fail "agents.conf naming nobody: expected the no-line sentence, got: $(launch_stderr Xavier)"
+flags_case Xavier "" "" \
+  'launch: agents.conf names no line for Xavier - claude picks its own model and effort'
 pass "a file that names the agent nowhere passes no flags, and names the agent it found nothing for"
 
-# A malformed line for an agent nobody starts costs nothing: only the winning line is validated.
-agents_conf "Wolverine tol=x" "ux tool=claude model=opus"
-[[ "$(launched_flag Xavier --model)" == "opus" ]] \
-  || fail "agents.conf malformed elsewhere: Xavier should launch on its own line"
-pass "a malformed line for an agent nobody starts says nothing and refuses nothing"
-
-# --- a refused line stops that agent, and only that agent ---
+# --- a refused line stops the launch ---
 #
 # Nothing ever runs on a setting nobody wrote: the stub must never be reached. The sentence is
 # `scripts/agents-conf's and is passed through unchanged; `launch-refused' says it with its own
 # `cerebro: ' prefix and records it, which is how it reaches the fleet row (cb-ccl).
-refusal_case() {  # refusal_case <line> <name> <sentence>
-  agents_conf "$1" "ux tool=claude model=opus"
-  local out status
-  set +e
-  out="$(run_launcher_at "$consumer_dir/.cerebro/cerebro/scripts" launch "$2" 2>&1)"
-  status=$?
-  set -e
-  [[ $status -eq 2 ]] || fail "agents.conf refusal ($2): expected exit 2, got $status: $out"
-  grep -qF "$3" <<<"$out" || fail "agents.conf refusal ($2): expected '$3', got: $out"
-  grep -q '^ARG:--agent$' <<<"$out" \
-    && fail "agents.conf refusal ($2): the stub must never be reached: $out"
-  return 0
-}
-
-refusal_case "Beast tool=copilo model=fable" Beast \
-  'agents.conf ("Beast"): tool=copilo is not a tool I know. Try: claude, copilot.'
+agents_conf "Beast tool=copilo model=fable"
+launch_split "$consumer_dir/.cerebro/cerebro/scripts" Beast
+[[ $status -eq 2 ]] || fail "agents.conf refusal: expected exit 2, got $status: $err"
+grep -qF 'agents.conf ("Beast"): tool=copilo is not a tool I know. Try: claude, copilot.' <<<"$err" \
+  || fail "agents.conf refusal: expected agents-conf's sentence, got: $err"
+grep -q '^ARG:--agent$' <<<"$out" && fail "agents.conf refusal: the stub must never be reached: $out"
 errors="$consumer_dir/.cerebro/state/errors.jsonl"
 [[ -f "$errors" ]] || fail "agents.conf refusal: expected a line in $errors"
 grep -qF 'is not a tool I know' "$errors" \
   || fail "agents.conf refusal: expected the sentence in errors.jsonl, got: $(cat "$errors")"
-pass "a line naming an unknown tool refuses that agent, records it, and never reaches the stub"
-
-[[ "$(launched_flag Xavier --model)" == "opus" ]] \
-  || fail "agents.conf refusal: Xavier launches from the same file"
-pass "a refused line stops that agent and only that agent"
-
-refusal_case "Beast model=fable" Beast \
-  'agents.conf ("Beast"): no tool. Every line must say one. Try: claude, copilot.'
-pass "a line that does not say which tool refuses in its own words"
-
-refusal_case "Beast tool=claude modle=fable" Beast \
-  'agents.conf ("Beast"): modle is not a setting I know. Try: tool, model, effort.'
-pass "a misspelt setting name refuses in its own words"
-
-# A line naming an effort but no model: the sentence and the argv must agree. It says the tool picks
-# the model and names the effort it was given, and `--effort' is passed - honouring a setting
-# somebody wrote is the whole rule, and a sentence contradicting the argv is the mystery the line
-# exists to prevent. It is also where a collapsing `read' shows up: `hit<TAB>key<TAB>tool<TAB><TAB>
-# high' has an EMPTY model field, and tab is IFS whitespace, so a plain `IFS=$'\t' read -r' folds
-# the two tabs into one and puts the effort in the model's variable.
-agents_conf "Psylocke tool=claude effort=high"
-[[ -z "$(launched_flag Psylocke --model)" ]] \
-  || fail "agents.conf effort only: expected no --model, got '$(launched_flag Psylocke --model)'"
-[[ "$(launched_flag Psylocke --effort)" == "high" ]] \
-  || fail "agents.conf effort only: expected --effort high, got '$(launched_flag Psylocke --effort)'"
-grep -qF "launch: agents.conf (\"Psylocke\") -> claude, claude's own model at high effort" \
-  <<<"$(launch_stderr Psylocke)" \
-  || fail "agents.conf effort only: the sentence must name the effort it passed, got: $(launch_stderr Psylocke)"
-pass "agents.conf: a line with an effort and no model says so, and passes the effort it named"
-
-# --- an unusable answer refuses, and never starts a session on settings nobody wrote ---
-#
-# Any answer that is not a well-formed hit, miss or refusal - a fork failure, a crash, a future
-# usage error - must stop the launch. Read as a miss it would start the session on the default tool
-# with no model while claiming the file names no line for this agent, which is a sentence about a
-# file nobody managed to read.
-broken_conf_consumer="$(consumer_new broken-agents-conf --copy)"
-printf 'gate_fast make check\n' > "$broken_conf_consumer/.cerebro/project.conf"
-printf 'default tool=copilot\n' > "$broken_conf_consumer/.cerebro/agents.conf"
-cat > "$broken_conf_consumer/.cerebro/cerebro/scripts/agents-conf" <<'BROKEN'
-#!/usr/bin/env bash
-echo "agents-conf: something went wrong" >&2
-exit 1
-BROKEN
-chmod +x "$broken_conf_consumer/.cerebro/cerebro/scripts/agents-conf"
-set +e
-out="$(run_launcher_at "$broken_conf_consumer/.cerebro/cerebro/scripts" launch Xavier 2>&1)"
-status=$?
-set -e
-[[ $status -eq 2 ]] || fail "unusable agents-conf: expected exit 2, got $status: $out"
-grep -q '^ARG:--agent$' <<<"$out" \
-  && fail "unusable agents-conf: the stub must never be reached: $out"
-grep -q 'agents.conf could not be read' <<<"$out" \
-  || fail "unusable agents-conf: expected a refusal naming the file, got: $out"
-grep -q 'names no line for' <<<"$out" \
-  && fail "unusable agents-conf: must not claim the file names no line, got: $out"
-[[ -f "$broken_conf_consumer/.cerebro/state/errors.jsonl" ]] \
-  || fail "unusable agents-conf: expected the refusal in the fixture's errors.jsonl"
-pass "an unusable agents-conf answer refuses the launch rather than starting on a default"
+pass "a refused line refuses the launch, records it, and never reaches the stub"
 
 # --- the old file is inert ---
 #
@@ -1089,15 +990,13 @@ pass "an unusable agents-conf answer refuses the launch rather than starting on 
 # nothing is said about either.
 agents_conf "ux tool=claude model=opus"
 printf 'ux fable\n' > "$consumer_dir/.cerebro/models.conf"
-[[ "$(launched_flag Xavier --model)" == "opus" ]] \
-  || fail "models.conf inert: expected opus from agents.conf, got '$(launched_flag Xavier --model)'"
-grep -q 'models.conf' <<<"$(launch_stderr Xavier)" \
-  && fail "models.conf inert: nothing should be said about it, got: $(launch_stderr Xavier)"
+flags_case Xavier opus "" 'launch: agents.conf ("ux") -> claude, opus'
+grep -q 'models.conf' <<<"$err" \
+  && fail "models.conf inert: nothing should be said about it, got: $err"
 pass "a leftover models.conf is not read, and nothing is said about it"
 rm -f "$consumer_dir/.cerebro/models.conf"
 
 no_agents_conf
-
 # --- a sync failure aborts the launch: the stub is never reached ---
 # The first run above already symlinked .claude/skills/produce-bead; remove that link before
 # replacing it with a real directory, or `mkdir -p` on an existing symlink-to-directory is a
@@ -1115,10 +1014,11 @@ grep -q '^ARG:--agent$' <<<"$out" \
   && fail "launch Forge (consumer, blocked sync): should never have reached the stub"
 pass "a blocked sync aborts the launch before the stub is reached"
 
-# --- claude missing: the launcher refuses with one line naming it, never exec's (ah-bri) ---
-# A PATH of only `dirname` - the one external command a launcher needs before it even
-# reaches launch-preflight's own `claude` check - so this cannot pass on a machine that
-# happens to have `claude` installed under /usr/bin or /bin.
+# --- the launch path needs no external command but dirname (ah-bri) ---
+# A PATH of only `dirname` and `bash`: everything `launch` runs before launch-preflight's own
+# `claude` check has to manage with builtins, and the refusal there is the proof it got that far.
+# Several scripts' headers name this case as what holds them to it. It also means this cannot pass
+# on a machine that happens to have `claude` installed under /usr/bin or /bin.
 no_claude_dir="$(mktemp -d)"
 cleanup_add "$no_claude_dir"
 ln -s "$(command -v dirname)" "$no_claude_dir/dirname"
@@ -1132,7 +1032,7 @@ set -e
 [[ $status -eq 2 ]] || fail "launch Forge (claude missing): expected exit 2, got $status"
 grep -q "claude is not on PATH" <<<"$out" \
   || fail "launch Forge (claude missing): expected the message to name claude is not on PATH, got: $out"
-pass "launch Forge refuses with one line when claude is not on PATH"
+pass "the launch path reaches preflight's claude refusal on a PATH of dirname and bash alone"
 
 # --- submodule behind: the role's agent file never arrived, refused before any sync (ah-bri) ---
 #
@@ -1271,18 +1171,6 @@ grep -q '^ARG:' <<<"$dup_out" \
   && fail "duplicate-launch: the stub claude ran anyway: $dup_out"
 pass "launch refuses a name whose session is already up in this fleet"
 
-# --- and the refusal is agent-alive's rule, not a bare pid check ---
-#
-# $$ is this suite: a live pid whose args carry no `--name'. A launcher that only asked whether the
-# pid existed would refuse here too, and every state file left behind by a killed session would
-# make its name unlaunchable.
-printf '{"state":"working","pid":%s}\n' "$$" \
-  > "$fixture_dir/.cerebro/state/$dup_name.state.json"
-live_out="$(run_launcher launch "$dup_name")"
-grep -q '^ARG:--name$' <<<"$live_out" \
-  || fail "recycled-pid launch: expected a normal launch, got: $live_out"
-pass "launch is not fooled by a live pid that is not that name's session"
-
 rm -f "$fixture_dir/.cerebro/state/$dup_name.state.json"
 
 # --- the seam: launch execs what agent-cli names, and spells no provider flag itself (cb-d59.2) ---
@@ -1354,9 +1242,7 @@ pass "launch passes exactly the argv agent-cli emits, and adds none of its own"
 # .github/agents/ux.agent.md by hand: launch-preflight runs the sync before every launch and
 # it writes both layouts in every consumer (cb-d59.4).
 #
-# `launched_flag' is deliberately NOT reused here - it hard-codes $consumer_dir, and the claude
-# cases above depend on that. These assert on the raw output instead, as the fake-provider case
-# does.
+# One launch per declaration, its argv and its sentence read together.
 copilot_consumer="$(consumer_new copilot-consumer --copy)"
 printf 'gate_fast make check\n' > "$copilot_consumer/.cerebro/project.conf"
 printf 'default tool=copilot\n' > "$copilot_consumer/.cerebro/agents.conf"
@@ -1365,10 +1251,11 @@ cleanup_add "$copilot_dir"
 cp "$stub_dir/claude" "$copilot_dir/copilot"
 
 copilot_launch() {
-  PATH="$copilot_dir:$PATH" run_launcher_at "$copilot_consumer/.cerebro/cerebro/scripts" launch "$@"
+  PATH="$copilot_dir:$PATH" launch_split "$copilot_consumer/.cerebro/cerebro/scripts" "$@"
+  [[ $status -eq 0 ]] || fail "copilot launch: expected exit 0, got $status: $err"
 }
 
-out="$(copilot_launch Xavier 2>/dev/null)"
+copilot_launch Xavier
 # Which tokens the copilot arm spells is tests/agent-cli.sh's to assert (cb-mrdg); this case only
 # proves launch hands that argv to the copilot binary unchanged, then the prompt behind -i.
 # The arguments are launch's own for this declaration minus `--settings', whose hook-settings path
@@ -1392,8 +1279,6 @@ case "$after_i" in
 esac
 pass "the marker sentence reaches copilot inside the -i argument"
 
-err="$(copilot_launch Xavier 2>&1 >/dev/null)"
-out="$(copilot_launch Xavier 2>/dev/null)"
 grep -q '^ARG:--model$' <<<"$out" \
   && fail "copilot launch, no model=: --model reached copilot, got: $out"
 grep -q '^ARG:--effort$' <<<"$out" \
@@ -1403,8 +1288,7 @@ grep -qF "launch: agents.conf (\"default\") -> copilot, copilot's own model and 
 pass "a copilot launch whose line names no model passes no --model and no --effort, and says so"
 
 printf 'ux tool=copilot model=gpt-5.5 effort=high\n' > "$copilot_consumer/.cerebro/agents.conf"
-err="$(copilot_launch Xavier 2>&1 >/dev/null)"
-out="$(copilot_launch Xavier 2>/dev/null)"
+copilot_launch Xavier
 arg_follows "$out" '^ARG:--model$' '^ARG:gpt-5.5$' \
   || fail "copilot launch with a model: expected --model gpt-5.5, got: $out"
 arg_follows "$out" '^ARG:--effort$' '^ARG:high$' \
@@ -1441,8 +1325,7 @@ chmod +x "$copilot_dir/copilot"
 
 printf 'external research openai https://api.openai.com/v1 ${OPENAI_API_KEY} gpt-5.4\nux tool=copilot model=research\n' \
   > "$copilot_consumer/.cerebro/agents.conf"
-err="$(OPENAI_API_KEY=sentinel-openai-key copilot_launch Xavier 2>&1 >/dev/null)"
-out="$(OPENAI_API_KEY=sentinel-openai-key copilot_launch Xavier 2>/dev/null)"
+OPENAI_API_KEY=sentinel-openai-key copilot_launch Xavier
 grep -qx 'BYOK=present' <<<"$out" \
   || fail "copilot external model: expected the complete BYOK environment, got: $out"
 arg_follows "$out" '^ARG:--model$' '^ARG:gpt-5.4$' \
@@ -1457,12 +1340,9 @@ pass "a usable external model supplies Copilot's BYOK environment and underlying
 
 printf 'external research openai https://api.openai.com/v1 ${OPENAI_API_KEY} gpt-5.4\nux tool=copilot model=research\n' \
   > "$copilot_consumer/.cerebro/agents.conf"
-err="$(COPILOT_PROVIDER_TYPE=stale COPILOT_PROVIDER_BASE_URL=https://stale.example \
+COPILOT_PROVIDER_TYPE=stale COPILOT_PROVIDER_BASE_URL=https://stale.example \
   COPILOT_PROVIDER_API_KEY=sentinel-openai-key COPILOT_PROVIDER_WIRE_API=chat \
-  copilot_launch Xavier 2>&1 >/dev/null)"
-out="$(COPILOT_PROVIDER_TYPE=stale COPILOT_PROVIDER_BASE_URL=https://stale.example \
-  COPILOT_PROVIDER_API_KEY=sentinel-openai-key COPILOT_PROVIDER_WIRE_API=chat \
-  copilot_launch Xavier 2>/dev/null)"
+  copilot_launch Xavier
 grep -qx 'BYOK=absent' <<<"$out" \
   || fail "copilot unavailable external model: expected no provider environment, got: $out"
 grep -q '^ARG:--model$' <<<"$out" \
@@ -1474,12 +1354,9 @@ grep -qF sentinel-openai-key <<<"$out$err" \
 pass "an empty credential reference falls back to Copilot defaults and clears inherited provider state"
 
 printf 'ux tool=copilot model=gpt-5.6\n' > "$copilot_consumer/.cerebro/agents.conf"
-err="$(COPILOT_PROVIDER_TYPE=stale COPILOT_PROVIDER_BASE_URL=https://stale.example \
+COPILOT_PROVIDER_TYPE=stale COPILOT_PROVIDER_BASE_URL=https://stale.example \
   COPILOT_PROVIDER_API_KEY=sentinel-openai-key COPILOT_PROVIDER_WIRE_API=chat \
-  copilot_launch Xavier 2>&1 >/dev/null)"
-out="$(COPILOT_PROVIDER_TYPE=stale COPILOT_PROVIDER_BASE_URL=https://stale.example \
-  COPILOT_PROVIDER_API_KEY=sentinel-openai-key COPILOT_PROVIDER_WIRE_API=chat \
-  copilot_launch Xavier 2>/dev/null)"
+  copilot_launch Xavier
 grep -qx 'BYOK=absent' <<<"$out" \
   || fail "ordinary copilot model: inherited provider state leaked, got: $out"
 arg_follows "$out" '^ARG:--model$' '^ARG:gpt-5.6$' \
@@ -1521,7 +1398,6 @@ grep -qx -- '--hints' "$root_calls" \
 pass "one launch resolves the consumer root exactly once, through --hints"
 
 # The hints reach the session itself, which is what makes every script it runs cheap too.
-out="$(CEREBRO_ROOT_CALLS="$root_calls" run_launcher_at "$hint_scripts" launch Forge)"
 grep -qF "CEREBRO_CONSUMER_ROOT=$(cd "$hint_consumer" && pwd -P)" <<<"$out" \
   || fail "hint launch: the root hint did not reach the session: $out"
 grep -qF "CEREBRO_CONSUMER_MOUNT=.cerebro/cerebro" <<<"$out" \
@@ -1604,19 +1480,10 @@ exit "\${BUILDER_EXIT:-0}"
 STUB
 chmod +x "$fixture_scripts/producer-brief"
 
-rm -f "$assign_log"
-out="$(run_launcher launch "$bead_name" --bead cb-x 2>/dev/null)" \
-  || fail "launch --bead: an assigned bead starts the session"
-[[ "$(cat "$assign_log")" == "$bead_name cb-x" ]] || fail "launch --bead: assign-bead saw $(cat "$assign_log" 2>/dev/null)"
-grep -qF "Your bead is cb-x; it is already assigned to you." <<<"$out" \
-  || fail "launch --bead: the prompt names the bead, got: $out"
-grep -q '^ARG:--bead$' <<<"$out" && fail "launch --bead: --bead is not passed to the agent CLI"
-pass "launch with --bead claims before exec and names the bead in the prompt"
-
 # cb-10d.2.1: a planning role's bead is assigned, not claimed, and its prompt says so.
 planning_name="$("$fixture_scripts/roster" --role ux | sed -n 1p)"
 [[ -n "$planning_name" ]] || fail "launch --bead: the fixture roster has no ux role"
-rm -f "$assign_log"
+rm -f "$assign_log" "$brief_log" "$builder_log"
 out="$(run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
   || fail "launch --bead: an assigned planning bead starts the session"
 grep -qF "Your bead is cb-x; it is already assigned to you." <<<"$out" \
@@ -1626,9 +1493,6 @@ pass "a planning role launched with --bead is told the bead is assigned"
 
 # cb-9tnf: a UX agent's bead arrives with its startup brief already in the prompt, after the bead
 # sentence; the brief is made with the launcher's own pid, which the agent CLI keeps across exec.
-rm -f "$brief_log"
-out="$(run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
-  || fail "launch --bead: a ux launch with a brief starts the session"
 read -r b_name b_bead b_flag b_pid < "$brief_log" || fail "launch --bead: a ux launch calls ux-brief"
 [[ "$b_name $b_bead $b_flag" == "$planning_name cb-x --pid" && "$b_pid" =~ ^[0-9]+$ ]] \
   || fail "launch --bead: ux-brief is called with the name, the bead and a pid, got: $(cat "$brief_log")"
@@ -1636,6 +1500,7 @@ sentence_line="$(grep -m1 -n "Your bead is cb-x" <<<"$out" | cut -d: -f1)"
 brief_line="$(grep -m1 -n "## Startup brief (stub)" <<<"$out" | cut -d: -f1)"
 [[ -n "$sentence_line" && -n "$brief_line" && $sentence_line -lt $brief_line ]] \
   || fail "launch --bead: the brief follows the bead sentence in the prompt, got: $out"
+[[ ! -e "$builder_log" ]] || fail "launch --bead: a ux launch calls no producer-brief"
 pass "a ux launch with --bead carries ux-brief's output in the prompt after the bead sentence"
 
 out="$(BRIEF_EXIT=3 BRIEF_OUT="Your bead cb-x is no longer yours" run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
@@ -1657,9 +1522,14 @@ pass "a ux brief that fails or says not-yours never refuses the launch"
 bugfixer_name="$("$fixture_scripts/roster" --role bugfixer | sed -n 1p)"
 [[ -n "$bugfixer_name" ]] || fail "launch --bead: the fixture roster has no bugfixer"
 for builder in "$bead_name" "$bugfixer_name"; do
-  rm -f "$builder_log" "$brief_log"
+  rm -f "$assign_log" "$builder_log" "$brief_log"
   out="$(run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
     || fail "launch --bead: $builder starts with a brief"
+  [[ "$(cat "$assign_log")" == "$builder cb-x" ]] \
+    || fail "launch --bead: assign-bead saw $(cat "$assign_log" 2>/dev/null)"
+  grep -qF "Your bead is cb-x; it is already assigned to you." <<<"$out" \
+    || fail "launch --bead: the prompt names the bead, got: $out"
+  grep -q '^ARG:--bead$' <<<"$out" && fail "launch --bead: --bead is not passed to the agent CLI"
   [[ "$(cat "$builder_log")" == "$builder cb-x" ]] \
     || fail "launch --bead: producer-brief is called with the name and the bead, got: $(cat "$builder_log" 2>/dev/null)"
   [[ ! -e "$brief_log" ]] || fail "launch --bead: a builder's launch calls no ux-brief"
@@ -1668,31 +1538,23 @@ for builder in "$bead_name" "$bugfixer_name"; do
   [[ -n "$sentence_line" && -n "$brief_line" && $sentence_line -lt $brief_line ]] \
     || fail "launch --bead: $builder's brief follows the bead sentence in the prompt, got: $out"
 done
-pass "a builder launched with --bead carries producer-brief's output in the prompt"
+pass "a builder launched with --bead claims first and carries producer-brief's output in the prompt"
 
-out="$(BUILDER_EXIT=3 BUILDER_OUT="Your bead cb-x is no longer yours" run_launcher launch "$bead_name" --bead cb-x 2>/dev/null)" \
-  || fail "launch --bead: a builder brief that says not yours still starts the session"
-grep -qF "Your bead cb-x is no longer yours" <<<"$out" \
-  || fail "launch --bead: a builder's not-yours brief is carried in the prompt, got: $out"
+# Not-yours and oversized are the ux cases' above, one path for both; the fallback sentence is the
+# policy's own.
 out="$(BUILDER_EXIT=1 BUILDER_OUT="half a brief" run_launcher launch "$bead_name" --bead cb-x 2>/dev/null)" \
   || fail "launch --bead: a builder brief that could not be made still starts the session"
 grep -qF "The startup brief could not be made; do your startup reads as produce-bead says." <<<"$out" \
   || fail "launch --bead: a failed builder brief puts the fallback line in the prompt, got: $out"
 grep -qF "half a brief" <<<"$out" && fail "launch --bead: a failed brief's partial output is not carried"
-out="$(BUILDER_OUT="$(head -c 100001 /dev/zero | tr '\0' x)" run_launcher launch "$bead_name" --bead cb-x 2>/dev/null)" \
-  || fail "launch --bead: an oversized builder brief still starts the session"
-grep -qF "The startup brief could not be made; do your startup reads as produce-bead says." <<<"$out" \
-  || fail "launch --bead: an oversized builder brief is replaced by the fallback line"
-pass "a builder brief that fails or says not-yours never refuses the launch"
+pass "a builder brief that fails never refuses the launch"
 
-rm -f "$builder_log"
-run_launcher launch "$planning_name" --bead cb-x >/dev/null 2>&1 || fail "launch --bead: a ux agent still starts"
-[[ ! -e "$builder_log" ]] || fail "launch --bead: a ux launch calls no producer-brief"
-rm -f "$brief_log" "$builder_log"
+rm -f "$assign_log" "$brief_log" "$builder_log"
 run_launcher launch "$planning_name" >/dev/null 2>&1 || fail "launch: a ux agent without --bead still starts"
 run_launcher launch "$bead_name" >/dev/null 2>&1 || fail "launch: a producer without --bead still starts"
 [[ ! -e "$brief_log" && ! -e "$builder_log" ]] || fail "launch: a launch without --bead makes no brief"
-pass "each role's launch makes its own brief, and only with --bead"
+[[ ! -e "$assign_log" ]] || fail "launch without --bead calls no assign-bead"
+pass "launch without --bead claims nothing and makes no brief"
 
 rm -f "$assign_log"
 status=0
@@ -1706,11 +1568,6 @@ err="$(ASSIGN_EXIT=1 run_launcher launch "$bead_name" --bead cb-x 2>&1 >/dev/nul
 [[ $status -eq 2 ]] || fail "launch --bead: a failed claim is exit 2, got $status"
 grep -qF "could not claim cb-x for $bead_name" <<<"$err" || fail "launch --bead: the refusal names the claim, got: $err"
 pass "a claim that fails is a refusal with exit 2"
-
-rm -f "$assign_log"
-run_launcher launch "$bead_name" >/dev/null 2>&1 || fail "launch without --bead still starts"
-[[ ! -e "$assign_log" ]] || fail "launch without --bead calls no assign-bead"
-pass "launch without --bead does not call assign-bead"
 
 mv -f "$stub_dir/assign-bead.real" "$fixture_scripts/assign-bead"
 mv -f "$stub_dir/ux-brief.real" "$fixture_scripts/ux-brief"

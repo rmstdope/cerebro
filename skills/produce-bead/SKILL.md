@@ -309,16 +309,20 @@ review on, and pass on what the script said about why. Before each invocation re
 `<sha>` the full 40-character sha your fast gate just passed at:
 
 ```bash
-.cerebro/cerebro/scripts/review-packet <id> <n> --gated <sha>
+.cerebro/cerebro/scripts/review-packet <id> <n> --gated <sha> > /tmp/packet-<id>.md && wc -c < /tmp/packet-<id>.md
 ```
 
 It carries the head sha, the changed files, the diff, the bead's description, acceptance, plan
 and notes, and the gate's result at that head, so the sub-agent fetches none of it again and
-re-runs a test only when a finding says why. **Paste its output whole, never edited**: the packet
-is what the sub-agent trusts, so nothing is cut from it, abridged or annotated, and anything you
-would add to it is your reasoning. Exit 3 means the head is not the sha you gated, or moved while
-the packet was made: run the fast gate at the head, then make the packet again. Exit 1 is a
-failed read: retry it, and count it like an unusable review below.
+re-runs a test only when a finding says why. A wholly deleted file appears in it as one line, its
+path and line count with the `git show` that reads it; every other changed line is there. **Hand
+it over whole, never edited**: at 50,000 bytes or fewer, paste the file's contents as the prompt;
+above that, the prompt is the saved file's path and one sentence, *"Your review packet is this
+file: read it whole before anything else."* The packet is what the sub-agent trusts, so nothing is
+cut from it, abridged or annotated either way, and anything you would add to it is your
+reasoning. Exit 3 means the head is not the sha you gated, or moved while the packet was made; its
+one line is in the saved file, not on screen: run the fast gate at the head, then make the packet
+again. Exit 1 is a failed read: retry it, and count it like an unusable review below.
 
 **Never your reasoning.** Its checklist is its own
 definition, `.cerebro/cerebro/agents/review-subagent.md`, which the type loads: never paste it, or

@@ -51,13 +51,14 @@ export STUB_DIR="$stub"
 export PATH="$stub:$PATH"
 
 head_sha="abc123def4567890abc123def4567890abc12345"
+base_sha="0123456789abcdef0123456789abcdef01234567"
 
 reset() {
   unset GH_VIEW_EXIT GH_FILES_EXIT GH_DIFF_EXIT BD_SHOW_EXIT
   rm -f "$stub/view-2.json" "$stub/viewed" "$consumer/Makefile"
   printf 'gate_fast bash tests/gate\n' > "$consumer/.cerebro/project.conf"
-  jq -n --arg h "$head_sha" '{number: 7, title: "feat(cb-x): a thing", headRefOid: $h,
-    baseRefName: "main", url: "https://github.com/o/r/pull/7"}' > "$stub/view.json"
+  jq -n --arg h "$head_sha" --arg b "$base_sha" '{number: 7, title: "feat(cb-x): a thing", headRefOid: $h,
+    baseRefName: "main", baseRefOid: $b, url: "https://github.com/o/r/pull/7"}' > "$stub/view.json"
   printf 'scripts/thing\ntests/thing.sh\n' > "$stub/files.txt"
   printf 'diff --git a/scripts/thing b/scripts/thing\n+echo hello\n' > "$stub/diff.txt"
   jq -n '[{id: "cb-x", title: "A thing", issue_type: "feature", labels: ["ux:none", "planned"],
@@ -127,6 +128,10 @@ reset
 printf '{}' > "$stub/view.json"
 set +e; out="$(packet cb-x 7 --gated "$head_sha" 2>/dev/null)"; rc=$?; set -e
 [[ $rc -eq 1 && -z "$out" ]] || fail "a PR view with no head exited $rc with: $out"
+reset
+jq 'del(.baseRefOid)' "$stub/view.json" > "$stub/view.tmp" && mv "$stub/view.tmp" "$stub/view.json"
+set +e; out="$(packet cb-x 7 --gated "$head_sha" 2>/dev/null)"; rc=$?; set -e
+[[ $rc -eq 1 && -z "$out" ]] || fail "a PR view with no base sha exited $rc with: $out"
 pass "a failed or unreadable read exits 1 and prints nothing"
 
 # --- a bead with no plan says so ---
@@ -156,5 +161,97 @@ grep -qF "detected" <<<"$(packet cb-x 7 --gated "$head_sha")" && fail "a declare
 out="$(packet cb-x 7 --gated "$head_sha")"
 grep -qF "no fast gate" <<<"$out" || fail "an undeclared gate was not said: $out"
 pass "the gate is gate_fast, a detected command is said to be detected, and none is said"
+
+# --- a wholly deleted file is its path, line count and the command that reads it ---
+reset
+cat > "$stub/diff.txt" <<'DIFF'
+diff --git a/scripts/kept b/scripts/kept
+index 1111111..2222222 100644
+--- a/scripts/kept
++++ b/scripts/kept
+@@ -1,2 +1,2 @@
+ same
+-old kept line
++new kept line
+diff --git a/scripts/gone.rs b/scripts/gone.rs
+deleted file mode 100644
+index 3333333..0000000
+--- a/scripts/gone.rs
++++ /dev/null
+@@ -1,3 +0,0 @@
+-fn gone_one() {}
+-fn gone_two() {}
+-fn gone_three() {}
+DIFF
+out="$(packet cb-x 7 --gated "$head_sha")"
+! grep -qF "gone_" <<<"$out" || fail "a deleted file's lines are still in the packet: $out"
+grep -qxF "diff --git a/scripts/gone.rs b/scripts/gone.rs" <<<"$out" || fail "the deleted file's header is gone: $out"
+grep -qxF "deleted file mode 100644" <<<"$out" || fail "the deletion is not marked: $out"
+grep -qxF "# deleted, 3 lines not shown: git show \"\$(git merge-base $base_sha $head_sha)\":'scripts/gone.rs'" <<<"$out" \
+  || fail "the deleted file's stub does not give its line count and git show command: $out"
+grep -qxF -- "-old kept line" <<<"$out" && grep -qxF "+new kept line" <<<"$out" && grep -qxF " same" <<<"$out" \
+  || fail "a modified file's lines did not survive: $out"
+pass "a wholly deleted file is its path, line count and git show command; a modified file is whole"
+
+# --- a deleted binary file, a rename, and the fence ---
+reset
+cat > "$stub/diff.txt" <<'DIFF'
+diff --git a/img/old.png b/img/old.png
+deleted file mode 100644
+index 4444444..0000000
+Binary files a/img/old.png and /dev/null differ
+diff --git a/docs/fenced.md b/docs/fenced.md
+deleted file mode 100644
+index 5555555..0000000
+--- a/docs/fenced.md
++++ /dev/null
+@@ -1 +0,0 @@
+-``````
+diff --git a/src/a.rs b/src/b.rs
+similarity index 90%
+rename from src/a.rs
+rename to src/b.rs
+index 6666666..7777777 100644
+--- a/src/a.rs
++++ b/src/b.rs
+@@ -1 +1 @@
+-renamed old
++renamed new
+diff --git a/x/deleted file mode b/x/deleted file mode
+index 8888888..9999999 100644
+--- a/x/deleted file mode
++++ b/x/deleted file mode
+@@ -1 +1 @@
+-deleted file mode 100644
++still here
+DIFF
+out="$(packet cb-x 7 --gated "$head_sha")"
+grep -qxF "# deleted, binary, not shown: git show \"\$(git merge-base $base_sha $head_sha)\":'img/old.png'" <<<"$out" \
+  || fail "a deleted binary file is not said to be binary: $out"
+! grep -qF "Binary files a/img/old.png" <<<"$out" || fail "the binary line was kept: $out"
+grep -qxF "rename from src/a.rs" <<<"$out" && grep -qxF -- "-renamed old" <<<"$out" && grep -qxF "+renamed new" <<<"$out" \
+  || fail "a rename did not pass through whole: $out"
+grep -qxF -- "-deleted file mode 100644" <<<"$out" && grep -qxF "+still here" <<<"$out" \
+  || fail "a hunk line that reads like a deletion header was taken for one: $out"
+grep -qxF "# deleted, 1 line not shown: git show \"\$(git merge-base $base_sha $head_sha)\":'docs/fenced.md'" <<<"$out" \
+  || fail "a one-line deletion is not said as one line: $out"
+grep -qx '```diff' <<<"$out" || fail "the fence was sized from a deleted file's backticks: $out"
+pass "a deleted binary is said, a rename and a look-alike hunk line pass whole, the fence ignores deleted text"
+
+# --- a deleted path with a space and a quote gives a command that runs as printed ---
+reset
+cat > "$stub/diff.txt" <<'DIFF'
+diff --git a/odd dir/it's $(x).txt b/odd dir/it's $(x).txt
+deleted file mode 100644
+index aaaaaaa..0000000
+--- a/odd dir/it's $(x).txt
++++ /dev/null
+@@ -1 +0,0 @@
+-content
+DIFF
+out="$(packet cb-x 7 --gated "$head_sha")"
+grep -qxF "# deleted, 1 line not shown: git show \"\$(git merge-base $base_sha $head_sha)\":'odd dir/it'\\''s \$(x).txt'" <<<"$out" \
+  || fail "a deleted path with a space and a quote was not single-quoted: $out"
+pass "a deleted path is single-quoted in the git show command"
 
 suite_passed

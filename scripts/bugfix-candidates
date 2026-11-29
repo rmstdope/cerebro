@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # The one place the harness answers: "which bugfix beads may a bugfixer take?" Prints a JSON array
-# of {id, priority} on stdout, sorted by priority ascending then by id.
+# of {id, priority, updated_at} on stdout, sorted by priority ascending then by id. `updated_at` is
+# the revision the fleet view compares to tell whether a bead has changed since a pass found it.
 
 set -euo pipefail
 
@@ -27,7 +28,7 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg verifier_only_label "
       include "candidate-label-policy";
       [ .[] | select((.priority // 4) < 4)
         | without_verifier_only_label($verifier_only_label)
-        | {id, priority} ] | sort_by(.priority, .id)' 2>/dev/null)"; then
+        | {id, priority, updated_at} ] | sort_by(.priority, .id)' 2>/dev/null)"; then
   echo "bugfix-candidates: bd ready did not print JSON this script can read" >&2
   exit 1
 fi

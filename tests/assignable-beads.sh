@@ -31,11 +31,11 @@ run() {
 
 cat > "$stub/ready.json" <<'JSON'
 [{"id":"cb-c","priority":1,"title":"c","labels":["ux:agreed"]},
- {"id":"cb-b","priority":0,"title":"b","labels":["ux:agreed"]},
+ {"id":"cb-b","priority":0,"updated_at":"2026-01-02T03:04:05Z","title":"b","labels":["ux:agreed"]},
  {"id":"cb-a","priority":1,"title":"a","labels":["ux:agreed"]}]
 JSON
 out="$(run)"
-[[ "$(jq -c . <<<"$out")" == '[{"id":"cb-b","priority":0},{"id":"cb-a","priority":1},{"id":"cb-c","priority":1}]' ]] \
+[[ "$(jq -c . <<<"$out")" == '[{"id":"cb-b","priority":0,"updated_at":"2026-01-02T03:04:05Z"},{"id":"cb-a","priority":1,"updated_at":null},{"id":"cb-c","priority":1,"updated_at":null}]' ]] \
   || fail "the ready beads come back sorted by priority then id, got $out"
 log="$(cat "$stub/bd.log")"
 for want in --readonly " ready " "--exclude-label human" \

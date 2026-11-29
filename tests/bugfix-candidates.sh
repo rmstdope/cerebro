@@ -29,10 +29,10 @@ run() {
 # --- prints the ready bugfix beads sorted by priority then id -----------------------------------
 
 cat > "$stub/ready.json" <<'JSON'
-[{"id":"cb-c","priority":1,"title":"c"},{"id":"cb-b","priority":0,"title":"b"},{"id":"cb-a","priority":1,"title":"a"}]
+[{"id":"cb-c","priority":1,"title":"c"},{"id":"cb-b","priority":0,"updated_at":"2026-01-02T03:04:05Z","title":"b"},{"id":"cb-a","priority":1,"title":"a"}]
 JSON
 out="$(run)"
-[[ "$(jq -c . <<<"$out")" == '[{"id":"cb-b","priority":0},{"id":"cb-a","priority":1},{"id":"cb-c","priority":1}]' ]] \
+[[ "$(jq -c . <<<"$out")" == '[{"id":"cb-b","priority":0,"updated_at":"2026-01-02T03:04:05Z"},{"id":"cb-a","priority":1,"updated_at":null},{"id":"cb-c","priority":1,"updated_at":null}]' ]] \
   || fail "the bugfix candidates come back sorted by priority then id, got $out"
 log="$(cat "$stub/bd.log")"
 for want in --readonly " ready " "--label bugfix" "--exclude-label human" \

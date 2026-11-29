@@ -402,10 +402,11 @@ fn read_declaration(
     Ok((!value.is_empty()).then_some(value))
 }
 
-/// The complaint about a KEY that could not be read. FALLBACK comes before the error, whose long
-/// script path would otherwise push it off the one-line header.
-fn unreadable(key: &str, fallback: &str, error: &ReadError) -> String {
-    let error = error.to_string();
+/// The complaint about a KEY that could not be read. The script is named without its directory:
+/// the header is one line, and the full path would push the reason off it.
+fn unreadable(paths: &ReaderPaths, key: &str, fallback: &str, error: &ReadError) -> String {
+    let directory = format!("{}/", paths.scripts_dir.display());
+    let error = error.to_string().replace(&directory, "");
     format!("project.conf: {key} could not be read, using {fallback}: {}", error.trim_end())
 }
 
@@ -467,7 +468,7 @@ fn read_role_seconds(
             Ok(Some(raw)) => raw,
             Ok(None) => continue,
             Err(error) => {
-                complaints.push(unreadable(&key, &fallback(role), &error));
+                complaints.push(unreadable(paths, &key, &fallback(role), &error));
                 continue;
             }
         };
@@ -500,7 +501,7 @@ pub fn read_ux_multiple(
     let raw = match read_declaration(paths, key, commands) {
         Ok(Some(raw)) => raw,
         Ok(None) => return (1, None),
-        Err(error) => return (1, Some(unreadable(key, "1", &error))),
+        Err(error) => return (1, Some(unreadable(paths, key, "1", &error))),
     };
     match crate::triggers::parse_ux_multiple(&raw) {
         Ok(Some(multiple)) => (multiple, None),
@@ -534,7 +535,7 @@ pub fn read_work_refresh(
         Ok(None) => return (default, None),
         Err(error) => {
             let fallback = default.as_secs().to_string();
-            return (default, Some(unreadable(WORK_REFRESH_KEY, &fallback, &error)));
+            return (default, Some(unreadable(paths, WORK_REFRESH_KEY, &fallback, &error)));
         }
     };
     match crate::triggers::parse_spacing(&raw) {
@@ -2066,7 +2067,10 @@ mod tests {
         let paths = paths_at(Path::new("/consumer"));
         let timed_out = FakeCommands::new(|call: &Call| match call.args[0].as_str() {
             "role_start_spacing_verifier" => Ok(b"45\n".to_vec()),
-            _ => Err(ReadError::Timeout { source: "project-conf".into(), seconds: 5 }),
+            key => Err(ReadError::Timeout {
+                source: Invocation::new(Path::new("/consumer/scripts/project-conf"), &[key]),
+                seconds: 5,
+            }),
         });
         let complaint = |key: &str, default: &str| {
             format!(

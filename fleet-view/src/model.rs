@@ -960,6 +960,9 @@ pub struct WorkBuckets {
     pub unplanned: Vec<Bead>,
     pub paused: Vec<Bead>,
     pub merged: Vec<Bead>,
+    /// The id of every bead the navigator holds (`HUMAN_LABEL`), at any status, off the RAW list.
+    /// The web console reads it so the page spells no label (cb-d54o).
+    pub needs_navigator: Vec<String>,
     /// The beads linked to a GitHub issue, off the RAW list rather than out of the partition.
     ///
     /// Deliberately not a seventh bucket - nothing renders it. It travels with the buckets because
@@ -1171,6 +1174,11 @@ pub fn apply_second_look(buckets: &mut WorkBuckets) {
 pub fn partition_beads(beads: Vec<Bead>) -> WorkBuckets {
     let mut buckets = WorkBuckets::default();
     buckets.linked = linked_beads(&beads);
+    buckets.needs_navigator = beads
+        .iter()
+        .filter(|bead| bead.labels.iter().any(|l| l == HUMAN_LABEL))
+        .map(|bead| bead.id.clone())
+        .collect();
     let parents = parent_ids(&beads);
     let closed_parents = closed_parent_ids(&beads);
     buckets.epics = beads
@@ -1909,6 +1917,17 @@ mod tests {
         assert_eq!(ids(&buckets.planned), vec!["planned"]);
         assert_eq!(ids(&buckets.paused), vec!["parked"]);
         assert_eq!(ids(&buckets.unplanned), vec!["empty", "labelled"]);
+    }
+
+    #[test]
+    fn partition_beads_flags_every_bead_the_navigator_holds() {
+        let buckets = partition_beads(vec![
+            bead("held-open", "open", "feature", &["human"]),
+            bead("free", "open", "feature", &["planned"]),
+            bead("held-claimed", "in_progress", "feature", &["human"]),
+            bead("held-merged", "closed", "feature", &["human"]),
+        ]);
+        assert_eq!(buckets.needs_navigator, vec!["held-open", "held-claimed", "held-merged"]);
     }
 
     #[test]

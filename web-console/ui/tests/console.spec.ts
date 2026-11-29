@@ -229,6 +229,23 @@ test("opens on the agent that is asking, and says so above the page", async ({ p
   await expect(page.getByRole("region", { name: "Cyclops details" })).toBeVisible();
 });
 
+test("the page says a bead needs you from the board's flag, not its labels", async ({ page }) => {
+  await page.route("/api/fleet", route => route.fulfill(fleetOf({ name: "Storm", role: "producer", state: "Dead" })));
+  await page.route(/\/api\/beads\//, route => route.fulfill({ json: { id: "cb-1", title: "Held bead", status: "open" } }));
+  await page.route("/api/work", route => route.fulfill({ json: { state: "fresh", updated_at: new Date().toISOString(), value: {
+    ...emptyWork, paused: [bead("cb-1", "Held bead"), bead("cb-2", "Labelled bead", { labels: ["human"] })], needs_navigator: ["cb-1"] } } }));
+  await page.goto("/");
+
+  await expect(page.getByText("cb-1 Held bead is waiting for human input.")).toBeVisible();
+  await expect(page.getByText(/is waiting for human input/)).toHaveCount(1);
+  await page.getByRole("button", { name: "work", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Held bead/ })).toContainText("needs you");
+  await expect(page.getByRole("button", { name: /Labelled bead/ })).not.toContainText("needs you");
+
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Awaiting human input");
+});
+
 test("the Follow switch tells whether the session follows, and turning it on returns to the bottom", async ({ page }) => {
   const session = await hostSession(page, "\u001b[8;5;40t\u001b[?1049h" + past(1, 200) + "live screen");
   const follow = page.getByRole("switch", { name: "Follow new output" });

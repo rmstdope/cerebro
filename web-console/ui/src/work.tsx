@@ -87,6 +87,7 @@ export function WorkBoard({ work, agents, onOpen, onChanged, keys = true }: { wo
   const lanes = useMemo(() => lanesOf(work), [work]);
   const present = useMemo(() => [...new Set(lanes.flatMap(lane => lane.beads.map(bead => bead.issue_type)))].sort(), [lanes]);
   const asking = new Set(agents.filter(agent => stateOf(agent) === "asking").map(agent => agent.name));
+  const held = new Set(work.needs_navigator);
   const keep = (bead: Bead) => (type === "all" || bead.issue_type === type) && matchesPriority(bead, priority)
     && `${bead.id} ${bead.title}`.toLowerCase().includes(query.toLowerCase());
   const [selected, setSelected] = useState<string>();
@@ -99,7 +100,7 @@ export function WorkBoard({ work, agents, onOpen, onChanged, keys = true }: { wo
   const intended = useRef(new Map<string, { to: number; queued: number }>());
   const cards = useRef(new Map<string, HTMLButtonElement>());
   const card = (bead: Bead) => {
-    const needsYou = bead.labels.includes("human") || (bead.assignee !== undefined && bead.assignee !== null && asking.has(bead.assignee));
+    const needsYou = held.has(bead.id) || (bead.assignee !== undefined && bead.assignee !== null && asking.has(bead.assignee));
     const chosen = bead.id === selected;
     return <button key={bead.id} aria-current={chosen || undefined}
       ref={element => { if (element) cards.current.set(bead.id, element); else cards.current.delete(bead.id); }}
@@ -114,7 +115,7 @@ export function WorkBoard({ work, agents, onOpen, onChanged, keys = true }: { wo
       <p className="mt-1.5 text-sm leading-snug">{bead.title}</p>
       {(bead.assignee || needsYou) && <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
         {bead.assignee && <><span className="grid size-5 place-items-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">{bead.assignee[0]}</span>{bead.assignee}</>}
-        {needsYou && <span className="ml-auto inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"><MessageCircleQuestion className="size-3" />{bead.labels.includes("human") ? "needs you" : "asking"}</span>}
+        {needsYou && <span className="ml-auto inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"><MessageCircleQuestion className="size-3" />{held.has(bead.id) ? "needs you" : "asking"}</span>}
       </div>}
     </button>;
   };
@@ -291,7 +292,7 @@ function Text({ source }: { source: string }) {
   </div>;
 }
 
-export function BeadDialog({ bead, lane, epic, onClose }: { bead: Bead; lane?: string; epic?: string; onClose: () => void }) {
+export function BeadDialog({ bead, lane, epic, needsNavigator, onClose }: { bead: Bead; lane?: string; epic?: string; needsNavigator: boolean; onClose: () => void }) {
   const read = useBeadRecord(bead.id);
   const record = read.state === "read" ? read.record : undefined;
   const fields = fieldsOf(record);
@@ -299,7 +300,7 @@ export function BeadDialog({ bead, lane, epic, onClose }: { bead: Bead; lane?: s
     ["Workflow", lane ?? bead.status],
     ["Epic", epic ?? "—"],
     ["Current owner", bead.assignee ?? "—"],
-    ["Attention", bead.labels.includes("human") ? "Awaiting human input" : "—"],
+    ["Attention", needsNavigator ? "Awaiting human input" : "—"],
   ];
   const tabs: [string, string][] = [["overview", "Overview"],
     ...fields.texts.map(([key]) => [key, nameOf(key)] as [string, string]), ...(record ? [["raw", "Raw"] as [string, string]] : [])];

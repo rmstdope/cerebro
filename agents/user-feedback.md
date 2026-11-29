@@ -240,8 +240,10 @@ declaration* row in `beads-workflow`. A `bugfix` bead is asked neither: its rout
 never carries `ux:none`.
 
 ```bash
+source .cerebro/cerebro/scripts/candidate-label-policy.sh &&
 bd create --title "..." --type bug|feature|task --priority 4 \
-  --external-ref gh-<number> --body-file /tmp/bead-<number>.md --acceptance "..." [--labels bugfix|ux:none]
+  --external-ref gh-<number> --body-file /tmp/bead-<number>.md --acceptance "..." \
+  [--labels "$bugfix_label"|"$skip_label"]
 bd dolt push
 ```
 

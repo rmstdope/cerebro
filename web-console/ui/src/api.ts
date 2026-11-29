@@ -26,6 +26,9 @@ export type Work = {
   unplanned: Bead[];
   paused: Bead[];
   merged: Bead[];
+  /// The ids of the beads the navigator holds, as the board read judged them: the page spells no
+  /// route label. Optional so an older fleet view's snapshot still parses.
+  needs_navigator?: string[];
   /// Psylocke's second look: `verdict:stale`, or a hand-back on her list. Optional so an older
   /// fleet view's snapshot still parses (cb-wf24).
   second_look_beads?: Bead[];

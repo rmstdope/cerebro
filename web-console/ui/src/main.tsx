@@ -103,7 +103,7 @@ function App() {
   useEffect(() => { if (openBead && board && !bead) setOpenBead(undefined); }, [board]);
 
   const asking = agents.filter(item => stateOf(item) === "asking");
-  const blocked = board?.paused.filter(item => item.labels.includes("human")) ?? [];
+  const blocked = board?.paused.filter(item => board.needs_navigator?.includes(item.id)) ?? [];
   const stale = fleet.snapshot?.state === "stale" || work.snapshot?.state === "stale";
   const updated = Math.max(fleet.updated ?? 0, work.updated ?? 0) || undefined;
   const oldest = Math.min(...[fleet.snapshot?.state === "stale" && fleet.updated, work.snapshot?.state === "stale" && work.updated].filter((time): time is number => typeof time === "number"));
@@ -172,7 +172,8 @@ function App() {
       <Palette open={palette} agents={agents} selected={agent?.name} supervised={supervised} onClose={() => setPalette(false)}
         onAct={(target, offer) => { choose(target.name); lifecycle.perform(target, offer); }} />
       {bead && <BeadDialog bead={bead} lane={lanes.find(lane => lane.beads.some(item => item.id === bead.id))?.name}
-        epic={epicOf(bead.id, board?.epics)?.title} onClose={() => setOpenBead(undefined)} />}
+        epic={epicOf(bead.id, board?.epics)?.title}
+        needsNavigator={board?.needs_navigator?.includes(bead.id) ?? false} onClose={() => setOpenBead(undefined)} />}
     </div>
   </TooltipProvider>;
 }

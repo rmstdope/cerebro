@@ -323,8 +323,9 @@ question loses nothing but itself. The next pass asks again.
    ten; the rest go into `qa-unfiled` (step 5b) and are named in the report.
 
    ```bash
+   source .cerebro/cerebro/scripts/candidate-label-policy.sh &&
    bd create --title "Testing: <the cost, in plain words>" --type task -p 4 \
-     --labels testing,ux:none \
+     --labels "testing,$skip_label" \
      --acceptance "<what a developer can observe once it is done: the CI minutes saved, the test now at the right level, the requirement now proven by a named test>" \
      --description "$(cat <<'EOF'
    ## Outcome

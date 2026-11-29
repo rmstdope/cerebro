@@ -134,10 +134,12 @@ corrected").
 
    ```bash
    since="$(bd recall forge-watermark | cut -d' ' -f2)"     # absent: read them all
-   bd list --label-any verification:failed,second-look,human --json \
-     | jq -r --arg s "$since" '.[] | select(.updated_at >= $s) | "\(.id)\t\(.title)\n\(.notes)\n---"'
-   bd list --status closed --label bugfix --json \
-     | jq -r --arg s "$since" '.[] | select(.closed_at >= $s) | "\(.id)\t\(.title)\n\(.notes)\n---"'
+   source .cerebro/cerebro/scripts/candidate-label-policy.sh && {
+     bd list --label-any "verification:failed,$verifier_only_label,$human_label" --json \
+       | jq -r --arg s "$since" '.[] | select(.updated_at >= $s) | "\(.id)\t\(.title)\n\(.notes)\n---"'
+     bd list --status closed --label "$bugfix_label" --json \
+       | jq -r --arg s "$since" '.[] | select(.closed_at >= $s) | "\(.id)\t\(.title)\n\(.notes)\n---"'
+   }
    ```
 
    A note blaming the code's shape is a citation; one blaming a plan, a flaky test or a changed
@@ -173,8 +175,9 @@ corrected").
 4. **File.** One bead per finding:
 
    ```bash
+   source .cerebro/cerebro/scripts/candidate-label-policy.sh &&
    bd create --title "Refactoring: <the cost, not the module>" --type task -p 4 \
-     --labels refactoring,ux:none \
+     --labels "refactoring,$skip_label" \
      --acceptance "<what a developer can observe once it is done: the one place the concept lives, the test that could not be written before>" \
      --description "$(cat <<'EOF'
    ## Outcome

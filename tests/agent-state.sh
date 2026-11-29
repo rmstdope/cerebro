@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Proves scripts/agent-state writes the state file's contract correctly: field validation,
-# the `since` / `phase_since` rules (ah-u3i), atomic writes, and tolerance of an old-format file
+# the `since` / `phase_since` rules (ah-u3i), concurrent writers, and tolerance of an old-format file
 # with no phase fields.
 #
 # No framework: plain bash, set -euo pipefail, exit non-zero on the first failed assertion. Run from

@@ -72,6 +72,7 @@ id="$2"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/state-write.sh"
+source "$script_dir/bead-mode.sh"
 
 if ! entry="$("$script_dir/roster" --entry "$name" 2>/dev/null)"; then
   echo "assign-bead: $name is not on the roster" >&2
@@ -83,15 +84,16 @@ if ! policy="$("$script_dir/roster" --policy "$role")"; then
   exit 2
 fi
 # By ROLE, not kind: `ux' and `orchestrator' share the kind `interactive'.
-# `candidates' is the role's own queue; `mode' is how the bead is taken.
+# `candidates' is the role's own queue; `mode' is how the bead is taken (`scripts/bead-mode.sh').
 case "$policy" in
-  producer)     candidates=("$script_dir/assignable-beads");               mode=claim ;;
-  bugfixer)     candidates=("$script_dir/bugfix-candidates");              mode=claim ;;
-  ux)           candidates=("$script_dir/stage-candidates" ux);           mode=assign ;;
+  producer)     candidates=("$script_dir/assignable-beads") ;;
+  bugfixer)     candidates=("$script_dir/bugfix-candidates") ;;
+  ux)           candidates=("$script_dir/stage-candidates" ux) ;;
   *)
     echo "assign-bead: $name is a $role; only producers, bugfixers and UX agents are handed a bead" >&2
     exit 2 ;;
 esac
+mode="$(bead_mode_for_policy "$policy")"
 if [[ "$mode" == claim ]]; then
   mine_status=in_progress; verb="claimed for"
 else

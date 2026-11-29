@@ -263,6 +263,7 @@ Each of these answers one question in one place. Add a caller, never a second co
   hook that sets `turn_ended` alone, and both replace the file through `scripts/state-write.sh`.
   `scripts/end-pass` is `agent-state`'s one caller for ending a pass; `scripts/agent-alive` is the
   predicate.
+- `scripts/bead-mode.sh` — whether a role's policy claims or is assigned the bead it is handed.
 - `scripts/stage-candidates`, `scripts/assignable-beads`, `scripts/bugfix-candidates`,
   `scripts/second-look-beads` — which beads a UX agent, a producer, the bugfixer or the verifier
   may be given; each excludes what another role holds, and the two builder queues exclude P4

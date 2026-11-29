@@ -10,10 +10,11 @@
 # escalation); and by the agent snippets that file or list beads (Forge's board queries and filing,
 # Sage's filing, Moira's filing). The fleet view's Rust twins every `*_label` here with one const
 # in `fleet-view/src/labels.rs`, and `fleet-view/tests/reader_contracts.rs` holds the two sets
-# equal, so a word renamed here is a red test until it is renamed there (cb-t51j.3). A writer that hand-coded its own label set and a reader that read another stranded a
-# bead in nobody's queue four times in two days (cb-b26a, cb-lcfq, cb-0elv.1, cb-0elv.5). Here a
-# writer applies a named transition instead of composing labels, and `tests/label-routes.sh` runs
-# every transition and proves the bead lands in exactly the queue meant to take it (cb-q6yb).
+# equal, so a word renamed here is a red test until it is renamed there (cb-t51j.3). A writer that
+# hand-coded its own label set and a reader that read another stranded a bead in nobody's queue four
+# times in two days (cb-b26a, cb-lcfq, cb-0elv.1, cb-0elv.5). Here a writer applies a named
+# transition instead of composing labels, and `tests/label-routes.sh` runs every transition and
+# proves the bead lands in exactly the queue meant to take it (cb-q6yb).
 #
 # NOT YET HERE, and spelling these words for themselves: Cerebro's ranking query, filing and decline
 # (`agents/orchestrator.md`, `skills/write-bead`), and Moira's park when the navigator is away

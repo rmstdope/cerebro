@@ -134,11 +134,12 @@ corrected").
 
    ```bash
    since="$(bd recall forge-watermark | cut -d' ' -f2)"     # absent: read them all
-   source .cerebro/cerebro/scripts/candidate-label-policy.sh &&
-   bd list --label-any "verification:failed,$verifier_only_label,$human_label" --json \
-     | jq -r --arg s "$since" '.[] | select(.updated_at >= $s) | "\(.id)\t\(.title)\n\(.notes)\n---"'
-   bd list --status closed --label "$bugfix_label" --json \
-     | jq -r --arg s "$since" '.[] | select(.closed_at >= $s) | "\(.id)\t\(.title)\n\(.notes)\n---"'
+   source .cerebro/cerebro/scripts/candidate-label-policy.sh && {
+     bd list --label-any "verification:failed,$verifier_only_label,$human_label" --json \
+       | jq -r --arg s "$since" '.[] | select(.updated_at >= $s) | "\(.id)\t\(.title)\n\(.notes)\n---"'
+     bd list --status closed --label "$bugfix_label" --json \
+       | jq -r --arg s "$since" '.[] | select(.closed_at >= $s) | "\(.id)\t\(.title)\n\(.notes)\n---"'
+   }
    ```
 
    A note blaming the code's shape is a citation; one blaming a plan, a flaky test or a changed

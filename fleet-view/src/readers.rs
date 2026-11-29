@@ -388,15 +388,34 @@ fn read_roster_names(
         .collect())
 }
 
+/// What `scripts/project-conf` says about KEY: `Some` declared, `None` not declared, or the read
+/// that failed. **Stdout only**, because `project-conf` prints which branch it took to stderr on
+/// every call. It exits 0 for an absent key, so a non-zero exit is a failed read like a timeout.
+fn read_declaration(
+    paths: &ReaderPaths,
+    key: &str,
+    commands: &dyn CommandRunner,
+) -> Result<Option<String>, ReadError> {
+    let program = paths.scripts_dir.join("project-conf");
+    let stdout = commands.run(&program, &[key], Some(&paths.consumer_root), COMMAND_TIMEOUT)?;
+    let value = String::from_utf8_lossy(&stdout).trim().to_string();
+    Ok((!value.is_empty()).then_some(value))
+}
+
+/// The complaint about a KEY that could not be read. The script is named without its directory:
+/// the header is one line, and the full path would push the reason off it.
+fn unreadable(paths: &ReaderPaths, key: &str, fallback: &str, error: &ReadError) -> String {
+    let directory = format!("{}/", paths.scripts_dir.display());
+    let error = error.to_string().replace(&directory, "");
+    let error = error.lines().collect::<Vec<_>>().join(" ");
+    format!("project.conf: {key} could not be read, using {fallback}: {error}")
+}
+
 /// The `role_start_spacing_<role>` each of ROLES declares, one `scripts/project-conf` call per
 /// distinct role (`cerebro--project-spacing`).
 ///
-/// Three things it copies, each already paid for: **stdout only**, because `project-conf` prints
-/// which branch it took to stderr on every call; **a non-zero exit is "declared nothing", not an
-/// error**, since it exits non-zero only for a caller's programming error or a declaration left
-/// at the retired `.claude/` path; and **a value that is not a whole number of seconds is a THIRD
-/// answer**, returned beside the map so the caller can say so out loud once rather than silently
-/// using a fallback.
+/// A read that failed, and a value that is not a whole number of seconds, each leave the role on
+/// its fallback and are returned beside the map, so the caller can say so out loud once.
 ///
 /// Runs once, at startup - not per tick and not per row.
 pub fn read_role_spacing(
@@ -412,7 +431,7 @@ pub fn read_role_spacing(
     })
 }
 
-/// The `role_cadence_<role>` each of ROLES declares (cb-kmxs), by `read_role_spacing`'s three
+/// The `role_cadence_<role>` each of ROLES declares (cb-kmxs), by `read_role_spacing`'s
 /// rules. ROLES are the cadence roles; a declaration's fallback is the built-in hour.
 ///
 /// Runs once, at startup, beside `read_role_spacing`.
@@ -430,7 +449,7 @@ pub fn read_role_cadence(
 }
 
 /// `<PREFIX><role>` for each distinct role of ROLES, as whole seconds, and the complaints about
-/// the ones that are not; FALLBACK names what a role uses instead, for the complaint.
+/// the ones that could not be read or are not that; FALLBACK names what a role uses instead.
 fn read_role_seconds(
     paths: &ReaderPaths,
     prefix: &str,
@@ -438,7 +457,6 @@ fn read_role_seconds(
     commands: &dyn CommandRunner,
     fallback: impl Fn(&str) -> String,
 ) -> (BTreeMap<String, u64>, Vec<String>) {
-    let program = paths.scripts_dir.join("project-conf");
     let mut declared = BTreeMap::new();
     let mut complaints = Vec::new();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
@@ -447,12 +465,14 @@ fn read_role_seconds(
             continue;
         }
         let key = format!("{prefix}{role}");
-        let Ok(stdout) =
-            commands.run(&program, &[&key], Some(&paths.consumer_root), COMMAND_TIMEOUT)
-        else {
-            continue;
+        let raw = match read_declaration(paths, &key, commands) {
+            Ok(Some(raw)) => raw,
+            Ok(None) => continue,
+            Err(error) => {
+                complaints.push(unreadable(paths, &key, &fallback(role), &error));
+                continue;
+            }
         };
-        let raw = String::from_utf8_lossy(&stdout).trim().to_string();
         match crate::triggers::parse_spacing(&raw) {
             Ok(Some(seconds)) => {
                 declared.insert((*role).to_string(), seconds);
@@ -470,22 +490,20 @@ fn read_role_seconds(
 /// The `planner_buffer_multiple` this project declares, and a complaint if it declared something
 /// unusable. 1 when it declares none, which is today's rule (cb-3in).
 ///
-/// The same three rules `read_role_spacing` copies: stdout only, a non-zero exit read as
-/// "declared nothing", and a value that is not a whole number above zero returned beside the
-/// value rather than silently replaced.
+/// By `read_role_spacing`'s rules: a failed read, and a value that is not a whole number above
+/// zero, return a complaint beside the 1.
 ///
 /// Runs once, at startup, beside `read_role_spacing` - not per tick and not per row.
 pub fn read_ux_multiple(
     paths: &ReaderPaths,
     commands: &dyn CommandRunner,
 ) -> (usize, Option<String>) {
-    let program = paths.scripts_dir.join("project-conf");
     let key = crate::triggers::UX_MULTIPLE_KEY;
-    let Ok(stdout) = commands.run(&program, &[key], Some(&paths.consumer_root), COMMAND_TIMEOUT)
-    else {
-        return (1, None);
+    let raw = match read_declaration(paths, key, commands) {
+        Ok(Some(raw)) => raw,
+        Ok(None) => return (1, None),
+        Err(error) => return (1, Some(unreadable(paths, key, "1", &error))),
     };
-    let raw = String::from_utf8_lossy(&stdout).trim().to_string();
     match crate::triggers::parse_ux_multiple(&raw) {
         Ok(Some(multiple)) => (multiple, None),
         Ok(None) => (1, None),
@@ -504,7 +522,7 @@ pub fn read_ux_multiple(
 pub const WORK_REFRESH_KEY: &str = "work_refresh_seconds";
 
 /// The `work_refresh_seconds` this project declares, and a complaint if it declared something
-/// unusable, by `read_ux_multiple`'s three rules. Zero is refused, not taken at face value: it
+/// unusable, by `read_ux_multiple`'s rules. Zero is refused, not taken at face value: it
 /// would run a whole `bd list` on every tick.
 ///
 /// Runs once, at startup, beside `read_ux_multiple`.
@@ -513,13 +531,14 @@ pub fn read_work_refresh(
     commands: &dyn CommandRunner,
 ) -> (Duration, Option<String>) {
     let default = crate::app::WORK_REFRESH_INTERVAL;
-    let program = paths.scripts_dir.join("project-conf");
-    let Ok(stdout) =
-        commands.run(&program, &[WORK_REFRESH_KEY], Some(&paths.consumer_root), COMMAND_TIMEOUT)
-    else {
-        return (default, None);
+    let raw = match read_declaration(paths, WORK_REFRESH_KEY, commands) {
+        Ok(Some(raw)) => raw,
+        Ok(None) => return (default, None),
+        Err(error) => {
+            let fallback = default.as_secs().to_string();
+            return (default, Some(unreadable(paths, WORK_REFRESH_KEY, &fallback, &error)));
+        }
     };
-    let raw = String::from_utf8_lossy(&stdout).trim().to_string();
     match crate::triggers::parse_spacing(&raw) {
         Ok(Some(seconds)) if seconds > 0 => (Duration::from_secs(seconds), None),
         Ok(None) => (default, None),
@@ -2045,16 +2064,50 @@ mod tests {
     }
 
     #[test]
+    fn a_project_conf_read_that_fails_keeps_the_default_and_names_the_key() {
+        let paths = paths_at(Path::new("/consumer"));
+        let timed_out = FakeCommands::new(|call: &Call| match call.args[0].as_str() {
+            "role_start_spacing_verifier" => Ok(b"45\n".to_vec()),
+            key => Err(ReadError::Timeout {
+                source: Invocation::new(Path::new("/consumer/scripts/project-conf"), &[key]),
+                seconds: 5,
+            }),
+        });
+        let complaint = |key: &str, default: &str| {
+            format!(
+                "project.conf: {key} could not be read, using {default}: project-conf did not answer within 5s"
+            )
+        };
+
+        let (declared, complaints) =
+            read_role_spacing(&paths, &["producer", "verifier"], &timed_out);
+        assert_eq!(declared, BTreeMap::from([("verifier".to_string(), 45)]));
+        assert_eq!(complaints, vec![complaint("role_start_spacing_producer", "30")]);
+        assert_eq!(
+            read_ux_multiple(&paths, &timed_out),
+            (1, Some(complaint("planner_buffer_multiple", "1")))
+        );
+        assert_eq!(
+            read_work_refresh(&paths, &timed_out),
+            (crate::app::WORK_REFRESH_INTERVAL, Some(complaint(WORK_REFRESH_KEY, "30")))
+        );
+
+        // A non-zero exit is a failed read too, said on one line.
+        let refused = FakeCommands::failing(|| exit(2, "the declaration\nhas moved\n"));
+        assert_eq!(
+            read_ux_multiple(&paths, &refused).1.as_deref(),
+            Some(
+                "project.conf: planner_buffer_multiple could not be read, using 1: fake exited with status Some(2): the declaration has moved"
+            )
+        );
+    }
+
+    #[test]
     fn project_conf_declares_the_role_spacing_and_names_a_bad_one() {
         let paths = paths_at(Path::new("/consumer"));
         let fake = FakeCommands::new(|call: &Call| match call.args.first().map(String::as_str) {
             Some("role_start_spacing_planner") => Ok(b"45\n".to_vec()),
             Some("role_start_spacing_producer") => Ok(b"30s\n".to_vec()),
-            Some("role_start_spacing_verifier") => Err(ReadError::Exit {
-                source: "project-conf".into(),
-                status: Some(1),
-                stderr: String::new(),
-            }),
             _ => Ok(b"\n".to_vec()),
         });
 
@@ -2064,8 +2117,6 @@ mod tests {
             &fake,
         );
         assert_eq!(declared.get("planner"), Some(&45));
-        // A non-zero exit is "declared nothing", not an error.
-        assert_eq!(declared.get("verifier"), None);
         assert_eq!(declared.get("orchestrator"), None);
         // A value that is not a whole number of seconds is a third answer, said out loud once.
         assert_eq!(declared.get("producer"), None);
@@ -2083,18 +2134,12 @@ mod tests {
         let fake = FakeCommands::new(|call: &Call| match call.args.first().map(String::as_str) {
             Some("role_cadence_architect") => Ok(b"60\n".to_vec()),
             Some("role_cadence_qa") => Ok(b"1h\n".to_vec()),
-            Some("role_cadence_reviewer") => Err(ReadError::Exit {
-                source: "project-conf".into(),
-                status: Some(1),
-                stderr: String::new(),
-            }),
             _ => Ok(b"\n".to_vec()),
         });
 
         let (declared, complaints) =
             read_role_cadence(&paths, &["architect", "qa", "reviewer", "user-feedback"], &fake);
         assert_eq!(declared.get("architect"), Some(&60));
-        assert_eq!(declared.get("reviewer"), None, "a non-zero exit is declared nothing");
         assert_eq!(declared.get("user-feedback"), None);
         assert_eq!(declared.get("qa"), None);
         assert_eq!(
@@ -2124,17 +2169,9 @@ mod tests {
             )
         );
 
-        // Nothing declared, and a non-zero exit, are the same answer: 1.
+        // Nothing declared: 1.
         let absent = FakeCommands::new(|_: &Call| Ok(b"\n".to_vec()));
         assert_eq!(read_ux_multiple(&paths, &absent), (1, None));
-        let failed = FakeCommands::new(|_: &Call| {
-            Err(ReadError::Exit {
-                source: "project-conf".into(),
-                status: Some(1),
-                stderr: String::new(),
-            })
-        });
-        assert_eq!(read_ux_multiple(&paths, &failed), (1, None));
     }
 
     #[test]
@@ -2163,17 +2200,9 @@ mod tests {
             );
         }
 
-        // Nothing declared, and a non-zero exit, are the same answer: the built-in thirty.
+        // Nothing declared: the built-in thirty.
         let absent = FakeCommands::new(|_: &Call| Ok(b"\n".to_vec()));
         assert_eq!(read_work_refresh(&paths, &absent), (default, None));
-        let failed = FakeCommands::new(|_: &Call| {
-            Err(ReadError::Exit {
-                source: "project-conf".into(),
-                status: Some(1),
-                stderr: String::new(),
-            })
-        });
-        assert_eq!(read_work_refresh(&paths, &failed), (default, None));
     }
 
     // --- the gh reader (cb-kcs.4.3) ------------------------------------------------------------

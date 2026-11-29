@@ -454,23 +454,34 @@ pub struct AgentFacts<'a> {
 /// The work a pass found: each bead in its role's queue, with its revision.
 ///
 /// ONE rule for every guarded role (cb-nlya): the work changed if a bead came, went, or was
-/// written to after the pass ended (`still_holds`). Not a per-role pick of facts - that was fixed five times by adding the field it had
+/// written to by anything but the pass itself (`still_holds`). Not a per-role pick of facts - that was fixed five times by adding the field it had
 /// left out, and one of those fields was later dropped again (d0102cf, 8226b9b). Order and counts
 /// are deliberately absent: whatever moves them writes a bead or changes the set.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Fingerprint(BTreeMap<String, Option<DateTime<Utc>>>);
+pub struct Fingerprint {
+    work: BTreeMap<String, Option<DateTime<Utc>>>,
+    handed: Option<String>,
+}
 
 impl Fingerprint {
+    /// The print of a pass handed BEAD, or of one handed none.
+    pub fn handed(self, bead: Option<&str>) -> Self {
+        Self { handed: bead.map(str::to_string), ..self }
+    }
+
     /// Is NOW still the work this pass found, the pass having ENDED then? The same beads, each at
-    /// the revision found or at one dated no later than the end: a write while the pass ran is the
-    /// pass's own - the claim it was started with, a bead it gave back untouched - and is not news
-    /// to it. A bead returned afterwards is.
+    /// the revision found, or at a later one the pass may have written itself: dated no later than
+    /// the end, on the bead it was handed - the claim it was started with, a give-back of it
+    /// untouched. A pass handed no bead (Cerebro's) walks its whole queue, so for it that is any
+    /// bead. Everything else is news: a bead returned afterwards, and one somebody else ranked or
+    /// returned while the pass ran.
     fn still_holds(&self, now: &Fingerprint, ended: DateTime<Utc>) -> bool {
-        self.0.len() == now.0.len()
-            && now.0.iter().all(|(id, revision)| {
-                self.0
-                    .get(id)
-                    .is_some_and(|found| found == revision || revision.is_some_and(|at| at <= ended))
+        self.work.len() == now.work.len()
+            && now.work.iter().all(|(id, revision)| {
+                let may_be_its_own = self.handed.as_ref().is_none_or(|handed| handed == id);
+                self.work.get(id).is_some_and(|found| {
+                    found == revision || (may_be_its_own && revision.is_some_and(|at| at <= ended))
+                })
             })
     }
 }
@@ -496,7 +507,8 @@ fn queue<'a>(role: &str, facts: &'a TriggerFacts) -> Option<&'a [Candidate]> {
 
 pub fn fingerprint(role: &str, facts: &TriggerFacts) -> Option<Fingerprint> {
     let queue = queue(role, facts)?;
-    Some(Fingerprint(queue.iter().map(|c| (c.id.clone(), c.updated_at)).collect()))
+    let work = queue.iter().map(|c| (c.id.clone(), c.updated_at)).collect();
+    Some(Fingerprint { work, handed: None })
 }
 
 /// Why this role should start now - the sentence the header notice carries after the em dash -
@@ -1008,11 +1020,13 @@ pub fn start_decision(
                     // Unreachable while each such condition requires a bead; harmless if not.
                     StartAction::Hold
                 } else {
+                    let fingerprint =
+                        fingerprint(agent.role, facts).map(|print| print.handed(bead.as_deref()));
                     StartAction::Start {
                         reason,
                         bead,
                         failures: if failed { failures + 1 } else { 0 },
-                        fingerprint: fingerprint(agent.role, facts),
+                        fingerprint,
                     }
                 }
             }
@@ -1132,10 +1146,11 @@ impl StartLedger {
             if still_held(name, bead) {
                 return true;
             }
-            let Some(&found) = fingerprints.get(name).and_then(|print| print.0.get(bead)) else {
+            let Some(&found) = fingerprints.get(name).and_then(|print| print.work.get(bead)) else {
                 return false;
             };
-            // No bead is on two of these queues at once, so the first listing is the bead's.
+            // The first listing is taken: a bead on two queues (a P4 is Cerebro's and the UX
+            // script's) is one bead, at one revision.
             let listed = [&facts.assignable, &facts.bugfixable, &facts.unranked]
                 .into_iter()
                 .chain(facts.planning_candidates.values())
@@ -1143,7 +1158,7 @@ impl StartLedger {
                 .find(|c| c.id == *bead);
             if let Some(listed) = listed {
                 for print in fingerprints.values_mut() {
-                    if let Some(revision) = print.0.get_mut(bead).filter(|r| **r == found) {
+                    if let Some(revision) = print.work.get_mut(bead).filter(|r| **r == found) {
                         *revision = listed.updated_at;
                     }
                 }
@@ -1679,20 +1694,27 @@ mod tests {
     /// P4 -> P2 ranking left the whole fingerprint identical and the unchanged-work guard held the
     /// start - observed holding for 45 minutes over one ranked bead.
     #[test]
-    fn ranking_a_bead_moves_the_ux_fingerprint() {
-        let at_priority = |priority: u8, revision: i64| {
-            let mut facts = facts_for(vec![], &[("ux", vec![("cb-agg", priority)])]);
-            facts.planning_candidates.get_mut("ux").unwrap()[0].updated_at = Some(at(revision));
+    fn ranking_a_bead_breaks_the_ux_hold_during_the_pass_or_after_it() {
+        let board = |agg: u8, revision: i64| {
+            let mut facts = facts_for(vec![], &[("ux", vec![("cb-x", 2), ("cb-agg", agg)])]);
+            let queue = facts.planning_candidates.get_mut("ux").unwrap();
+            queue[0].updated_at = Some(at(0));
+            queue[1].updated_at = Some(at(revision));
             facts
         };
-        let unranked = at_priority(4, 0);
+        // The pass was handed cb-x and ran from 0 to 10; Cerebro ranks cb-agg meanwhile.
+        let print = fingerprint("ux", &board(4, 0)).map(|p| p.handed(Some("cb-x")));
+        let after_pass = AgentFacts {
+            role: "ux",
+            started_at: Some(at(0)),
+            ended_at: Some(at(10)),
+            last_fingerprint: print.as_ref(),
+        };
+        assert!(held_by_unchanged_work(&board(4, 0), after_pass));
         // `bd update --priority` moves the revision with the rank.
-        let ranked = at_priority(2, 1);
-
-        // Unranked: nothing a UX agent may be given, so the buffer rule does not fire at all.
-        assert_eq!(bead_for(&unranked, "ux"), None);
-        assert_eq!(bead_for(&ranked, "ux"), Some("cb-agg"));
-        assert_ne!(fingerprint("ux", &unranked), fingerprint("ux", &ranked));
+        for ranked_at in [5, 30] {
+            assert!(!held_by_unchanged_work(&board(2, ranked_at), after_pass), "ranked at {ranked_at}");
+        }
     }
 
     /// The unranked rule, extracted so the triage path and `TriggerFacts::derive` cannot drift
@@ -2117,6 +2139,8 @@ mod tests {
         let mut guarded = Vec::new();
         for role in roles {
             let Some(print) = fingerprint(role, &found) else { continue };
+            // What `start_decision` records: the print, and the bead the pass is handed, if any.
+            let print = print.handed(bead_for(&found, role));
             guarded.push(role);
             let after_pass = AgentFacts {
                 role,
@@ -2881,7 +2905,7 @@ mod tests {
                 reason: "2 bugfix candidates".into(),
                 bead: Some("cb-a".into()),
                 failures: 0,
-                fingerprint: fingerprint("bugfixer", &facts),
+                fingerprint: fingerprint("bugfixer", &facts).map(|p| p.handed(Some("cb-a"))),
             }
         );
         assert_eq!(decision.guards.reason.as_deref(), Some("2 bugfix candidates"));
@@ -3035,7 +3059,7 @@ mod tests {
         };
         assert_eq!(
             print,
-            fingerprint("bugfixer", &bug_queue(&["cb-a", "cb-b"]))
+            fingerprint("bugfixer", &bug_queue(&["cb-a", "cb-b"])).map(|p| p.handed(Some("cb-a")))
         );
         // What the edge does with a launch that succeeded, in its order.
         facts.take(&bead);

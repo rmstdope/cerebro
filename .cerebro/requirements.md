@@ -108,7 +108,7 @@ SES-5  From the web console, the navigator starts, finishes or kills an agent. E
        Proven by: tests/web-console.sh
 SES-6  The navigator sees in the web console's Time tab where the fleet's time went, leaving
        out time spent waiting on the navigator unless they tick it.
-       Proven by: nothing yet
+       Proven by: web-console/ui/tests/time-system.spec.ts
 SES-7  Every fleet session's transcript is kept beyond the agent CLI's own retention, so the
        navigator can read a past pass.
        Proven by: nothing yet

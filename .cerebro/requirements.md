@@ -80,12 +80,12 @@ BRD-6  When Psylocke checks the app in Chrome, she leaves the navigator's own wi
 BRD-7  A green Dependabot pull request is merged by Cerebro without review; a red one
        becomes exactly one P4 bug bead, which follows the pull request when Dependabot
        replaces it.
-       Proven by: nothing yet
+       Proven by: tests/dependabot-sweep.sh
 BRD-8  When the project declares dependabot_merge review, Cerebro merges a green Dependabot
        pull request only once a reviewer sub-agent has read it and found nothing; the merge
        is held to the reviewed head, and findings or a refused merge hand it back to the
        navigator.
-       Proven by: nothing yet
+       Proven by: tests/dependabot-sweep.sh
 BRD-9  A builder's reviewed pull request is merged and its bead closed by ship after the
        builder's session has ended, and only at the head the review covered.
        Proven by: nothing yet
@@ -127,11 +127,11 @@ WKT-2  Finished worktrees are removed without losing unmerged or uncommitted wor
 
 TST-1  The navigator asks test-code-ratio how many lines of test code the project keeps
        for each line of production code, and Sage warns once it passes 2.
-       Proven by: nothing yet
+       Proven by: tests/test-code-ratio.sh
 TST-2  A pull request or a single-commit push to main that changes only docs/, README.md,
        LICENSE, agents.conf.example, .cerebro/requirements.md or .cerebro/test-architecture.md
        skips the gate; any other path beside them runs it.
-       Proven by: nothing yet
+       Proven by: tests/ci-needed.sh, tests/ci-changed.sh
 
 ## Drawings (DRW)
 

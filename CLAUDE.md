@@ -153,10 +153,13 @@ Load-bearing across files: a change to one must keep the others consistent with 
   The interactive roles (Cerebro, Moira, Psylocke, Cypher, Forge, Sage) are started for a trigger,
   not a bead, and walk what their pass finds.
 - **Nothing merges red or with unresolved review findings.** Producers obtain the review their
-  changes need before delivery. The one merge without a review is a green Dependabot pull request,
-  merged by Cerebro through `scripts/dependabot-sweep` (cb-hpwc), unless the consumer declares
-  `dependabot_merge review`, when Cerebro has a `review-subagent` read it first and merges it
-  only with no findings (cb-au3o); a red one becomes a `bugfix` bead.
+  changes need before delivery. Three merges go without a review, none of them red: a green
+  Dependabot pull request, merged by Cerebro through `scripts/dependabot-sweep` (cb-hpwc), unless
+  the consumer declares `dependabot_merge review`, when Cerebro has a `review-subagent` read it
+  first and merges it only with no findings (cb-au3o), and a red one becomes a `bugfix` bead; a UX
+  agent's `docs/`-only drawing pull request (`scripts/ux-deliver`, `scripts/ship --drawing`); and
+  Sage's pull request of exactly the requirements and test-architecture files just agreed with the
+  navigator (`agents/qa.md`).
 - **A builder's pass ends at the hand-over** (cb-tbrh): `scripts/ship` merges, with no model, only
   the head the review covers, and the supervising view runs its sweep. A builder merges itself only
   when `ship` exits 3 (nobody is sweeping) or the pull request is the cerebro submodule's.
@@ -201,8 +204,9 @@ The crate is a pure core over a small impure edge, so the tests exercise the cor
 - `session.rs` — the hosted pty child; it owns the process and kills it on `Drop`.
 - `history.rs` — the lines an alternate screen scrolls out of its region, which the output log
   carries for the web console.
-- `log.rs` — the only writer of `decisions.jsonl`, `evaluations.jsonl` and `errors.jsonl`; its
-  root is a constructor parameter, never resolved.
+- `log.rs` — the only writer of `decisions.jsonl`, `evaluations.jsonl` and `errors.jsonl`, save
+  that `scripts/launch-refused` appends a launcher's refusal to `errors.jsonl` (cb-ccl); its root
+  is a constructor parameter, never resolved.
 - `main.rs` — the terminal and the event loop, under an RAII guard.
 
 Rules a change must keep:
@@ -225,8 +229,8 @@ Rules a change must keep:
 - A decision that also has a bash implementation is held to a shared table under `tests/lib/`
   (`session-args.cases`, `sweep-findings.json`, `triage.cases`, `sweep-tell.cases`,
   `epic-family.json`).
-- Const thresholds in Rust (`END_GRACE_SECONDS`, `STUCK_CEILING_SECONDS`, …) have a literal twin
-  in the scripts; change both.
+- A script bound that must fit inside a Rust threshold changes with it: `scripts/producer-brief`'s
+  two bounded reads together, and `scripts/ux-brief`'s pull, stay under `HANDOVER_GRACE_SECONDS`.
 
 ## Where each rule lives
 
@@ -253,8 +257,10 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/review-packet` — what a producer's or the bugfixer's cold-read review sub-agent is
   handed: the diff, the bead and the gate's result at the head, refused when the gate ran at
   another sha.
-- `scripts/agent-state` — the only writer of a state file; `scripts/end-pass` is its one caller
-  for ending a pass; `scripts/agent-alive` is the predicate.
+- `scripts/agent-state` — the writer of a state file; the one other is `scripts/agent-turn`, a
+  hook that sets `turn_ended` alone, and both replace the file through `scripts/state-write.sh`.
+  `scripts/end-pass` is `agent-state`'s one caller for ending a pass; `scripts/agent-alive` is the
+  predicate.
 - `scripts/stage-candidates`, `scripts/assignable-beads`, `scripts/bugfix-candidates`,
   `scripts/second-look-beads` — which beads a UX agent, a producer, the bugfixer or the verifier
   may be given; each excludes what another role holds, and the two builder queues exclude P4
@@ -322,8 +328,10 @@ Each of these answers one question in one place. Add a caller, never a second co
   `scripts/tracked-links`.
 - **`.cerebro/` is deny-listed, not allow-listed.** The consumer ignores `worktrees`, `state` and
   `scratch` and tracks the rest, so a new runtime artifact must be added to `.gitignore`.
-- **`.cerebro/cerebro/scripts/` is hard-coded in two places that must agree**: the fleet view's
-  script directory and the docs. The launchers themselves work from anywhere.
+- **`.cerebro/cerebro/scripts/` is hard-coded in places that must agree**: the web console's
+  script directory (`web-console/src/main.rs`) and the paths that docs, agents, skills and messages
+  tell a reader to run. The fleet view is handed its directory by `scripts/cerebro-tui`
+  (`CEREBRO_SCRIPTS`), and the launchers themselves work from anywhere.
 - **Snippets in `skills/` and `agents/` are pasted into whatever shell an agent has.** An unquoted
   `${X:+--flag $X}` word-splits in bash and not in zsh; `scripts/portable-snippets` catches it.
 - The marker blocks synced by `state-contract-sync` need the blank lines inside the markers:

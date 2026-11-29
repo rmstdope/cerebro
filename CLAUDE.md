@@ -288,6 +288,9 @@ Each of these answers one question in one place. Add a caller, never a second co
   on the board, and a UX agent's drawing from `ux-deliver`'s hand-over to merged and `ux:agreed`;
   `scripts/pr-ship.sh` — what a pull request's checks say, and a merge believed only when GitHub
   says MERGED, shared with `ux-deliver`.
+- `scripts/fleet-history` — the transition log paired into intervals: both generations, what ends
+  one and when a dead session's is left out. `fleet-cost`, `fleet-health`, the fleet view's History
+  and the web console's Time tab (`--phases`) ask it.
 - `scripts/bead-delivery.sh` — whether a bead's work reached the default branch.
 - `scripts/dependabot-sweep` — what happens to an open Dependabot pull request: merged when green
   (or, under `dependabot_merge review`, awaiting review, then `--merge` or `--hand-back`), one

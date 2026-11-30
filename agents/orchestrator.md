@@ -113,15 +113,18 @@ It does the work itself; you do not judge its pull requests one by one.
 - **CI failed: it files one bug bead**, `bugfix`, at P4, naming the pull request, which stays open.
   It never re-runs CI first: a flaky test behind the failure is a defect too. The bead is ranked in
   your next ranking pass like any other defect, and the bugfixer fixes that pull request's branch.
-- **A pull request that already has a bead is the bead's**, even once green; it never files a
-  second.
+- **A pull request that already has an open bead is the bead's**, even once green; it never files a
+  second. A closed bead holds nothing (cb-b0zc): once its pull request is green the sweep merges it
+  (or offers it for review) as if no bead named it, and one still red is never filed again but
+  printed as `red #<n> … - the navigator decides`, every turn until the navigator reopens the bead
+  or closes the pull request; tell the navigator once per session.
 - **Dependabot replaced one** (`Superseded by #N`, or the same branch reopened): the bead is moved
   onto the replacement, and a note on it says so.
 
 Its lines are `merged`, `merge refused` (with GitHub's reason: a protected branch the pull request
 is behind, say; Dependabot rebases it and the next turn tries again), `merge unconfirmed` (GitHub
 could not be asked whether it merged; the next turn's sweep says what it is now), `filed`, `followed`, `held
-by`, `waiting`, `awaiting review`, and `orphaned` — a bead whose pull request Dependabot closed
+by`, `red`, `waiting`, `awaiting review`, and `orphaned` — a bead whose pull request Dependabot closed
 with no replacement, or replaced by one another bead already names, which is the navigator's to
 close or keep. The script prints an orphan on every turn until then; tell the navigator once per
 session. Exit 1 means a read or a bead write failed, and stderr says which; everything else was

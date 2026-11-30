@@ -84,6 +84,11 @@ request**, not on a new one:
   `gh pr merge <n> --squash --delete-branch --subject "fix(<id>): <the pull request's title> (#<n>)"`.
   Then close the bead. If Dependabot replaced it meanwhile, the sweep has moved the bead onto the
   replacement: read `dependabot_pr` again before you push.
+- **Fixed somewhere else**: when the cause is fixed in the project's own pull request and the
+  Dependabot one goes green with nothing pushed to it, close the bead once your pull request has
+  merged and leave the Dependabot pull request alone. A closed bead holds nothing, so the next
+  Dependabot sweep merges it (or, under `dependabot_merge review`, has it reviewed); one still red
+  is put to the navigator by the sweep, never filed again.
 - **Reopened by a failed verification**, its pull request is already merged: the fix is an ordinary
   bug fix on your tree's own branch and a new pull request, as for any other bead.
 

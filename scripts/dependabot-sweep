@@ -26,14 +26,17 @@
 #                   re-run; the pull request stays open for whoever takes the bead.
 #   * CI not finished (or in a state gh does not call failed, STARTUP_FAILURE among them), or no
 #     checks at all -> left for a later turn.
-#   * Already named by a bead (any status) -> the bead's, never merged, reviewed or filed here.
+#   * Named by an open bead -> the bead's, never merged, reviewed or filed here.
+#   * Named only by a closed bead (cb-b0zc) -> held by nothing: green is merged (or awaits review)
+#     as above, unfinished waits, and red is never filed again but put to the navigator as
+#     `red #<n> <title>: <bead> is closed and #<n> is still red - the navigator decides`.
 #
-# `--merge <n> <sha>` merges only an open Dependabot pull request no bead names, whose CI is green
+# `--merge <n> <sha>` merges only an open Dependabot pull request no open bead names, whose CI is green
 # and whose head is still <sha>; anything else is refused, exit 1, with nothing done. A head that
 # moved after the review is a head nobody reviewed, and GitHub is asked to hold the merge to <sha>
 # too; a merge GitHub refuses is its `merge refused` line and exit 1. `--hand-back <n> <file>` files one P4 task in
 # the navigator's queue (`human`) naming #<n> and carrying the review in <file>; the bead then holds
-# the pull request, so it is never reviewed again. It refuses a pull request a bead already names.
+# the pull request, so it is never reviewed again. It refuses a pull request an open bead already names.
 #
 # A bead names its pull request in metadata (`dependabot_pr`), not `external_ref`, which Moira reads
 # as a GitHub issue. When Dependabot closes that pull request for a replacement - its "Superseded by
@@ -120,9 +123,13 @@ wrote=false
 said=false
 say() { printf '%s\n' "$*"; said=true; }
 
-# The bead naming pull request <n>, or nothing.
+# The open bead naming pull request <n>, or nothing: a closed bead holds nothing (cb-b0zc).
 bead_for() {
-  jq -r --arg n "$1" 'first(.[] | select((.metadata.dependabot_pr | tostring) == $n) | .id) // empty' <<<"$beads"
+  jq -r --arg n "$1" 'first(.[] | select(.status != "closed" and (.metadata.dependabot_pr | tostring) == $n) | .id) // empty' <<<"$beads"
+}
+# The closed bead naming pull request <n>, or nothing.
+closed_bead_for() {
+  jq -r --arg n "$1" 'first(.[] | select(.status == "closed" and (.metadata.dependabot_pr | tostring) == $n) | .id) // empty' <<<"$beads"
 }
 
 # The title, body and acceptance of a bead for the open pull request <n>.
@@ -295,6 +302,11 @@ while IFS=$'\t' read -r n head title; do
         merge "$n" "$title" "$head" || true        # a refused merge is a line, not a failure
       fi ;;
     red|pending-red)                                # a failed check will not turn green by waiting
+      closed="$(closed_bead_for "$n")"
+      if [[ -n "$closed" ]]; then                   # its bead was closed: never filed twice
+        say "red #$n $title: $closed is closed and #$n is still red - the navigator decides"
+        continue
+      fi
       body="$(mktemp)"
       bead_body "$n" "$checks" > "$body"
       if id="$(bd -C "$root" create "$(bead_title "$n")" --type bug --labels "$bugfix_label" -p 4 \

@@ -289,8 +289,8 @@ Three kinds of wait, waited on differently.
 
   ```bash
   rm -f /tmp/gate-<id>.exit
-  nohup bash -c '<the command>; echo $? > /tmp/gate-<id>.exit' > /tmp/gate-<id>.log 2>&1 &
-  echo $!        # the <pid> below
+  nohup bash -c '( <the command> ); echo $? > /tmp/gate-<id>.exit' > /tmp/gate-<id>.log 2>&1 &
+  echo $!        # the <pid> below. A command holding a single quote goes in a script file.
   ```
 
   ```bash
@@ -298,10 +298,10 @@ Three kinds of wait, waited on differently.
   cat /tmp/gate-<id>.exit      # no file: it was killed, which is not a pass
   ```
 
-  **Never poll by `pgrep -f "<its name>"`**, with `while` or `until`. It matches every command
-  line holding that string: the loop's own shell, a second loop like it, and any agent session
-  whose prompt quotes it, as every producer's quotes the gate. Such a loop never ends, and one
-  left in a background task outlives its session, heartbeating a closed bead.
+  **Never poll by `pgrep -f "<its name>"`**, with `while` or `until`. It matches any command
+  line holding that string: a second loop like it, any agent session whose prompt quotes it, as
+  every producer's quotes the gate, and on some systems the loop's own shell. Such a loop never
+  ends, and one left in a background task outlives its session, heartbeating a closed bead.
 - **The `review-subagent` you spawned.** Its result is delivered, so do not sleep on it. Letting
   the turn end meanwhile is fine; ending your pass is not: your state stays `working --phase
   review`, and you never write `waiting` with a review outstanding.

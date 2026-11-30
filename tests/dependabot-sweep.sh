@@ -228,7 +228,33 @@ grep -q 'held by cb-d0' <<<"$out" || fail "the second sweep did not say the bead
 jq 'map(.status = "closed")' "$stub/board.json" > "$stub/b.tmp" && mv "$stub/b.tmp" "$stub/board.json"
 run >/dev/null || fail "a sweep over a closed bead's open pull request exited non-zero"
 [[ "$(jq length <<<"$(board)")" == 1 ]] || fail "a closed bead's open pull request was filed again"
-pass "a pull request that already has a bead is never filed twice"
+out="$(run)" || fail "a sweep over a closed bead's red pull request exited non-zero"
+! grep -q 'held by' <<<"$out" || fail "a closed bead was shown holding its red pull request: $out"
+grep -qx 'red #2 Bump dep-2 from 1.0.0 to 2.0.0: cb-d0 is closed and #2 is still red - the navigator decides' <<<"$out" \
+  || fail "a closed bead's red pull request was not put plainly to the navigator: $out"
+pass "a pull request that already has a bead is never filed twice; once that bead is closed, its red is the navigator's"
+
+# --- a closed bead holds nothing once its pull request is green (cb-b0zc) ----------------------------
+
+reset_case "$(prs "$(pr 2 "[$success]")")"
+echo '[{"id":"cb-c","status":"closed","issue_type":"bug","title":"t","metadata":{"dependabot_pr":"2"},"notes":""}]' > "$stub/board.json"
+out="$(run)" || fail "a sweep over a closed bead's green pull request exited non-zero"
+! grep -q 'held by' <<<"$out" || fail "a closed bead was shown holding its green pull request: $out"
+[[ "$(merged)" == "merged 2" ]] || fail "a closed bead's green pull request was not merged: [$(merged)] $out"
+[[ "$(jq length <<<"$(board)")" == 1 ]] || fail "a closed bead's green pull request filed a bead: $(board)"
+
+merge_mode review
+rm -f "$stub/merged"
+out="$(run)" || fail "a review-mode sweep over a closed bead's green pull request exited non-zero"
+grep -qx 'awaiting review #2 Bump dep-2 from 1.0.0 to 2.0.0' <<<"$out" || fail "a closed bead's green pull request did not await review: $out"
+out="$(run --merge 2 head-2)" || fail "--merge of a closed bead's green pull request exited non-zero"
+[[ "$(merged)" == "merged 2" ]] || fail "--merge of a closed bead's green pull request did not merge: [$(merged)]"
+printf '1. a finding\n' > "$stub/review.md"
+out="$(run --hand-back 2 "$stub/review.md")" || fail "--hand-back of a closed bead's green pull request exited non-zero"
+[[ "$(jq '[.[] | select(.status != "closed")] | length' <<<"$(board)")" == 1 ]] || fail "--hand-back did not file one open bead: $(board)"
+out="$(run)" || fail "a sweep after handing back a closed bead's pull request exited non-zero"
+grep -q 'held by cb-d1 #2' <<<"$out" || fail "the open hand-back bead, not the closed one, does not hold #2: $out"
+pass "a closed bead's green pull request is merged, or reviewed under dependabot_merge review, and never shown held"
 
 # --- a pull request a bead holds is the bead's, even once green ----------------------------------------
 

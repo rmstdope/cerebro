@@ -128,4 +128,9 @@ while every piece is closed with evidence (or none, or is a child epic approved 
 and the rollup's version is still the one shown; `scripts/epic-review approve` closes the epic and
 continues the walk upward. A send-back names the pieces to reopen and one finding; `scripts/epic-review
 send-back` reopens each through `reopen-failed`, as a failed verification does, and the epic waits
-again once they close. Nothing is written until one of those succeeds.
+again once they close. A child epic is never sent back: it has its own review. Nothing is written
+until one of those succeeds. Approval records `epic_approved` on the epic before it closes, so a
+failed close is retried by approving again. A send-back that reopens some pieces and then fails
+exits 6 and prints `reopened <piece>` for each one it reopened; the page names them and offers no
+retry. A decision the page stopped waiting for (60 seconds, after which the whole process group is
+killed) is answered 504, and the page says it cannot tell whether anything was saved.

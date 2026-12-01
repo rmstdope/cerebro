@@ -5,6 +5,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,6 +24,12 @@ exit "$(cat "$EPIC_STUBS/evidence.exit" 2>/dev/null || echo 0)"
 (scripts / "epic-review").write_text("""#!/usr/bin/env bash
 for a in "$@"; do printf '%s\\n' "$a"; done > "$EPIC_STUBS/review.argv"
 [ "$1" = send-back ] && cat "$3" > "$EPIC_STUBS/finding"
+if [ -e "$EPIC_STUBS/hang" ]; then
+  sleep 60 &
+  echo $! > "$EPIC_STUBS/grandchild"
+  wait
+fi
+cat "$EPIC_STUBS/reopened" 2>/dev/null
 echo pushed
 exit "$(cat "$EPIC_STUBS/review.exit" 2>/dev/null || echo 0)"
 """)
@@ -38,7 +45,7 @@ rollup = {"version": version, "epic": {"id": "ep-1", "title": "Epic", "outcome":
 for bad in (["../x"], ["-x"], []):
     assert subprocess.run(["python3", str(script), *bad], capture_output=True).returncode != 0, bad
 
-env = dict(os.environ, EPIC_STUBS=str(stubs))
+env = dict(os.environ, EPIC_STUBS=str(stubs), CEREBRO_EPIC_REVIEW_PAGE_CHILD_SECONDS="3")
 process = subprocess.Popen(["python3", "-u", str(script), "ep-1"], stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, text=True, env=env)
 try:
@@ -111,6 +118,32 @@ try:
     (stubs / "review.exit").write_text("2")
     assert call("/send-back", {"pieces": ["ep-1.1"], "finding": "x"})[0] == 400
     (stubs / "review.exit").unlink()
+
+    # A send-back that failed after reopening some pieces names them, so the page can say so.
+    (stubs / "review.exit").write_text("6")
+    (stubs / "reopened").write_text("reopened ep-1.2\n")
+    status, body = call("/send-back", {"pieces": ["ep-1.2", "ep-1.1"], "finding": "x"})
+    assert status == 500 and json.loads(body) == {"ok": False, "status": 6, "reopened": ["ep-1.2"]}, (status, body)
+    (stubs / "review.exit").unlink()
+    (stubs / "reopened").unlink()
+
+    # A decision that outlives its bound is killed with everything it started, and answered as unknown.
+    (stubs / "hang").write_text("")
+    started = time.monotonic()
+    status, body = call("/approve", {"version": version})
+    assert status == 504 and json.loads(body) == {"ok": False, "status": "timeout"}, (status, body)
+    assert time.monotonic() - started < 9, "the bound did not hold"
+    grandchild = int((stubs / "grandchild").read_text())
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(grandchild, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("the decision's own child outlived its bound")
+    (stubs / "hang").unlink()
 
     # Nothing reaches epic-review that is not a well-formed request from the page.
     (stubs / "review.argv").unlink()

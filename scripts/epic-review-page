@@ -18,7 +18,11 @@ POST of JSON (Content-Type application/json, at most 64 KiB) from no origin or t
     POST /send-back     {"pieces": [<id>...], "finding": s}  -> epic-review send-back
 
 A decision answers {"ok": bool, "status": <epic-review's exit>}: 200 saved, 409 the epic no longer
-waits or its evidence changed (4) or cannot be reviewed yet (5), 400 refused (2), 500 anything else.
+waits or its evidence changed (4) or cannot be reviewed yet (5), 400 refused (2), 500 anything else;
+a send-back that failed partway (6) adds "reopened": [<piece>...], the pieces it did reopen. A child
+that outlives CHILD_SECONDS (CEREBRO_EPIC_REVIEW_PAGE_CHILD_SECONDS) is killed with its whole
+process group, and a decision cut short answers 504 {"ok": false, "status": "timeout"}: whether it
+was saved is unknown.
 """
 
 import argparse
@@ -29,6 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import tempfile
@@ -37,7 +42,7 @@ import urllib.parse
 BEAD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 MAX_BODY = 64 * 1024
 MAX_FINDING = 20000
-CHILD_SECONDS = 60
+CHILD_SECONDS = int(os.environ.get("CEREBRO_EPIC_REVIEW_PAGE_CHILD_SECONDS", "60"))
 
 
 def valid_bead(value):
@@ -64,16 +69,36 @@ def main():
     token = secrets.token_urlsafe(32)
 
     def run(argv):
-        return subprocess.run([str(scripts / argv[0]), *argv[1:]], capture_output=True, text=True,
-                              timeout=CHILD_SECONDS, stdin=subprocess.DEVNULL)
+        # Its own session, so a timeout kills the bd and git it started too: those hold the pipes open.
+        child = subprocess.Popen([str(scripts / argv[0]), *argv[1:]], stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
+                                 start_new_session=True)
+        try:
+            stdout, stderr = child.communicate(timeout=CHILD_SECONDS)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            child.communicate()
+            raise
+        return subprocess.CompletedProcess(child.args, child.returncode, stdout, stderr)
 
     def decide(argv):
         try:
             done = run(["epic-review", *argv])
+        except subprocess.TimeoutExpired:
+            return 504, {"ok": False, "status": "timeout"}
         except (OSError, subprocess.SubprocessError):
             return 500, {"ok": False, "status": 1}
+        if done.stderr:
+            sys.stderr.write(done.stderr)
         code = {0: 200, 2: 400, 4: 409, 5: 409}.get(done.returncode, 500)
-        return code, {"ok": done.returncode == 0, "status": done.returncode}
+        answer = {"ok": done.returncode == 0, "status": done.returncode}
+        if done.returncode == 6:
+            answer["reopened"] = [line.split(" ", 1)[1] for line in done.stdout.splitlines()
+                                  if line.startswith("reopened ") and valid_bead(line.split(" ", 1)[1])]
+        return code, answer
 
     class Handler(BaseHTTPRequestHandler):
         def trusted(self, query_token=False):

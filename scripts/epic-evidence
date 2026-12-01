@@ -9,7 +9,7 @@
 #
 #     {"version": "<sha256>",
 #      "epic": {"id", "title", "outcome"},
-#      "pieces": [{"id", "title", "kind", "state", "evidence", "error"}],
+#      "pieces": [{"id", "title", "kind", "state", "evidence", "error", "approved"}],
 #      "components": [{"name", "pieces": [<id>...]}],
 #      "shared": [{"name", "pieces": [<id>...]}]}
 #
@@ -17,8 +17,8 @@
 # `.cerebro/evidence/<id>.json` committed on origin/<default branch>, after a bounded fetch whose
 # failure leaves the last fetched ref in use. A piece is `waiting` while it is not closed, `ready`
 # when closed with version-1 evidence, `none` when closed with no evidence file or when it is itself
-# an epic (its own review approved it), and `unreadable` when its file is not evidence it can read
-# (`error` says why). `outcome` is the epic description's `## Outcome` section, or the whole
+# an epic, and `unreadable` when its file is not evidence it can read (`error` says why). `approved`
+# is true only for a closed child epic carrying `epic_approved`, the record its own review left. `outcome` is the epic description's `## Outcome` section, or the whole
 # description when it has none. `components` are the directories the pieces' script-checked facts
 # name; `shared` those touched by more than one piece. `version` is a sha256 over everything else,
 # so a piece's state or evidence changing changes it; `--version` prints it alone. `--count` prints
@@ -87,7 +87,8 @@ while IFS= read -r child; do
   fi
   pieces="$(jq -c --argjson c "$child" --arg state "$state" --argjson evidence "$evidence" --arg error "$error" \
     '. + [{id: $c.id, title: ($c.title // ""), kind: ($c.issue_type // "task"), state: $state,
-           evidence: $evidence, error: (if $error == "" then null else $error end)}]' <<<"$pieces")"
+           evidence: $evidence, error: (if $error == "" then null else $error end),
+           approved: ($c.issue_type == "epic" and $c.status == "closed" and ($c.metadata.epic_approved // null) != null)}]' <<<"$pieces")"
 done < <(jq -c 'sort_by(.id) | .[]' <<<"$children")
 
 rollup="$(jq -cS --argjson bead "$bead" '

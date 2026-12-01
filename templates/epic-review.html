@@ -184,7 +184,12 @@ function draw() {
   const actions = el("div", undefined, "actions");
   const approve = button("Approve the epic", "primary", openConfirm);
   approve.id = "approve";
-  actions.append(approve); nodes.push(actions, sendBackSection());
+  const form = sendBackSection();
+  form.hidden = true;
+  const sendBack = button("Send the epic back for changes", "", () => {
+    form.hidden = false; const h = form.querySelector("h2"); h.focus(); h.scrollIntoView();
+  });
+  actions.append(approve, " ", sendBack); nodes.push(actions, form);
   view.replaceChildren(...nodes);
   refreshApproval();
 }
@@ -210,7 +215,7 @@ function outcomeSection() {
   s.append(heading("h2", "The outcome", "outcome"));
   String(review.epic.outcome || "").split(/\n{2,}/).filter(str).forEach(par => s.append(el("p", par, "finding")));
   const n = review.pieces.length;
-  s.append(el("p", n === 1 ? "Evidence from 1 piece" : `Evidence from ${n} pieces`, "muted"));
+  s.append(el("p", n === 1 ? "1 piece" : `${n} pieces`, "muted"));
   return s;
 }
 function name(id) { const p = review.pieces.find(x => x.id === id); return p ? pieceTitle(p) : id; }
@@ -219,7 +224,7 @@ function pictureSection() {
   const s = el("section", undefined, "card");
   s.append(heading("h2", "One picture of the change", "picture"));
   const components = listed(review.components);
-  if (!components.length) { s.append(el("p", "No components were recorded for these pieces.")); return s; }
+  if (!components.length) { s.append(el("p", "No piece recorded which parts it changed.")); return s; }
   const ns = "http://www.w3.org/2000/svg", rowH = 30, width = 640, pieces = review.pieces;
   const height = Math.max(pieces.length, components.length) * rowH + 10;
   const svg = document.createElementNS(ns, "svg");
@@ -252,10 +257,9 @@ function concernsSection() {
   const shared = listed(review.shared);
   const s = el("section", undefined, shared.length ? "card alert" : "card");
   s.append(heading("h2", "What appears only across the work", "concerns"));
-  if (!shared.length) { s.append(el("p", "No component was changed by more than one piece.")); return s; }
-  const list = el("ul");
-  shared.forEach(c => list.append(el("li", `${component(c.name)} is changed by ${c.pieces.map(name).join(", ")}.`)));
-  s.append(list);
+  if (!shared.length) { s.append(el("p", "Nothing was found that only shows across the pieces.")); return s; }
+  shared.forEach(c => s.append(claim("script",
+    [`${component(c.name)} is changed by more than one piece.`, `Seen in ${c.pieces.map(name).join(", ")}`])));
   return s;
 }
 function piecesSection() {
@@ -263,9 +267,9 @@ function piecesSection() {
   s.append(el("h2", "Evidence from each piece"));
   review.pieces.forEach((p, i) => {
     const box = el("section", undefined, "piece");
-    box.append(heading("h3", pieceTitle(p), `piece-${i}`), el("p", p.id, "muted"));
+    box.append(heading("h3", `${pieceTitle(p)} · ${p.id}`, `piece-${i}`));
     if (p.state === "ready" && p.evidence) evidenceOf(p.evidence, box);
-    else if (p.state === "none") box.append(el("p", p.kind === "epic" ? "Approved in its own epic review." : "No evidence was recorded for this piece."));
+    else if (p.state === "none") box.append(el("p", p.kind === "epic" && p.approved === true ? "Approved in its own epic review." : "No evidence was recorded for this piece."));
     else if (p.state === "unreadable") box.append(el("p", "Couldn't be read"), el("p", p.error || "", "muted"));
     else box.append(el("p", "Not ready yet"));
     s.append(box);
@@ -388,6 +392,7 @@ async function approveNow() {
     answer = {status: r.status, body: await r.json().catch(() => ({}))};
   } catch (error) { console.error("Approval failed:", error); }
   if (answer && answer.status === 200 && answer.body.ok === true) { drawApproved(); return; }
+  if (answer && answer.body.status === "timeout") { drawUnknown(); return; }
   if (answer && answer.status === 409) {
     try { if (await currentVersion() !== version) { showChanged(); return; } } catch (error) { console.error(error); }
   }
@@ -410,12 +415,13 @@ function drawApproved() {
 // ---- sending back -------------------------------------------------------------------------------
 function sendBackSection() {
   const s = el("section", undefined, "card");
-  s.append(el("h2", "Send the epic back for changes"),
+  const title = el("h2", "Send the epic back for changes"); title.tabIndex = -1;
+  s.append(title,
     el("p", "Choose which pieces need another look and say what the team found.", "muted"));
   const failure = el("div"); s.append(failure);
   const set = el("fieldset"); set.append(el("legend", "Pieces to reopen"));
   const boxes = [];
-  review.pieces.filter(closed).forEach(p => {
+  review.pieces.filter(p => closed(p) && p.kind !== "epic").forEach(p => {
     const label = el("label"), box = el("input"); box.type = "checkbox"; box.value = p.id;
     label.append(box, el("span", pieceTitle(p))); set.append(label); boxes.push(box);
   });
@@ -432,12 +438,14 @@ function sendBackSection() {
   const submit = async () => {
     const pieces = chosen(), finding = area.value;
     send.disabled = true;
-    let ok = false;
+    let body = {};
     try {
       const r = await post("/send-back", {pieces, finding});
-      ok = r.status === 200 && (await r.json().catch(() => ({}))).ok === true;
+      body = await r.json().catch(() => ({}));
+      if (r.status === 200 && body.ok === true) { drawSentBack(pieces, finding); return; }
     } catch (error) { console.error("Send-back failed:", error); }
-    if (ok) { drawSentBack(pieces, finding); return; }
+    if (body.status === "timeout") { drawUnknown(); return; }
+    if (body.status === 6 && Array.isArray(body.reopened)) { drawPartlySentBack(body.reopened.filter(str)); return; }
     const card = el("section", undefined, "card error"), h = el("h3", "The review wasn't sent back");
     h.tabIndex = -1;
     card.append(h, el("p", "Nothing changed. The epic is still open, and no pieces were sent back."),
@@ -453,6 +461,24 @@ function sendBackSection() {
   const actions = el("div", undefined, "actions"); actions.append(send);
   s.append(set, field, area, actions);
   return s;
+}
+function drawPartlySentBack(reopened) {
+  finished = true;
+  const card = el("section", undefined, "card error"), h = el("h2", "The review was only partly sent back");
+  h.tabIndex = -1;
+  const list = el("ul"); reopened.forEach(id => list.append(el("li", name(id))));
+  card.append(h, el("p", "Something failed partway. These pieces were reopened and will be looked at again:"), list,
+    el("p", "The epic is still open and still waits for its review."), returnLink());
+  view.replaceChildren(card);
+  h.focus();
+}
+function drawUnknown() {
+  finished = true;
+  const card = el("section", undefined, "card error"), h = el("h2", "We couldn't tell whether this was saved");
+  h.tabIndex = -1;
+  card.append(h, el("p", "The page stopped waiting before the board answered. Check the epic in the fleet view before trying again."), returnLink());
+  view.replaceChildren(card);
+  h.focus();
 }
 function drawSentBack(pieces, finding) {
   finished = true;

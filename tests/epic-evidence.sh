@@ -43,7 +43,8 @@ cat > "$stub/board.json" <<'JSON'
   {"id":"ee-e.1","status":"closed","issue_type":"task","title":"First piece","parent":"ee-e"},
   {"id":"ee-e.2","status":"closed","issue_type":"task","title":"Second piece","parent":"ee-e"},
   {"id":"ee-e.3","status":"closed","issue_type":"task","title":"Old piece","parent":"ee-e"},
-  {"id":"ee-e.4","status":"closed","issue_type":"epic","title":"Child epic","parent":"ee-e"},
+  {"id":"ee-e.4","status":"closed","issue_type":"epic","title":"Child epic","parent":"ee-e",
+   "metadata":{"epic_approved":"abc"}},
   {"id":"ee-e.5","status":"open","issue_type":"task","title":"Unfinished","parent":"ee-e"},
   {"id":"ee-e.6","status":"closed","issue_type":"task","title":"Broken","parent":"ee-e"},
   {"id":"ee-e.7","status":"open","issue_type":"event","title":"audit","parent":"ee-e"}
@@ -90,6 +91,8 @@ pass "reads the epic's outcome and every member of its family, past events"
 [ "$(state_of ee-e.5)" = waiting ] || fail "an open piece is $(state_of ee-e.5)"
 [ "$(state_of ee-e.6)" = unreadable ] || fail "malformed evidence is $(state_of ee-e.6)"
 [ -n "$(jq -r '.pieces[5].error // empty' <<<"$out")" ] || fail "an unreadable piece says nothing about why"
+[ "$(jq -c '[.pieces[] | .approved]' <<<"$out")" = '[false,false,false,true,false,false]' ] \
+  || fail "approved is: $(jq -c '[.pieces[] | .approved]' <<<"$out")"
 pass "each piece is ready, none, waiting or unreadable"
 
 [ "$(jq -c '.components' <<<"$out")" = '[{"name":".","pieces":["ee-e.1"]},{"name":"fleet-view/src","pieces":["ee-e.2"]},{"name":"scripts","pieces":["ee-e.1","ee-e.2"]}]' ] \

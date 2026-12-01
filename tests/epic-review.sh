@@ -29,6 +29,9 @@ write() { jq "$@" "$board" > "$board.tmp" && mv "$board.tmp" "$board"; }
 if [[ "$sub" != show && "$sub" != children ]]; then
   printf '%s\n' "$sub $*" >> "$STUB_DIR/writes"
   [[ -e "$STUB_DIR/$sub-fails" ]] && { echo "bd: $sub refused" >&2; exit 1; }
+  if [[ -e "$STUB_DIR/fail-match" && "$sub $*" == *"$(cat "$STUB_DIR/fail-match")"* ]]; then
+    echo "bd: $sub $* refused" >&2; exit 1
+  fi
 fi
 case "$sub" in
   show) jq --arg id "$1" '[ .[] | select(.id == $id) ]' "$board" ;;
@@ -63,7 +66,7 @@ consumer="$(consumer_new er --origin --link epic-review epic-evidence reopen-fai
 printf 'impl_review epics\n' > "$consumer/.cerebro/project.conf"
 
 board() {
-  rm -f "$stub/writes" "$stub"/*-fails
+  rm -f "$stub/writes" "$stub"/*-fails "$stub/fail-match"
   cat > "$stub/board.json" <<'JSON'
 [
   {"id":"er-top","status":"open","issue_type":"epic","title":"Top"},
@@ -133,7 +136,20 @@ pass "a piece that is waiting or unreadable is answered 5, with nothing written"
 board; v="$(version)"; : > "$stub/close-fails"; run approve er-e "$v"
 [ "$status" -eq 1 ] && [ -n "$err" ] && [ "$(field er-e '.labels | index("epic:review")')" != null ] \
   || fail "a failed close: exit $status, labels $(field er-e .labels)"
+[ "$(field er-e .status)" = open ] || fail "a failed close left the epic $(field er-e .status)"
 pass "a failed close exits 1, the epic still waiting on the same approval"
+
+board; v="$(version)"; : > "$stub/update-fails"; run approve er-e "$v"
+[ "$status" -eq 1 ] && [ "$(field er-e .status)" = open ] && [ "$(field er-e '.labels | index("epic:review")')" != null ] \
+  || fail "a failed record: exit $status, the epic $(field er-e .status), labels $(field er-e .labels)"
+rm -f "$stub/update-fails"; run approve er-e "$v"
+[ "$status" -eq 0 ] && [ "$(field er-e .status)" = closed ] || fail "the retry of a failed record: exit $status: $err"
+pass "an approval whose record fails leaves the epic open and waiting, and a retry saves it"
+
+board; v="$(version)"; printf -- '--remove-label epic:review' > "$stub/fail-match"; run approve er-e "$v"
+[ "$status" -eq 0 ] && [ "$(field er-e .status)" = closed ] && [ "$(field er-e .metadata.epic_approved)" = "$v" ] && [ -n "$err" ] \
+  || fail "a label left behind: exit $status, the epic $(field er-e .status), err $err"
+pass "a closed and recorded approval whose label cannot come off is saved, with the label named on stderr"
 
 # --- send-back ----------------------------------------------------------------------------------
 
@@ -152,6 +168,22 @@ notes="$(field er-e .notes)"
 [ "$(tail -n 1 <<<"$out")" = pushed ] || fail "the last line is not pushed: $out"
 pass "send-back reopens exactly the pieces named at P0 and notes the epic, which stays open"
 
+board; printf 'reopen er-e.3' > "$stub/fail-match"; run send-back er-e "$work_dir/finding" er-e.1 er-e.3
+[ "$status" -eq 6 ] && [ "$(field er-e.1 .status)/$(field er-e.3 .status)" = "open/closed" ] \
+  && [ "$(grep '^reopened ' <<<"$out")" = "reopened er-e.1" ] && [ "$(tail -n 1 <<<"$out")" = pushed ] \
+  && [ "$(field er-e '.labels | index("epic:review")')" != null ] \
+  || fail "a send-back failing at its second piece: exit $status, out $out"
+pass "a send-back that fails after reopening a piece exits 6, names what it reopened and pushes it"
+
+board; printf 'reopen er-e.1' > "$stub/fail-match"; run send-back er-e "$work_dir/finding" er-e.1 er-e.3
+[ "$status" -eq 1 ] && [ "$(field er-e.1 .status)/$(field er-e.3 .status)" = "closed/closed" ] \
+  || fail "a send-back failing at its first piece: exit $status, out $out"
+pass "a send-back that fails before reopening anything exits 1"
+
+board; printf -- '--remove-label epic:review' > "$stub/fail-match"; run send-back er-e "$work_dir/finding" er-e.1 er-e.3
+[ "$status" -eq 6 ] && [ "$(grep -c '^reopened ' <<<"$out")" = 2 ] || fail "a send-back whose note fails: exit $status, out $out"
+pass "a send-back whose epic cannot be noted after its pieces reopened exits 6, naming them"
+
 printf '  \n' > "$work_dir/blank"
 board; run send-back er-e "$work_dir/blank" er-e.1
 [ "$status" -eq 2 ] && [ -z "$(writes)" ] || fail "a blank finding: exit $status, writes $(writes)"
@@ -161,6 +193,9 @@ for pieces in "er-other" "er-e.1 er-other" "er-top" ""; do
   run send-back er-e "$work_dir/finding" $pieces
   [ "$status" -eq 2 ] && [ -z "$(writes)" ] || fail "send-back of [$pieces]: exit $status, writes $(writes)"
 done
+board; set_board '. + [{"id":"er-e.9","status":"closed","issue_type":"epic","title":"Inner","parent":"er-e"}]'
+run send-back er-e "$work_dir/finding" er-e.9
+[ "$status" -eq 2 ] && [ -z "$(writes)" ] || fail "a child epic: exit $status, writes $(writes)"
 board; set_board 'map(if .id == "er-e.2" then .status = "open" else . end)'
 run send-back er-e "$work_dir/finding" er-e.2
 [ "$status" -eq 2 ] && [ -z "$(writes)" ] || fail "an open piece: exit $status, writes $(writes)"

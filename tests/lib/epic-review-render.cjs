@@ -96,11 +96,19 @@ async function main() {
     assert.ok(await page.locator("svg[role='img']").isVisible(), "the change picture is drawn");
     assert.ok(text.includes("fleet-view/src"), "the shared component is named");
     assert.ok(text.includes("No evidence was recorded for this piece."));
+    const outcome = await page.locator("section:has(#outcome)").innerText();
+    assert.ok(outcome.includes("3 pieces"), outcome);
+    const concerns = page.locator("section:has(#concerns)");
+    const concernText = await concerns.innerText();
+    for (const line of ["fleet-view/src is changed by more than one piece.", "Seen in Gate the close, Serve the page"])
+      assert.ok(concernText.includes(line), `${line} in ${concernText}`);
+    assert.ok(await concerns.getByText("Script-checked", { exact: true }).isVisible(), "a shared concern carries its source");
+    assert.ok(await page.getByRole("heading", { name: "Gate the close · ep-1.1", exact: true }).isVisible(), "a piece is headed title · id");
 
     await page.locator("nav[aria-label='Contents'] a", { hasText: "Change picture" }).click();
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "One picture of the change");
     await page.locator("nav[aria-label='Contents'] a", { hasText: "Serve the page" }).click();
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Serve the page");
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Serve the page · ep-1.2");
     const back = page.getByRole("link", { name: "Return to fleet view" }).first();
     assert.equal(await back.getAttribute("href"), `/closed?token=${encodeURIComponent(token)}`);
 
@@ -162,6 +170,9 @@ async function main() {
     // ---- sending the review back: fails, keeps everything, then succeeds ----------------------
     state.review = normal; state.version = V1;
     await page.goto(url);
+    await page.getByRole("heading", { name: "Did the work achieve its outcome?" }).waitFor();
+    assert.equal(await page.getByRole("group", { name: "Pieces to reopen" }).count(), 0, "the send-back form waits for its button");
+    await page.locator(".actions").first().getByRole("button", { name: "Send the epic back for changes" }).click();
     await page.getByRole("heading", { name: "Send the epic back for changes" }).waitFor();
     await page.getByText("Choose which pieces need another look and say what the team found.").waitFor();
     const send = page.getByRole("button", { name: /^Send back/ });
@@ -189,6 +200,54 @@ async function main() {
     assert.ok(!result.includes("Serve the page"), "a piece not chosen is not named");
     assert.deepEqual(state.sendBack, [{ pieces: ["ep-1.1", "ep-1.3"], finding }, { pieces: ["ep-1.1", "ep-1.3"], finding }]);
     assert.ok(await page.getByRole("link", { name: "Return to fleet view" }).isVisible());
+
+    // ---- a send-back that failed partway, and decisions whose outcome is unknown ---------------
+    const openSendBack = async () => {
+      await page.goto(url);
+      await page.getByRole("button", { name: "Send the epic back for changes" }).click();
+      await page.getByRole("group", { name: "Pieces to reopen" }).getByLabel("Gate the close").check();
+      await page.getByRole("group", { name: "Pieces to reopen" }).getByLabel("Serve the page").check();
+      await page.getByLabel("What did the team find?").fill("Not yet.");
+    };
+    await openSendBack();
+    state.sendBackAnswer = [[500, { ok: false, status: 6, reopened: ["ep-1.1"] }]];
+    await page.getByRole("button", { name: "Send back 2 pieces" }).click();
+    await page.getByRole("heading", { name: "The review was only partly sent back" }).waitFor();
+    const partial = await page.locator("main").innerText();
+    for (const line of ["Something failed partway. These pieces were reopened and will be looked at again:", "Gate the close",
+      "The epic is still open and still waits for its review."])
+      assert.ok(partial.includes(line), line);
+    assert.ok(!partial.includes("Serve the page"), "a piece not reopened is not named");
+    assert.equal(await page.getByRole("button", { name: "Try again" }).count(), 0);
+    assert.ok(await page.getByRole("link", { name: "Return to fleet view" }).isVisible());
+    await openSendBack();
+    state.sendBackAnswer = [[504, { ok: false, status: "timeout" }]];
+    await page.getByRole("button", { name: "Send back 2 pieces" }).click();
+    await page.getByRole("heading", { name: "We couldn't tell whether this was saved" }).waitFor();
+    await page.getByText("The page stopped waiting before the board answered. Check the epic in the fleet view before trying again.").waitFor();
+    await page.goto(url);
+    state.approveAnswer = [[504, { ok: false, status: "timeout" }]];
+    await page.getByRole("button", { name: "Approve the epic" }).click();
+    await page.getByRole("button", { name: "Approve and close" }).click();
+    await page.getByRole("heading", { name: "We couldn't tell whether this was saved" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Approve the epic" }).count(), 0);
+    assert.ok(await page.getByRole("link", { name: "Return to fleet view" }).isVisible());
+
+    // ---- child epics: approved or not, never sent back; no component facts ---------------------
+    state.review = { ...rollup(V1, [normal.pieces[0],
+      { id: "ep-1.4", title: "Inner approved", kind: "epic", state: "none", evidence: null, error: "", approved: true },
+      { id: "ep-1.5", title: "Inner unreviewed", kind: "epic", state: "none", evidence: null, error: "", approved: false }]),
+      components: [], shared: [] };
+    state.review.pieces[0] = { ...normal.pieces[0], evidence: { ...normal.pieces[0].evidence, checked: undefined } };
+    await page.goto(url);
+    await page.getByRole("heading", { name: "Did the work achieve its outcome?" }).waitFor();
+    const inner = await page.locator("main").innerText();
+    for (const line of ["Approved in its own epic review.", "No evidence was recorded for this piece.",
+      "No piece recorded which parts it changed.", "Nothing was found that only shows across the pieces."])
+      assert.ok(inner.includes(line), line);
+    assert.equal(inner.split("Approved in its own epic review.").length, 2, "only the approved child epic says so");
+    await page.getByRole("button", { name: "Send the epic back for changes" }).click();
+    assert.equal(await page.getByRole("group", { name: "Pieces to reopen" }).getByRole("checkbox").count(), 1, "a child epic is not offered");
 
     // ---- nothing ready: the empty state -------------------------------------------------------
     state.review = rollup(V1, normal.pieces.map(p => ({ ...p, state: "waiting", evidence: null })));

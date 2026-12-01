@@ -51,7 +51,8 @@ when it could not be made. Read the traps it carries before you touch the code.
 2. **Reproduce with a test before touching implementation code.** Choose the test type yourself:
    unit, integration, end-to-end, or another existing test shape in the repository.
 3. **Make the reproduction test fail for the right reason.** The failure must be the bug the bead
-   describes, not an unrelated setup or fixture failure.
+   describes, not an unrelated setup or fixture failure. Record the base commit, command, test and
+   observed failure for the evidence file before changing the implementation.
 4. **Fix the implementation with the smallest coherent change that makes the new test pass.**
 5. **Keep existing behaviour green.** Run the new test and the existing relevant tests, then the
    fast gate `produce-bead` *Building* names.
@@ -61,7 +62,8 @@ when it could not be made. Read the traps it carries before you touch the code.
    merges through the pull request on green checks and closes the bead. Where *Shipping* has you
    merge yourself, merge only after review and green checks (*Merging*), then close the bead and
    its parent if you were the last child. A bead is never handed over or closed without its bug
-   log.
+   log and the evidence file in `produce-bead` *Evidence*, including the reproduction's observed
+   failure on the base commit.
 
 ## A bead that names a Dependabot pull request
 

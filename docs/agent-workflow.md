@@ -337,6 +337,11 @@ the same declaration, its plan being the reproduction test and the fix it intend
 project wants tends to change over its life: a young codebase gains from `plan`, a mature one
 from `review`.
 
+Every producer and bugfix bead carries a committed `.cerebro/evidence/<bead-id>.json` alongside its
+change. The builder records its own account and copies the independent reviewer's judgments into
+it after review; the review packet leaves evidence out. The bugfixer's evidence also records the
+reproduction failing on the base commit. Open it with the [evidence page](evidence-page.md).
+
 ### The orchestrator
 
 **Cerebro** is one interactive session that watches the fleet, reports on it, stops producers, and

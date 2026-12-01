@@ -52,6 +52,8 @@ CEREBRO_UX_SNAP_MODULES="$ui" bash "$repo_root/tests/ux-sheet-render"
 
 echo "-- evidence page"
 CEREBRO_UX_SNAP_MODULES="$ui" bash "$repo_root/tests/evidence-page-render"
+echo "-- epic review page"
+CEREBRO_UX_SNAP_MODULES="$ui" bash "$repo_root/tests/epic-review-render"
 
 echo "-- build cerebro-web"
 # Built ahead, so the suite's webServer start is a launch and not a cold compile against its timeout.

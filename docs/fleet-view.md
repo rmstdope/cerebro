@@ -467,3 +467,26 @@ which comes back as a new decision, and the screen offers no second verdict on i
 request that touches a rule document never reaches this queue: `dependabot-sweep` refuses to merge
 it and Cerebro tells the navigator. The guarantee covers the fleet's own merges only; a direct push or a person's merge on
 GitHub is outside it.
+
+## Plan review (cb-zeih.7)
+
+Where `plan_review` declares a bead's plan due a review, its builder parks it with
+`scripts/plan-review park` (`plan:review`) before building, and it waits under *Waiting on you* with
+`Enter Open plan`. `Enter` on that row opens the plan as a full page (`plan_review.rs`), read on
+its own worker and re-read every fifteen seconds while nothing is being decided; `Enter` on any
+other row still pins the bead. The plan is drawn as written, wrapped, never summarised, and
+scrolls (`↑ ↓`, `PgUp PgDn`, `Home End`) above an action bar that stays on the last row.
+
+`A` asks `Approve this plan?` with `Keep reviewing` focused; `Tab` reaches `Approve plan` and
+`Enter` chooses. `M` opens the wording for editing (`Enter` is a newline, `Tab` moves between the
+text, `Cancel` and `Save amendment`); saving replaces the plan and approves it, and `Esc` with
+edits asks `Leave without saving?`. `R` reloads, and `Esc` returns to the work list with the row
+that opened the page still selected. While the page is open it takes every key, a paste included.
+
+The decision is the navigator's own act, on the one write worker like the priority keys:
+`lifecycle::decide_plan` stages the wording shown (and any amendment) under
+`.cerebro/state/plan-review/` and runs `plan-review approve`, which writes nothing when the board's
+plan is no longer the one shown (exit 4: the page says the plan changed and offers `Reload plan`).
+Approval labels the bead `plan:approved` and records the design's hash in metadata
+`plan_approved`, and its row reads `Plan approved — ready to build`. A write that fails stays on
+the page as `Couldn't save the plan decision: <cause>`.

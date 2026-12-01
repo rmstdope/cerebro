@@ -32,7 +32,8 @@ of the complete diff and bead. If its changes are substantial enough to make ano
 the producer chooses the right follow-up scope and obtains it; minor, self-contained answers need
 not create a review loop. Unresolved findings, a red or missing check, or a reviewer that cannot
 produce a usable result go to the navigator. This repository declares its review preferences in
-`.cerebro/project.conf`; navigator approval is not wired up yet.
+`.cerebro/project.conf`; a plan due a review there is parked for the navigator's approval
+(`scripts/plan-review`), and implementation review does not pause anything yet.
 
 ## Work tracking
 
@@ -198,6 +199,8 @@ The crate is a pure core over a small impure edge, so the tests exercise the cor
   `tests/lib/sweep-findings.json`) and the `a` key's agent list. `probe.rs` is test support.
 - `team_decisions.rs` — the Team decisions queue derived from `rules-gate`'s records and the
   navigator's decisions, and the screen's keys.
+- `plan_review.rs` — the plan review page (cb-zeih.7): its states, keys, dialogs and amendment
+  editor, and every word it shows; `lifecycle::decide_plan` writes its decision.
 - `app.rs` — display state, pane sizes, the resize decision, the per-pane cadences and workers.
 - `ui.rs` — pure over `App` plus an injected clock; widths are terminal cells, never bytes.
 - `lifecycle.rs`, `triggers.rs`, `supervisor.rs` — what to do about a row, when to start one, and
@@ -292,6 +295,9 @@ Each of these answers one question in one place. Add a caller, never a second co
   `test-architecture.md`, whatever the project declares), whether a pull request's change to them
   is a map update or a rules change, and whether the navigator approved exactly that change. Every
   fleet-controlled merge asks it: `ship`, `dependabot-sweep`, a builder's own merge and Sage's.
+- `scripts/plan-review` — whether a builder's plan waits for the navigator (`check`), the park
+  (`park`), and the navigator's approval of exactly the wording shown, amended or not (`approve`,
+  run by the fleet view's plan review page).
 - `scripts/ship` — a reviewed pull request from a builder's hand-over to merged and closed, or back
   on the board, and a UX agent's drawing from `ux-deliver`'s hand-over to merged and `ux:agreed`;
   `scripts/pr-ship.sh` — what a pull request's checks say, and a merge believed only when GitHub

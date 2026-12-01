@@ -69,6 +69,11 @@ pub const SWEEP_REFRESH_INTERVAL: Duration = Duration::from_secs(600);
 /// tick.
 pub const HISTORY_REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 
+/// How often the Team decisions queue is read (cb-zeih.1). Five seconds, the fleet's tick: it is a
+/// directory of small local files, and a rule change waits on the navigator, so a new one should
+/// reach the header count while the navigator is still looking.
+pub const DECISIONS_REFRESH_INTERVAL: Duration = Duration::from_secs(5);
+
 /// How often `scripts/fleet-health` is asked what the logs say (cb-xhu.4.2).
 ///
 /// Five minutes, `HISTORY_REFRESH_INTERVAL`'s own value and for its reason: a `jq` walk over logs
@@ -853,10 +858,10 @@ pub fn resize_key(key: KeyEvent) -> Option<Resize> {
     }
 }
 
-/// Every key a focused live session never receives: the ones that move focus between panes, and
-/// the ones that move a divider. The ONE place that set is named; `main.rs` asks this.
+/// Every key a focused live session never receives: the ones that move focus between panes, the
+/// ones that move a divider, and `F4`, which opens Team decisions (cb-zeih.1). The ONE place that set is named; `main.rs` asks this.
 pub fn is_view_key(key: KeyEvent) -> bool {
-    is_pane_key(key.code) || resize_key(key).is_some()
+    is_pane_key(key.code) || resize_key(key).is_some() || key.code == KeyCode::F(4)
 }
 
 /// The Session pane's own scroll offset, and the lines one frame draws it from. It has no reader
@@ -1852,6 +1857,11 @@ pub enum AppAction {
     Write(WriteRequest),
     /// Copy the completed pane selection to the terminal clipboard.
     Copy(String),
+    /// Re-read the Team decisions queue alone (cb-zeih.1).
+    RefreshDecisions,
+    /// Append this decision to the rule-decisions log, then hand the result to
+    /// `DecisionsView::recorded` (cb-zeih.1). `App` writes no file; `main` does.
+    RecordDecision { fingerprint: String, verdict: crate::team_decisions::Verdict },
     Quit,
 }
 
@@ -2113,6 +2123,12 @@ pub struct App {
     /// and that is the price of one pane type rather than two.
     pub history: Pane<Vec<HistoryRow>>,
     last_history_request: Option<Instant>,
+    /// The Team decisions queue (cb-zeih.1), on its own cadence and in-flight slot, so a failed
+    /// read keeps the last saved list as `Stale`, which is what the refresh-failed state draws.
+    pub rule_queue: Pane<crate::team_decisions::RuleQueue>,
+    last_decisions_request: Option<Instant>,
+    /// The Team decisions screen: open or not, and where its cursor is.
+    pub decisions: crate::team_decisions::DecisionsView,
     /// What `scripts/fleet-health --json` last said, on its own five-minute cadence and its own
     /// in-flight slot — `history`'s shape exactly, and for its reasons. Its `scroll` is unused:
     /// the findings are drawn inside the Work pane and the pinned report inside the Session pane,
@@ -2247,6 +2263,9 @@ impl App {
             pin: None,
             history: Pane::default(),
             last_history_request: None,
+            rule_queue: Pane::default(),
+            last_decisions_request: None,
+            decisions: Default::default(),
             health: Pane::default(),
             last_health_request: None,
             last_ship_request: None,
@@ -2717,6 +2736,18 @@ impl App {
                 AppAction::Quit
             }
             KeyCode::Char('g') => AppAction::RefreshAll,
+            // cb-zeih.1: Team decisions. `F4` from anywhere, a live session included, since
+            // `is_view_key` holds it back from the agent; `D` only reaches here when no session
+            // has the keyboard, so in a live session it stays the agent's.
+            KeyCode::F(4) => {
+                let from_session = self.session_has_keyboard();
+                self.decisions.open(from_session);
+                AppAction::RefreshDecisions
+            }
+            KeyCode::Char('D') if key.modifiers.difference(KeyModifiers::SHIFT).is_empty() => {
+                self.decisions.open(false);
+                AppAction::RefreshDecisions
+            }
             // `Tab` walks the panes forward; `F1`-`F3` jump. `Shift-Tab` is not the view's
             // (cb-lmk) - it belongs to the hosted agent - so it falls through to nothing, in
             // either encoding. A boundary clamps within the focused pane; it never transfers
@@ -3018,6 +3049,7 @@ impl App {
         // to it would have the navigator typing into an agent they cannot see, and would replace
         // the header with `<Name> has the keyboard`.
         self.pin.is_none()
+            && !self.decisions.open
             && self.focus == PaneFocus::Session
             && matches!(self.session.view, SessionView::Live { .. })
     }
@@ -3164,6 +3196,47 @@ impl App {
         if succeeded {
             self.clear_completed_copy_from(PaneFocus::Work);
             self.reconcile_work_cursor(previous_index, at);
+        }
+    }
+
+    /// Whether the Team decisions queue is due at NOW, on its own clock.
+    pub fn decisions_due(&self, now: Instant) -> bool {
+        self.last_decisions_request
+            .map_or(true, |last| now.duration_since(last) >= DECISIONS_REFRESH_INTERVAL)
+    }
+
+    /// Claim the Team decisions queue's in-flight slot and stamp the request.
+    pub fn begin_decisions_refresh(&mut self, at: Instant) -> bool {
+        if self.rule_queue.begin() {
+            self.last_decisions_request = Some(at);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The Team decisions queue's content transition; see `Pane::finish`.
+    pub fn finish_decisions_refresh(
+        &mut self,
+        result: Result<crate::team_decisions::RuleQueue, ReadError>,
+        at: DateTime<Utc>,
+    ) {
+        self.rule_queue.finish(result, at);
+    }
+
+    /// A key while Team decisions is open: the screen has the keyboard, whatever the focus.
+    pub fn on_decisions_key(&mut self, key: KeyEvent) -> AppAction {
+        use crate::team_decisions::ViewAction;
+        if key.kind == KeyEventKind::Release {
+            return AppAction::None;
+        }
+        self.clear_notice();
+        match self.decisions.on_key(key, &self.rule_queue.content) {
+            ViewAction::None | ViewAction::Close => AppAction::None,
+            ViewAction::Refresh => AppAction::RefreshDecisions,
+            ViewAction::Record { fingerprint, verdict } => {
+                AppAction::RecordDecision { fingerprint, verdict }
+            }
         }
     }
 
@@ -4178,6 +4251,16 @@ pub type HistoryWorker = Worker<Vec<HistoryRow>>;
 impl Worker<Vec<HistoryRow>> {
     pub fn spawn(paths: ReaderPaths, commands: Commands) -> Self {
         Self::spawn_reader(move |()| read_history(&paths, commands.as_ref()))
+    }
+}
+
+/// Team decisions' worker: `read_rule_queue` on its own thread (cb-zeih.1), so a slow disk never
+/// freezes the screen.
+pub type DecisionsWorker = Worker<crate::team_decisions::RuleQueue>;
+
+impl Worker<crate::team_decisions::RuleQueue> {
+    pub fn spawn(paths: ReaderPaths) -> Self {
+        Self::spawn_reader(move |()| crate::readers::read_rule_queue(&paths))
     }
 }
 
@@ -5996,10 +6079,90 @@ mod tests {
         }
         assert!(!is_view_key(key(KeyCode::Tab)), "`Tab` is the agent's");
         assert!(!is_view_key(key(KeyCode::BackTab)), "`Shift-Tab` is the agent's");
-        for code in [KeyCode::F(4), KeyCode::Char('x')] {
+        assert!(is_view_key(key(KeyCode::F(4))), "F4 opens Team decisions (cb-zeih.1)");
+        for code in [KeyCode::F(5), KeyCode::Char('x'), KeyCode::Char('D')] {
             assert!(!is_view_key(key(code)), "{code:?} is the agent's");
             assert!(!is_view_key(chord(code)), "and so is Shift-{code:?}");
         }
+    }
+
+    fn rule_change(fingerprint: &str, kind: &str, pr: u64) -> crate::team_decisions::Change {
+        crate::team_decisions::parse_change(&format!(
+            r#"{{"fingerprint":"{fingerprint}","kind":"{kind}","pr":{pr},"head":"h","bead":"cb-x","files":[".cerebro/security.md"],"diff":"+x","lines":1,"at":"2026-12-01T10:00:00Z"}}"#
+        ))
+        .unwrap()
+    }
+
+    fn with_rule_queue(changes: Vec<crate::team_decisions::Change>) -> App {
+        let mut app = App::new();
+        app.focus = PaneFocus::Fleet;
+        assert!(app.begin_decisions_refresh(Instant::now()));
+        app.finish_decisions_refresh(Ok(crate::team_decisions::derive(changes, &[])), at(0));
+        app
+    }
+
+    fn shift(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::SHIFT)
+    }
+
+    #[test]
+    fn d_opens_team_decisions_and_esc_comes_back_to_the_same_place() {
+        let mut app = with_rule_queue(vec![rule_change("a", "rules", 1)]);
+        app.on_key(key(KeyCode::Down), 10, at(0));
+        let before = (app.focus, app.selected.clone());
+        assert_eq!(app.on_key(shift('D'), 10, at(0)), AppAction::RefreshDecisions, "opening reads the queue at once");
+        assert!(app.decisions.open);
+        assert!(!app.decisions.from_session);
+        assert_eq!(app.on_decisions_key(key(KeyCode::Char('q'))), AppAction::None);
+        assert!(!app.quit, "q is the screen's while it is open");
+        app.on_decisions_key(key(KeyCode::Esc));
+        assert!(!app.decisions.open);
+        assert_eq!((app.focus, app.selected.clone()), before);
+    }
+
+    #[test]
+    fn approving_a_rule_change_asks_for_the_decision_to_be_recorded() {
+        let mut app = with_rule_queue(vec![rule_change("a", "rules", 1)]);
+        app.on_key(key(KeyCode::F(4)), 10, at(0));
+        assert!(app.decisions.open, "F4 opens it from any focus");
+        app.on_decisions_key(key(KeyCode::Enter));
+        assert_eq!(
+            app.on_decisions_key(key(KeyCode::Char('a'))),
+            AppAction::RecordDecision {
+                fingerprint: "a".into(),
+                verdict: crate::team_decisions::Verdict::Approved
+            }
+        );
+        assert_eq!(app.on_decisions_key(key(KeyCode::Char('g'))), AppAction::RefreshDecisions);
+    }
+
+    #[test]
+    fn the_open_screen_takes_the_keyboard_from_a_live_session() {
+        let mut app = App::new();
+        app.focus = PaneFocus::Session;
+        app.session.view = SessionView::Live {
+            lines: Vec::new(),
+            cursor: (0, 0),
+            back: 0,
+        };
+        assert!(app.session_has_keyboard());
+        app.on_key(key(KeyCode::F(4)), 10, at(0));
+        assert!(app.decisions.from_session);
+        assert!(!app.session_has_keyboard(), "keys go to the screen while it is open");
+        app.on_decisions_key(key(KeyCode::Esc));
+        assert!(app.session_has_keyboard(), "Esc gives the keyboard back to the session");
+    }
+
+    #[test]
+    fn the_rule_queue_has_its_own_cadence() {
+        let mut app = App::new();
+        let now = Instant::now();
+        assert!(app.decisions_due(now));
+        assert!(app.begin_decisions_refresh(now));
+        assert!(!app.begin_decisions_refresh(now), "one read in flight");
+        app.finish_decisions_refresh(Ok(Default::default()), at(0));
+        assert!(!app.decisions_due(now));
+        assert!(app.decisions_due(now + DECISIONS_REFRESH_INTERVAL));
     }
 
     fn seeded(focus: PaneFocus) -> App {
@@ -6074,7 +6237,7 @@ mod tests {
             // And a function key that names no pane falls through to the default arm: `on_key`
             // acts on exactly the set `is_pane_key` withholds, which is what the invariant on
             // `from_function_key` claims.
-            for n in [0, 4, 12] {
+            for n in [0, 5, 12] {
                 let mut app = App::new();
                 app.focus = start;
                 assert_eq!(app.on_key(key(KeyCode::F(n)), 10, at(0)), AppAction::None);

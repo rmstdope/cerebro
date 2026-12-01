@@ -1,0 +1,146 @@
+<!doctype html>
+<!--
+  The house frame of a detailed drawing (cb-buko; the agreed look is docs/ui/cb-buko-tabs.html and
+  cb-buko-states.html). scripts/ux-sheet fills the two marker lines below; nothing else writes here.
+  Every class starts with `ux-' and only `body' is styled by element, so what is drawn inside a tab
+  keeps the product's own look.
+-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where do you want to find an epic plan that needs your review? · An epic gets a plan before its children are built</title>
+<style>
+  body{margin:0;padding:1px 8px;background:#f4f4f5}
+  .ux-page{max-width:980px;margin:14px auto 30px;background:#fff;border:1px solid #e4e4e7;border-radius:10px}
+  .ux-head,.ux-tabs,.ux-intro{font-family:system-ui,-apple-system,sans-serif;line-height:normal;text-align:left;color:#18181b}
+  .ux-head{padding:14px 16px 0}
+  .ux-work{font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:.04em}
+  .ux-heading{margin:2px 0 10px;font-size:19px}
+  .ux-tabrow{position:relative}
+  .ux-tabrow::before,.ux-tabrow::after{content:"";position:absolute;top:0;bottom:1px;width:44px;pointer-events:none;opacity:0}
+  .ux-tabrow::before{left:0;background:linear-gradient(to left,rgba(255,255,255,0),#fff)}
+  .ux-tabrow::after{right:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}
+  .ux-tabrow.ux-more-left::before,.ux-tabrow.ux-more-right::after{opacity:1}
+  .ux-tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e7;padding:0 16px;overflow-x:auto}
+  .ux-tab{flex:none;border:0;border-radius:0;background:none;margin:0;font:inherit;font-size:14px;padding:8px 12px;color:#52525b;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+  .ux-tab[aria-selected="true"]{color:#18181b;border-bottom-color:#7c3aed;font-weight:600}
+  .ux-tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;font-weight:600}
+  .ux-rec{background:#ede9fe;color:#5b21b6}
+  .ux-agreed{background:#dcfce7;color:#166534}
+  .ux-panel[hidden]{display:none!important}
+  .ux-intro{padding:12px 16px 4px}
+  .ux-name{margin:0;font-size:16px}
+  .ux-cost{margin:3px 0 0;font-size:13px;color:#52525b}
+  .ux-why{margin:3px 0 0;font-size:13px;color:#5b21b6}
+  .ux-draw{padding:12px 16px 16px}
+</style></head><body>
+
+<style>
+  .entry{font:16px system-ui,sans-serif;color:#20242b;background:#f7f8fa;padding:18px;border:1px solid #d6dbe2;border-radius:10px}
+  .entry h2,.entry h3,.entry p{margin:0 0 12px}
+  .entry h2{font-size:21px}
+  .entry h3{font-size:17px}
+  .entry .bar{background:#fff;border-bottom:1px solid #d6dbe2;padding:10px 14px;margin:-18px -18px 16px}
+  .entry .layout{display:grid;grid-template-columns:minmax(125px,1fr) 2fr;gap:14px}
+  .entry .rail,.entry .panel,.entry .row{background:#fff;border:1px solid #d6dbe2;border-radius:8px;padding:12px}
+  .entry .rail p{padding:7px 4px;margin:0}
+  .entry .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0}
+  .entry .badge{color:#8a4b00;background:#fff2cf;border-radius:20px;padding:4px 9px;white-space:nowrap}
+  .entry button{border:0;border-radius:6px;background:#0969da;color:white;padding:9px 12px;font:inherit;white-space:nowrap}
+  .entry .muted{color:#59636e;font-size:14px}
+  .entry .preview{border:1px dashed #8290a0;border-radius:8px;padding:10px;margin-top:12px;color:#59636e}
+  @media(max-width:520px){.entry{padding:12px}.entry .bar{margin:-12px -12px 12px}.entry .layout{grid-template-columns:1fr}.entry .row{align-items:flex-start;flex-direction:column}}
+</style>
+
+<div class="ux-page">
+<header class="ux-head">
+<div class="ux-work">An epic gets a plan before its children are built</div>
+<h1 class="ux-heading">Where do you want to find an epic plan that needs your review?</h1>
+</header>
+<div class="ux-tabrow"><div class="ux-tabs" role="tablist">
+<button type="button" class="ux-tab" role="tab" data-ux-tab="A" id="ux-tab-A" aria-controls="ux-panel-A" aria-selected="true" tabindex="0">A — A — Plans to review<span class="ux-tag ux-rec">Recommended</span><span class="ux-tag ux-agreed">Agreed</span></button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="B" id="ux-tab-B" aria-controls="ux-panel-B" aria-selected="false" tabindex="-1">B — B — Open from the epic row</button>
+</div></div>
+<section class="ux-panel" role="tabpanel" id="ux-panel-A" aria-labelledby="ux-tab-A">
+<div class="ux-intro">
+<h2 class="ux-name">A — A — Plans to review<span class="ux-tag ux-rec">Recommended</span><span class="ux-tag ux-agreed">Agreed</span></h2>
+<p class="ux-cost">A separate list adds one place to look.</p>
+<p class="ux-why">Recommended: A dedicated review list makes waiting plans easy to find.</p>
+</div>
+<div class="ux-draw">
+<div class="entry">
+  <div class="bar"><strong>Fleet</strong>　 People　 Work</div>
+  <div class="layout">
+    <aside class="rail"><h3>Work</h3><p>Claimed</p><p>Ready to build</p><p><strong>Plans to review</strong></p><p>Waiting</p></aside>
+    <main>
+      <h2>Plans to review</h2>
+      <p class="muted">Epic plans waiting for the team's decision</p>
+      <section class="row"><div><strong>Meadow paths</strong><br><span class="muted">3 children · sent today</span></div><span class="badge">Needs review</span><button>Review plan</button></section>
+      <section class="row"><div><strong>North gate</strong><br><span class="muted">5 children · sent yesterday</span></div><span class="badge">Needs review</span><button>Review plan</button></section>
+      <div class="preview">Review plan opens the full plan page. “Back to fleet” returns here.</div>
+    </main>
+  </div>
+</div>
+
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-B" aria-labelledby="ux-tab-B" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">B — B — Open from the epic row</h2>
+<p class="ux-cost">A plan can be harder to spot among other work.</p>
+</div>
+<div class="ux-draw">
+<div class="entry">
+  <div class="bar"><strong>Fleet</strong>　 People　 Work</div>
+  <h2>Work</h2>
+  <section class="row"><div><strong>Meadow paths</strong><br><span class="muted">Epic · 3 children</span></div><span class="badge">Plan needs review</span><button>Review plan</button></section>
+  <section class="row"><div><strong>North gate</strong><br><span class="muted">Epic · 5 children</span></div><span class="muted">Being planned</span><button disabled>Not ready</button></section>
+  <section class="row"><div><strong>Repair bridge</strong><br><span class="muted">Piece of work</span></div><span class="muted">Ready to build</span><button disabled>Open</button></section>
+  <div class="preview">Choose “Review plan” to open the full plan page. “Back to fleet” returns to this row.</div>
+</div>
+</div>
+</section>
+</div>
+<script>
+// Tabs: one panel on screen, the left and right arrow keys move between them, nothing persists.
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.ux-tabs > .ux-tab'));
+  if (!tabs.length) return;
+  var row = tabs[0].parentNode, wrap = row.parentNode;
+  function selected(){ return tabs.findIndex(function(t){ return t.getAttribute('aria-selected') === 'true'; }); }
+  // A faded edge on whichever side has tabs out of view.
+  function fade(){
+    wrap.classList.toggle('ux-more-left', row.scrollLeft > 1);
+    wrap.classList.toggle('ux-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  }
+  // Scrolls the row alone: scrollIntoView would move the page too.
+  function reveal(tab){
+    var t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 16;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 16;
+    fade();
+  }
+  function select(i){
+    tabs.forEach(function(t, n){
+      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.tabIndex = n === i ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = n !== i;
+    });
+    reveal(tabs[i]);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener('click', function(){ select(i); }); });
+  document.addEventListener('keydown', function(e){
+    var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // A control a drawing carries (a field, a button, a slider) keeps its own arrows.
+    if (e.target.closest && e.target.closest('.ux-draw')) return;
+    e.preventDefault();
+    var focused = tabs.indexOf(document.activeElement) >= 0;
+    var i = (selected() + step + tabs.length) % tabs.length;
+    select(i);
+    if (focused) tabs[i].focus({preventScroll: true});
+  });
+  row.addEventListener('scroll', fade);
+  window.addEventListener('resize', fade);
+  window.addEventListener('load', function(){ reveal(tabs[selected()]); });
+  reveal(tabs[selected()]);
+})();
+</script></body></html>

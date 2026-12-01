@@ -42,11 +42,12 @@ def main():
         return subprocess.run(["git", "-C", str(root), *argv], capture_output=True, timeout=30,
                               check=True).stdout
 
-    def commit_of(sha):
+    def commit_of(sha, quiet=False):
         try:
             return git("rev-parse", "-q", "--verify", f"{sha}^{{commit}}").decode().strip()
         except (OSError, subprocess.SubprocessError):
-            print(f"evidence-page: no commit {sha}", file=sys.stderr)
+            if not quiet:
+                print(f"evidence-page: no commit {sha}", file=sys.stderr)
             return None
 
     at = since = None
@@ -84,7 +85,7 @@ def main():
         try:
             default = subprocess.run([scripts / "default-branch"], capture_output=True, text=True,
                                      timeout=30, check=True).stdout.strip()
-            upstream = commit_of(f"origin/{default}") if default else None
+            upstream = commit_of(f"origin/{default}", quiet=True) if default else None
         except (OSError, subprocess.SubprocessError):
             upstream = None
         if upstream is None:

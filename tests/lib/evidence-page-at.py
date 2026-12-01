@@ -131,3 +131,19 @@ try:
 finally:
     process.terminate()
     process.wait(timeout=5)
+
+# A replay that conflicts with what the default branch brought in is a failed read, never a guess.
+subprocess.run([*git, "checkout", "-q", "--detach", main_moved], check=True)
+main_clashes = commit("main changes the same line", {"app.txt": "from main\n"})
+subprocess.run([*git, "update-ref", f"refs/remotes/origin/{default}", main_clashes], check=True)
+subprocess.run([*git, "checkout", "-q", "feature"], check=True)
+subprocess.run([*git, "merge", "-q", "--no-edit", "-X", "ours", main_clashes], check=True)
+clashed = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True,
+                         check=True).stdout.strip()
+
+process, url = serve("--at", clashed, "--since", approved)
+try:
+    assert get(url, "/since")[0] == 500
+finally:
+    process.terminate()
+    process.wait(timeout=5)

@@ -80,6 +80,7 @@ pub mod log;
 pub mod model;
 pub mod probe;
 pub mod readers;
+pub mod review;
 pub mod session;
 pub mod supervisor;
 pub mod sweeps;

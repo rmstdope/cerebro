@@ -950,6 +950,9 @@ pub fn linked_beads(beads: &[Bead]) -> Vec<LinkedBead> {
 /// (`cerebro--partition-beads`) builds them; a bead's input order is preserved within its bucket.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct WorkBuckets {
+    /// The shipping beads the navigator decides on, or approved at the head `ship` holds
+    /// (`review::review_of`, cb-zeih.6). Taken out of Claimed, which they would otherwise be in.
+    pub reviews: Vec<Bead>,
     pub claimed: Vec<Bead>,
     pub planned: Vec<Bead>,
     pub being_planned: Vec<Bead>,
@@ -1203,6 +1206,7 @@ pub fn partition_beads(beads: Vec<Bead>) -> WorkBuckets {
             continue;
         }
         match bead.status.as_str() {
+            "in_progress" if crate::review::review_of(&bead).is_some() => buckets.reviews.push(bead),
             "in_progress" => buckets.claimed.push(bead),
             "open" => {
                 if bead.labels.iter().any(|l| l == HUMAN_LABEL) {
@@ -2168,6 +2172,28 @@ mod tests {
     /// already exists: `human`, exact `planned` and an assignee all win over it, because the
     /// fleet view hands both cb-lz5 agents their bead by assignee and a bead must show under
     /// `Being planned` while one of them has it (cb-10d.2.2).
+    /// A shipping bead waiting on the navigator's implementation review, or approved at the head
+    /// `ship` holds, is drawn under *Needs your review* and not under Claimed (cb-zeih.6).
+    #[test]
+    fn partition_beads_puts_a_review_in_its_own_bucket() {
+        let head = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+        let waiting = Bead {
+            metadata: serde_json::json!({"ship_head": head}),
+            ..bead("cb-w", "in_progress", "feature", &["shipping", "impl:review"])
+        };
+        let approved = Bead {
+            metadata: serde_json::json!({"ship_head": head, "impl_approved": head}),
+            ..bead("cb-a", "in_progress", "feature", &["shipping"])
+        };
+        let shipping = Bead {
+            metadata: serde_json::json!({"ship_head": head}),
+            ..bead("cb-s", "in_progress", "feature", &["shipping"])
+        };
+        let buckets = partition_beads(vec![waiting.clone(), shipping.clone(), approved.clone()]);
+        assert_eq!(buckets.reviews, vec![waiting, approved]);
+        assert_eq!(buckets.claimed, vec![shipping]);
+    }
+
     #[test]
     fn partition_beads_puts_an_agreed_bead_in_its_own_bucket() {
         let beads = vec![

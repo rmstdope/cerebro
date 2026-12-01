@@ -348,7 +348,17 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     let tidy_worker = TidyWorker::spawn(paths.clone(), commands.clone());
     // An ELEVENTH for the ship sweep, which merges over the network (cb-tbrh).
     let ship_worker = ShipWorker::spawn(paths.clone(), commands.clone());
+    // A THIRTEENTH for the evidence pages `o` serves and opens (cb-zeih.6).
+    let evidence_servers = app::EvidenceServers::default();
+    let evidence_worker = app::EvidenceWorker::spawn(
+        paths.clone(),
+        Programs::default(),
+        commands.clone(),
+        evidence_servers.clone(),
+    );
     let workers = Workers {
+        evidence: evidence_worker,
+        evidence_servers: ServedEvidence(evidence_servers),
         tidy: tidy_worker,
         ship: ship_worker,
         fleet: fleet_worker,
@@ -1853,6 +1863,20 @@ struct Workers {
     write: WriteWorker,
     tidy: TidyWorker,
     ship: ShipWorker,
+    evidence: app::EvidenceWorker,
+    #[allow(dead_code)] // held for its `Drop` alone
+    evidence_servers: ServedEvidence,
+}
+
+/// The evidence pages `o` started, killed when the view's workers are dropped on the way out.
+struct ServedEvidence(app::EvidenceServers);
+
+impl Drop for ServedEvidence {
+    fn drop(&mut self) {
+        if let Ok(mut held) = self.0.lock() {
+            held.clear();
+        }
+    }
 }
 
 /// The whole loop, generic over its terminal and its event source so the cases below can drive it
@@ -2098,6 +2122,12 @@ where
         if let Some(result) = workers.ship.poll() {
             settle_ship(app, &mut state.logger, result, clock());
         }
+        if let Some(Ok(answer)) = workers.evidence.poll() {
+            if !answer.opened {
+                state.logger.error("evidence", &format!("evidence-page {} did not open", answer.id), clock());
+                app.evidence_failed(answer.id);
+            }
+        }
         // History fails apart from the two panes as well: a script that would not run says
         // nothing about the fleet or the board, and its only sign on screen is the red word
         // beside its own header. The `Display` already carries the cause, so this is `work`'s
@@ -2171,11 +2201,15 @@ where
                 // submit receives four pasted lines as one block rather than submitting the
                 // first of them. With no live focused session there is nobody to give it to.
                 Event::Paste(text) => {
-                    app.decisions.paste(&text);
-                    if let Some(name) = app.selected.clone() {
-                        if app.session_has_keyboard() {
-                            state.host.scroll(&name, isize::MIN);
-                            state.host.send(&name, &session::paste_bytes(&text));
+                    if let Some(editor) = app.review_editor.as_mut() {
+                        editor.paste(&text);
+                    } else {
+                        app.decisions.paste(&text);
+                        if let Some(name) = app.selected.clone() {
+                            if app.session_has_keyboard() {
+                                state.host.scroll(&name, isize::MIN);
+                                state.host.send(&name, &session::paste_bytes(&text));
+                            }
                         }
                     }
                 }
@@ -2279,6 +2313,12 @@ fn route_key(
         app.clear_notice();
         app.quit_refusal = None;
         return AppAction::None;
+    }
+    // The send-back comment owns the keyboard while it is open (cb-zeih.6): `F2` sends only
+    // here, and Enter is a new line rather than anything the Work pane would do with it.
+    if app.review_editor.is_some() {
+        let action = app.on_editor_key(key).unwrap_or(AppAction::None);
+        return begin_review(action, app, state, config, now);
     }
     if let Some(prompt) = app.confirm.take() {
         app.notice = None;
@@ -2401,6 +2441,15 @@ fn route_key(
     if key.modifiers.difference(crossterm::event::KeyModifiers::SHIFT).is_empty()
         && app.focus == app::PaneFocus::Work
     {
+        // `o`, `v` and `r` on a review row (cb-zeih.6); on any other row they fall through.
+        if key.modifiers.is_empty() && app.selected_review().is_some() {
+            if matches!(key.code, KeyCode::Char('o' | 'v' | 'r')) {
+                app.clear_notice();
+            }
+            if let Some(action) = app.on_review_key(key) {
+                return action;
+            }
+        }
         // cb-10d.5: unmodified `a` only, checked explicitly under this SHIFT-tolerant block.
         if key.modifiers.is_empty() && key.code == KeyCode::Char('a') {
             app.clear_notice();
@@ -2547,7 +2596,40 @@ fn carry_out(
             app.begin_write(&request, &config.programs.bd);
             AppAction::Write(request)
         }
+        app::Prompt::Approve { id, head, .. } => {
+            let action = app.confirm_approval(id, head);
+            begin_review(action, app, state, config, now)
+        }
     }
+}
+
+/// A review decision on its way to the write worker: the `review` line, written before the
+/// command runs as `priority`'s is, then the dim `Saving decision for <id>...` line. Any other
+/// action passes through untouched.
+fn begin_review(
+    action: AppAction,
+    app: &mut App,
+    state: &mut LoopState,
+    config: &LoopConfig,
+    now: DateTime<Utc>,
+) -> AppAction {
+    if let AppAction::Write(request @ app::WriteRequest::Review { id, head, decision }) = &action {
+        let decision = match decision {
+            cerebro_tui::review::ReviewDecision::Approve => "approve",
+            cerebro_tui::review::ReviewDecision::SendBack { .. } => "send-back",
+        };
+        state.logger.write(
+            log::Event::Review,
+            now,
+            &[
+                ("bead", serde_json::Value::from(id.as_str())),
+                ("head", serde_json::Value::from(head.as_str())),
+                ("decision", serde_json::Value::from(decision)),
+            ],
+        );
+        app.begin_write(request, &config.programs.bd);
+    }
+    action
 }
 
 /// Build the `Situation`, ask `lifecycle`, and carry out what it said.
@@ -2857,6 +2939,12 @@ fn dispatch(
             // (cb-10d.1), and neither is `on_tick` or `finish_write`. This is what would catch a
             // third producer.
             debug_assert_eq!(answered, AppAction::None);
+        }
+    }
+    if let AppAction::OpenEvidence { id, head, since } = &action {
+        let request = app::EvidenceRequest { id: id.clone(), head: head.clone(), since: since.clone() };
+        if !workers.evidence.request_with(request) {
+            app.evidence_failed(id.clone());
         }
     }
     let now = Instant::now();
@@ -3584,6 +3672,60 @@ mod main_tests {
         assert_eq!(app.decisions.notice, Some(cerebro_tui::team_decisions::Notice::Approved));
     }
 
+    /// The review keys (cb-zeih.6): `v` asks, `n` saves nothing, `y` approves that head; `r` opens
+    /// an editor that takes every key - `q` and Enter included - until F2 sends it.
+    #[test]
+    fn the_review_keys_approve_on_yes_and_send_a_comment_on_f2() {
+        let head = "b2c3d4e5f60718293a4b5c6d7e8f901234567890";
+        let mut bead: cerebro_tui::model::Bead = serde_json::from_value(serde_json::json!({
+            "id": "cb-1", "title": "t", "status": "in_progress", "issue_type": "task",
+            "labels": ["shipping", "impl:review"], "priority": 2, "updated_at": null,
+            "assignee": "ship",
+            "metadata": { "ship_head": head, "impl_evidence": "yes" },
+        }))
+        .unwrap();
+        bead.external_ref = None;
+        let config = test_config();
+        let mut app = App::new();
+        app.finish_work_refresh(
+            Ok(cerebro_tui::model::WorkBuckets { reviews: vec![bead], ..Default::default() }),
+            Utc::now(),
+        );
+        app.focus = cerebro_tui::app::PaneFocus::Work;
+        app.work_cursor = Some(cerebro_tui::app::WorkCursor::Bead("cb-1".into()));
+        let mut state = test_state();
+        let mut press = |app: &mut App, code| {
+            route_key(KeyEvent::new(code, crossterm::event::KeyModifiers::NONE), app, &mut state, &config, 10, Utc::now())
+        };
+
+        press(&mut app, KeyCode::Char('v'));
+        assert!(app.confirm.is_some());
+        assert_eq!(press(&mut app, KeyCode::Char('n')), AppAction::None);
+        assert!(app.confirm.is_none() && app.writes_requested == 0, "n saves nothing");
+
+        press(&mut app, KeyCode::Char('v'));
+        let approve = press(&mut app, KeyCode::Char('y'));
+        assert!(
+            matches!(&approve, AppAction::Write(cerebro_tui::app::WriteRequest::Review {
+                head: h, decision: cerebro_tui::review::ReviewDecision::Approve, ..
+            }) if h == head),
+            "{approve:?}"
+        );
+
+        press(&mut app, KeyCode::Char('r'));
+        for code in [KeyCode::Char('q'), KeyCode::Enter, KeyCode::Char('b')] {
+            assert_eq!(press(&mut app, code), AppAction::None);
+        }
+        assert!(!app.quit, "q is a letter in the comment");
+        let send = press(&mut app, KeyCode::F(2));
+        assert!(
+            matches!(&send, AppAction::Write(cerebro_tui::app::WriteRequest::Review {
+                decision: cerebro_tui::review::ReviewDecision::SendBack { comment }, ..
+            }) if comment == "q\nb"),
+            "{send:?}"
+        );
+    }
+
     /// A decision that cannot be written records nothing and keeps the request and its note.
     #[test]
     fn a_request_that_cannot_be_sent_keeps_the_note() {
@@ -3719,6 +3861,7 @@ mod main_tests {
                 // iteration of every case here, so a default `gh` would keep these tests off the
                 // network only by the accident of an unspawnable cwd (review finding 1).
                 gh: "/nonexistent/gh".into(),
+                opener: "/nonexistent/open".into(),
             },
         )
     }
@@ -3768,6 +3911,13 @@ mod main_tests {
             write: write_worker(),
             tidy: tidy_worker(),
             ship: ShipWorker::spawn(nowhere().0, Arc::new(RealCommands)),
+            evidence: cerebro_tui::app::EvidenceWorker::spawn(
+                nowhere().0,
+                nowhere().1,
+                Arc::new(RealCommands),
+                Default::default(),
+            ),
+            evidence_servers: ServedEvidence(Default::default()),
         }
     }
 

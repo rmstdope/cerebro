@@ -1,0 +1,132 @@
+<!doctype html>
+<!--
+  The house frame of a detailed drawing (cb-buko; the agreed look is docs/ui/cb-buko-tabs.html and
+  cb-buko-states.html). scripts/ux-sheet fills the two marker lines below; nothing else writes here.
+  Every class starts with `ux-' and only `body' is styled by element, so what is drawn inside a tab
+  keeps the product's own look.
+-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How do you open Team decisions from a live session? · Opening Team decisions while a live session has keyboard focus</title>
+<style>
+  body{margin:0;padding:1px 8px;background:#f4f4f5}
+  .ux-page{max-width:980px;margin:14px auto 30px;background:#fff;border:1px solid #e4e4e7;border-radius:10px}
+  .ux-head,.ux-tabs,.ux-intro{font-family:system-ui,-apple-system,sans-serif;line-height:normal;text-align:left;color:#18181b}
+  .ux-head{padding:14px 16px 0}
+  .ux-work{font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:.04em}
+  .ux-heading{margin:2px 0 10px;font-size:19px}
+  .ux-tabrow{position:relative}
+  .ux-tabrow::before,.ux-tabrow::after{content:"";position:absolute;top:0;bottom:1px;width:44px;pointer-events:none;opacity:0}
+  .ux-tabrow::before{left:0;background:linear-gradient(to left,rgba(255,255,255,0),#fff)}
+  .ux-tabrow::after{right:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}
+  .ux-tabrow.ux-more-left::before,.ux-tabrow.ux-more-right::after{opacity:1}
+  .ux-tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e7;padding:0 16px;overflow-x:auto}
+  .ux-tab{flex:none;border:0;border-radius:0;background:none;margin:0;font:inherit;font-size:14px;padding:8px 12px;color:#52525b;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+  .ux-tab[aria-selected="true"]{color:#18181b;border-bottom-color:#7c3aed;font-weight:600}
+  .ux-tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;font-weight:600}
+  .ux-rec{background:#ede9fe;color:#5b21b6}
+  .ux-agreed{background:#dcfce7;color:#166534}
+  .ux-panel[hidden]{display:none!important}
+  .ux-intro{padding:12px 16px 4px}
+  .ux-name{margin:0;font-size:16px}
+  .ux-cost{margin:3px 0 0;font-size:13px;color:#52525b}
+  .ux-why{margin:3px 0 0;font-size:13px;color:#5b21b6}
+  .ux-draw{padding:12px 16px 16px}
+</style></head><body>
+
+<style>body{font-family:system-ui,sans-serif;color:#222} svg{width:100%;height:auto}.frame{fill:#fffef9;stroke:#222;stroke-width:3}.bar{fill:#eee}.blue{fill:#dceeff;stroke:#1971c2;stroke-width:4}.ink{font:24px system-ui,sans-serif;fill:#222}.small{font:19px system-ui,sans-serif;fill:#333}.red{font:21px system-ui,sans-serif;fill:#c92a2a}</style>
+<div class="ux-page">
+<header class="ux-head">
+<div class="ux-work">Opening Team decisions while a live session has keyboard focus</div>
+<h1 class="ux-heading">How do you open Team decisions from a live session?</h1>
+</header>
+<div class="ux-tabrow"><div class="ux-tabs" role="tablist">
+<button type="button" class="ux-tab" role="tab" data-ux-tab="A" id="ux-tab-A" aria-controls="ux-panel-A" aria-selected="true" tabindex="0">A — A — open directly with F4<span class="ux-tag ux-rec">Recommended</span><span class="ux-tag ux-agreed">Agreed</span></button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="B" id="ux-tab-B" aria-controls="ux-panel-B" aria-selected="false" tabindex="-1">B — B — go to Fleet, then press D</button>
+</div></div>
+<section class="ux-panel" role="tabpanel" id="ux-panel-A" aria-labelledby="ux-tab-A">
+<div class="ux-intro">
+<h2 class="ux-name">A — A — open directly with F4<span class="ux-tag ux-rec">Recommended</span><span class="ux-tag ux-agreed">Agreed</span></h2>
+<p class="ux-cost">F4 no longer reaches the live session.</p>
+<p class="ux-why">Recommended: Opens in one step and leaves D available as ordinary agent input.</p>
+</div>
+<div class="ux-draw">
+<svg viewBox="0 0 760 390" role="img" aria-label="A live session with F4 opening Team decisions directly">
+  <rect class="frame" x="30" y="24" width="700" height="330" rx="8"/>
+  <rect class="bar" x="30" y="24" width="700" height="48" rx="8"/>
+  <text class="ink" x="52" y="56">Live session · focus stays with the agent</text>
+  <text class="small" x="58" y="112">$ build is running…</text>
+  <text class="small" x="58" y="154">Type D here → the agent receives D</text>
+  <rect class="blue" x="48" y="205" width="664" height="56" rx="6"/>
+  <text class="ink" x="64" y="241">F1 Fleet   F2 Work   F3 Session   F4 Team decisions</text>
+  <text class="red" x="58" y="304">F4 opens the decision list; Esc returns here.</text>
+  <text class="red" x="58" y="334">The agent no longer receives F4.</text>
+</svg>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-B" aria-labelledby="ux-tab-B" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">B — B — go to Fleet, then press D</h2>
+<p class="ux-cost">Takes two keys and moves focus away from the live session.</p>
+</div>
+<div class="ux-draw">
+<svg viewBox="0 0 760 390" role="img" aria-label="F1 leaves the live session for Fleet, where D opens Team decisions">
+  <rect class="frame" x="30" y="24" width="700" height="330" rx="8"/>
+  <rect class="bar" x="30" y="24" width="700" height="48" rx="8"/>
+  <text class="ink" x="52" y="56">Step 1 · press F1 to leave the live session</text>
+  <rect class="blue" x="50" y="91" width="210" height="72" rx="6"/>
+  <text class="ink" x="74" y="135">Fleet · focus</text>
+  <rect class="frame" x="280" y="91" width="430" height="72" rx="6"/>
+  <text class="small" x="302" y="135">Live session · still running</text>
+  <text class="ink" x="58" y="209">Step 2 · press D</text>
+  <rect class="blue" x="50" y="228" width="660" height="58" rx="6"/>
+  <text class="ink" x="70" y="266">Team decisions opens from Fleet</text>
+  <text class="red" x="58" y="322">D stays ordinary input while the session has focus.</text>
+</svg>
+</div>
+</section>
+</div>
+<script>
+// Tabs: one panel on screen, the left and right arrow keys move between them, nothing persists.
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.ux-tabs > .ux-tab'));
+  if (!tabs.length) return;
+  var row = tabs[0].parentNode, wrap = row.parentNode;
+  function selected(){ return tabs.findIndex(function(t){ return t.getAttribute('aria-selected') === 'true'; }); }
+  // A faded edge on whichever side has tabs out of view.
+  function fade(){
+    wrap.classList.toggle('ux-more-left', row.scrollLeft > 1);
+    wrap.classList.toggle('ux-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  }
+  // Scrolls the row alone: scrollIntoView would move the page too.
+  function reveal(tab){
+    var t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 16;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 16;
+    fade();
+  }
+  function select(i){
+    tabs.forEach(function(t, n){
+      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.tabIndex = n === i ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = n !== i;
+    });
+    reveal(tabs[i]);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener('click', function(){ select(i); }); });
+  document.addEventListener('keydown', function(e){
+    var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // A control a drawing carries (a field, a button, a slider) keeps its own arrows.
+    if (e.target.closest && e.target.closest('.ux-draw')) return;
+    e.preventDefault();
+    var focused = tabs.indexOf(document.activeElement) >= 0;
+    var i = (selected() + step + tabs.length) % tabs.length;
+    select(i);
+    if (focused) tabs[i].focus({preventScroll: true});
+  });
+  row.addEventListener('scroll', fade);
+  window.addEventListener('resize', fade);
+  window.addEventListener('load', function(){ reveal(tabs[selected()]); });
+  reveal(tabs[selected()]);
+})();
+</script></body></html>

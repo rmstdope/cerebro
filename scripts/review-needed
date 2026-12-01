@@ -23,6 +23,7 @@ fi
 
 commit="$(git rev-parse --verify "$3^{commit}" 2>/dev/null)" || fail "invalid commit $3"
 default="$("$here/default-branch")" || fail "cannot determine default branch"
+# origin/<default> is not fetched here: a stale ref only widens the diff, which errs towards review.
 base="$(git merge-base "$commit" "origin/$default")" || fail "cannot determine diff base"
 paths="$("$here/project-conf" critical_paths 2>/dev/null)" || fail "cannot read critical_paths"
 lines="$("$here/project-conf" critical_lines 2>/dev/null)" || fail "cannot read critical_lines"
@@ -45,8 +46,9 @@ while IFS= read -r -d '' path; do
   if [[ -n "$paths" && "$path" =~ $paths ]]; then echo yes; exit 0; fi
 done < "$scratch/paths"
 if [[ -n "$lines" ]]; then
-  git diff --no-renames --numstat -z "$base" "$commit" > "$scratch/numstat" || fail "cannot count changed lines"
-  count="$(awk -v RS='\0' -F '\t' '{ if ($1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/) n += $1 + $2 } END { printf "%.0f", n }' "$scratch/numstat")"
+  # One line per file: not -z, whose NUL records BSD awk cannot split.
+  git diff --no-renames --numstat "$base" "$commit" > "$scratch/numstat" || fail "cannot count changed lines"
+  count="$(awk -F '\t' '{ if ($1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/) n += $1 + $2 } END { printf "%.0f", n }' "$scratch/numstat")"
   if awk -v n="$count" -v limit="$lines" 'BEGIN { exit !(n > limit) }'; then echo yes; exit 0; fi
 fi
 echo no

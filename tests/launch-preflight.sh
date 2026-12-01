@@ -441,11 +441,43 @@ out="$(run_preflight "$c" producer Cyclops 2>&1)" || status=$?
 [[ "$(cat "$c/.cerebro/project.conf")" == "$before" ]] || fail "old setting: refusal changed settings"
 pass "even an empty old setting is refused without editing it"
 
+printf 'gate_fast make check\nnavigator_gates=plan\nplan_review none\nimpl_review none\n' > "$c/.cerebro/project.conf"
+status=0
+out="$(run_preflight "$c" producer Cyclops 2>&1)" || status=$?
+[[ $status -eq 2 && "$out" == *"navigator_gates is no longer supported."* ]] \
+  || fail "old setting written key=value: expected migration refusal: $out"
+pass "an old setting written key=value is refused too"
+
+# The navigator's fix, committed upstream while the shared checkout still carries the old
+# setting, is what a builder launch reads: the refresh comes first.
+c="$(make_consumer gatesfixed)"
+printf 'gate_fast make check\nnavigator_gates merge\n' > "$c/.cerebro/project.conf"
+git_q -C "$c" add .cerebro/project.conf && git_q -C "$c" commit -m old && git_q -C "$c" push origin HEAD
+up="$work_dir/gatesfixed-up"
+git_q -C "$up" pull --ff-only
+printf 'gate_fast make check\nplan_review=none\nimpl_review = all\n' > "$up/.cerebro/project.conf"
+git_q -C "$up" commit -am fixed && git_q -C "$up" push origin HEAD
+run_preflight "$c" producer Cyclops || fail "fixed upstream: expected the refreshed settings to launch"
+[[ "$(head_of "$c")" == "$(origin_head_of "$c")" ]] || fail "fixed upstream: checkout not refreshed"
+pass "a migration committed upstream is read after the refresh, in either key=value spelling"
+
 printf 'gate_fast make check\nplan_review typo\nimpl_review none\n' > "$c/.cerebro/project.conf"
 status=0
 out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
 [[ $status -eq 2 && "$out" == *"plan_review"* ]] || fail "invalid preference: expected refusal: $out"
 pass "a bugfixer is refused under an invalid review preference"
+
+printf 'gate_fast make check\nplan_review none\nimpl_review critical\ncritical_lines many\n' > "$c/.cerebro/project.conf"
+status=0
+out="$(run_preflight "$c" producer Cyclops 2>&1)" || status=$?
+[[ $status -eq 2 && "$out" == *"critical_lines"* ]] || fail "invalid line limit: expected refusal: $status $out"
+printf 'gate_fast make check\nplan_review none\nimpl_review critical\ncritical_paths ^src/(\n' > "$c/.cerebro/project.conf"
+status=0
+out="$(run_preflight "$c" producer Cyclops 2>&1)" || status=$?
+[[ $status -eq 2 && "$out" == *"critical_paths"* ]] || fail "invalid critical path: expected refusal: $status $out"
+printf 'gate_fast make check\nplan_review none\nimpl_review critical\ncritical_paths ^src/\ncritical_lines 400\n' > "$c/.cerebro/project.conf"
+run_preflight "$c" producer Cyclops || fail "valid critical settings: expected exit 0"
+pass "invalid critical settings refuse a builder at launch, valid ones launch"
 
 run_preflight "$c" ux Xavier || fail "invalid preferences, ux: expected exit 0"
 pass "a UX agent is never checked against builder review preferences"

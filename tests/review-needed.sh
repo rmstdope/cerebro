@@ -34,6 +34,17 @@ printf 'plan_review all\nimpl_review critical\ncritical_lines 1\n' > "$c/.cerebr
 [[ "$(answer plan cb-x)" == yes && "$(answer impl cb-x "$head")" == yes ]] || fail "all plans and line threshold"
 printf 'plan_review none\nimpl_review critical\ncritical_lines 2\n' > "$c/.cerebro/project.conf"
 [[ "$(answer plan cb-x)" == no && "$(answer impl cb-x "$head")" == no ]] || fail "threshold is strict"
+printf 'a\nb\n' > "$c/two.txt"
+printf '\0\1\2' > "$c/blob.bin"
+git_q -C "$c" add two.txt blob.bin
+git_q -C "$c" commit -q -m more
+both="$(git -C "$c" rev-parse HEAD)"
+printf 'plan_review none\nimpl_review critical\ncritical_lines 3\n' > "$c/.cerebro/project.conf"
+[[ "$(answer impl cb-x "$both")" == yes ]] || fail "lines are summed across every changed file"
+printf 'plan_review none\nimpl_review critical\ncritical_lines 4\n' > "$c/.cerebro/project.conf"
+[[ "$(answer impl cb-x "$both")" == no ]] || fail "a binary file adds no lines"
+printf 'plan_review none\nimpl_review critical\ncritical_paths \\.bin$\n' > "$c/.cerebro/project.conf"
+[[ "$(answer impl cb-x "$both")" == yes ]] || fail "a binary file still matches a critical path"
 printf 'plan_review none\nimpl_review all\n' > "$c/.cerebro/project.conf"
 [[ "$(answer impl cb-x "$head")" == yes ]] || fail "all implementation reviews"
 if answer impl missing "$head" >/dev/null 2>&1; then fail "failed board read must not return a decision"; fi

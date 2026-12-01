@@ -108,8 +108,17 @@ lookup() {
     line="${line%%#*}"
     read -r k rest <<<"$line"
     [[ -n "$k" ]] || continue
+    # Review migration examples use `key = value`; accept that spelling, with or without the
+    # spaces, as well as `key value`.
+    case "$key" in
+      plan_review|impl_review|critical_paths|critical_lines)
+        if [[ "$k" == "$key="* ]]; then
+          rest="=${k#"$key="}${rest:+ $rest}"
+          k="$key"
+        fi
+        ;;
+    esac
     if [[ "$k" == "$key" ]]; then
-      # Review migration examples use `key = value`; accept that spelling as well as `key value`.
       case "$key:$rest" in
         plan_review:=*|impl_review:=*|critical_paths:=*|critical_lines:=*)
           rest="${rest#=}"

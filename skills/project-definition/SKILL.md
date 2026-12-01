@@ -115,6 +115,7 @@ derivation:
 | `app_paths` | topic 3 — a regex over the paths the audience could see, proposed from the layout the stack implies |
 | `gate_fast`, `gate_full` | topic 3; the same command when the project has one |
 | `install` | topic 3; omitted with a comment when there is nothing to install |
+| `plan_review`, `impl_review`, `critical_paths`, `critical_lines` | asked here, never proposed: read the choices from `templates/project.conf` and let the navigator choose; a builder refuses to start without the first two, and the last two may be left empty |
 | `verification none` | when topic 1 said library, harness or build tool — nothing in it can be verified by looking |
 
 **Write every absent key as a comment saying why.**

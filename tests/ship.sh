@@ -602,8 +602,7 @@ for args in "--drawing" "--drawing Xavier cb-x 7 $head" "--drawing ship cb-x 7 $
 done
 pass "a malformed drawing hand-over exits 2"
 
-# The merge gate is declared here: it is the navigator's say over builders' merges, not drawings.
-shared; ux_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; hand_drawing
+shared; ux_board; swept_now; hand_drawing
 [[ $status -eq 0 ]] || fail "the drawing hand-over exited $status: $err"
 [[ "$(bead .assignee)" == ship && "$(bead .status)" == open ]] || fail "the bead is not open and held by ship: $(cat "$stub/board.json")"
 has mockup:shipping || fail "no mockup:shipping label"
@@ -614,7 +613,7 @@ has mockup:shipping || fail "no mockup:shipping label"
 [[ -e "$stub/pushed" ]] || fail "the board was not pushed"
 rm "$stub/pushed"; hand_drawing
 [[ $status -eq 0 && -e "$stub/pushed" ]] || fail "a repeated drawing hand-over did not just push: $status $err"
-pass "a drawing hand-over, merge gate or not, writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
+pass "a drawing hand-over writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
 
 drawing_refused() {
   hand_drawing
@@ -647,10 +646,6 @@ gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the drawing m
 [[ -z "$(git -C "$origin" branch --list cb-x-thing)" ]] || fail "the drawing's remote branch was left"
 [[ -e "$stub/pushed" ]] || fail "the record was not pushed"
 pass "a green drawing is merged, and only then marked agreed for a producer"
-
-fresh; drawing; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; sweep
-[[ "$out" == "merged cb-x #7" ]] || fail "the merge gate is for builders' merges, not drawings: $out"
-pass "the merge gate does not hold a drawing"
 
 # The builder cases above prove each reason to hand a pull request back; one shows what a drawing's
 # hand-back does instead.

@@ -14,12 +14,12 @@ button{background:white;border:1px solid #1971c2;padding:8px 12px;color:#145da0;
 .menu-button,.menu-list{display:none}.menu-list{flex-direction:column;gap:4px;max-height:60vh;overflow:auto;background:white;border:1px solid #aaa;padding:10px;margin-top:8px}
 .panel,.card{border:1px solid #aaa;padding:12px;overflow-wrap:anywhere}.panel{margin-bottom:12px}.decision{border-left:4px solid #1971c2}.gap,.empty,.error{border-left:4px solid #c92a2a}
 .card{margin:8px 0}.card p{white-space:pre-wrap}.source{display:inline-block;background:#e8f2fb;color:#145da0;padding:2px 8px;font-size:14px;font-weight:600}
-section,h2,h3{scroll-margin-top:180px}.group{margin:24px 0}.section{margin:16px 0} h2,h3{margin:0 0 8px}
+section,h2,h3{scroll-margin-top:calc(var(--guide-height, 0px) + 8px)}.group{margin:24px 0}.section{margin:16px 0} h2,h3{margin:0 0 8px}
 .empty,.error{background:#fff8f8;padding:12px}.notice,.loading{border-left:4px solid #1971c2;background:#e8f2fb;padding:12px;margin:16px 0}
 table{border-collapse:collapse;max-width:100%;display:block;overflow-x:auto} th,td{border:1px solid #aaa;padding:6px;text-align:left;overflow-wrap:anywhere}
 img{max-width:100%;height:auto}.bar{display:inline-block;background:#1971c2;height:1em;max-width:100%}
 [hidden]{display:none!important}
-@media(max-width:640px){.links{display:none}.menu-button{display:inline-block}.menu-list.open{display:flex}main{padding:14px}section,h2,h3{scroll-margin-top:100px}}
+@media(max-width:640px){.links{display:none}.menu-button{display:inline-block}.menu-list.open{display:flex}main{padding:14px}}
 </style>
 </head>
 <body>
@@ -120,7 +120,11 @@ function heading(id, title, level) {
 }
 function closeMenu(focus) {
   $("menu-list").classList.remove("open"); $("menu-button").setAttribute("aria-expanded","false");
+  guideHeight();
   if (focus) $("menu-button").focus();
+}
+function guideHeight() {
+  document.documentElement.style.setProperty("--guide-height", `${document.querySelector("nav").offsetHeight}px`);
 }
 function setCurrent(id) {
   if (!sections.some(s => s[0] === id)) return;
@@ -171,7 +175,7 @@ async function load() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const raw = await response.text(), data = JSON.parse(raw);
     if (!valid(data)) throw new Error("invalid evidence");
-    render(data); snapshot = raw; $("notice").hidden = true; $("report").hidden = false; $("loading").hidden = true;
+    render(data); snapshot = raw; $("notice").hidden = true; $("report").hidden = false; $("loading").hidden = true; guideHeight();
     if (location.hash && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView();
   } catch (error) {
     console.error("Evidence could not be read:",error);
@@ -204,6 +208,7 @@ window.addEventListener("scroll",() => {
   setCurrent(visible);
 }, {passive:true});
 window.addEventListener("focus",checkNew);
+window.addEventListener("resize",guideHeight);
 $("retry").addEventListener("click",load);
 $("reload").addEventListener("click",() => location.reload());
 setInterval(checkNew,15000);

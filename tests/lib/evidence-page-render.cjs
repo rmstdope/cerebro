@@ -65,7 +65,7 @@ async function main() {
     assert.equal(await menu.getAttribute("aria-expanded"), "false");
     await page.reload();
     await page.getByRole("heading", { name: "A change" }).waitFor();
-    assert.match(await menu.textContent(), /Security/);
+    await page.waitForFunction(() => document.querySelector("#menu-button").textContent.includes("Security"));
     response = { ...evidence, title: "New title" };
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.getByText("New evidence is available.").waitFor();
@@ -77,9 +77,10 @@ async function main() {
     response = evidence;
     await page.getByRole("button", { name: "Try again" }).click();
     await page.getByRole("heading", { name: "A change" }).waitFor();
-    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.setViewportSize({ width: 700, height: 900 });
     const wide = page.locator("#wide-links");
     await wide.getByRole("link", { name: "Architecture", exact: true }).click();
+    assert.equal(await page.evaluate(() => document.querySelector("#architecture").getBoundingClientRect().top >= document.querySelector("nav").getBoundingClientRect().bottom), true);
     await wide.getByRole("link", { name: "Security", exact: true }).click();
     await page.goBack();
     assert.equal(await page.evaluate(() => location.hash), "#architecture");

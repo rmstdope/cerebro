@@ -2140,7 +2140,7 @@ where
         }
         if let Some(Ok(answer)) = workers.evidence.poll() {
             if !answer.opened {
-                state.logger.error("evidence", &format!("evidence-page {} did not open", answer.id), clock());
+                state.logger.error("evidence", &format!("the evidence page for {} did not open", answer.id), clock());
                 app.evidence_failed(answer.id);
             }
         }
@@ -2964,8 +2964,8 @@ fn dispatch(
             debug_assert_eq!(answered, AppAction::None);
         }
     }
-    if let AppAction::OpenEvidence { id, head, since } = &action {
-        let request = app::EvidenceRequest { id: id.clone(), head: head.clone(), since: since.clone() };
+    if let AppAction::OpenEvidence { id, page } = &action {
+        let request = app::EvidenceRequest { id: id.clone(), page: page.clone() };
         if !workers.evidence.request_with(request) {
             app.evidence_failed(id.clone());
         }

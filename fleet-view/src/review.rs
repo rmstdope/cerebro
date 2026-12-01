@@ -5,10 +5,14 @@
 //! decides, and merges only once `metadata.impl_approved` names the head it would merge
 //! (`ship_head`). `scripts/impl-review` writes either decision. Every sentence the navigator reads
 //! about a review is spelled once, here.
+//!
+//! An epic waits here too (cb-zeih.9): the close walk labels it `epic:review` instead of closing
+//! it, and the navigator approves or sends it back on the page `scripts/epic-review-page` serves,
+//! never from the view.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::labels::{IMPL_REVIEW_LABEL, SHIP_LABEL};
+use crate::labels::{EPIC_REVIEW_LABEL, IMPL_REVIEW_LABEL, SHIP_LABEL};
 use crate::model::Bead;
 
 pub const SECTION: &str = "Needs your review";
@@ -26,6 +30,9 @@ pub const APPROVE: &str = "v approve";
 pub const SEND_BACK: &str = "r send back";
 pub const SEND_KEY: &str = "F2 Send";
 pub const CANCEL_KEY: &str = "Esc Cancel";
+pub const EPIC_EVIDENCE: &str = "Evidence for the whole epic";
+pub const OPEN_EPIC: &str = "o Review evidence";
+pub const EPIC_DECIDED_THERE: &str = "Approve or send back from the review page.";
 
 /// The seven characters of a commit the navigator reads.
 pub fn short(sha: &str) -> &str {
@@ -81,6 +88,8 @@ pub enum ReviewState {
     Changed { approved: String },
     /// Approved at the head `ship` holds: nothing to decide, waiting to merge.
     Approved,
+    /// An open epic waiting on the review of its rolled-up evidence, decided on its own page.
+    Epic,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,6 +122,7 @@ impl Review {
             ReviewState::Decide => "review",
             ReviewState::Changed { .. } => "changed",
             ReviewState::Approved => "approved",
+            ReviewState::Epic => "epic review",
         }
     }
 }
@@ -126,6 +136,15 @@ fn sha(value: Option<&serde_json::Value>) -> Option<String> {
 /// This bead's review, or `None` when it is not waiting on the navigator nor approved by them at
 /// the head `ship` holds. A merged bead is closed, so it leaves the section by its status.
 pub fn review_of(bead: &Bead) -> Option<Review> {
+    if bead.issue_type == "epic" {
+        let waiting = bead.status == "open" && bead.labels.iter().any(|l| l == EPIC_REVIEW_LABEL);
+        return waiting.then(|| Review {
+            id: bead.id.clone(),
+            head: String::new(),
+            state: ReviewState::Epic,
+            evidence_ready: true,
+        });
+    }
     if bead.status != "in_progress" || !bead.labels.iter().any(|l| l == SHIP_LABEL) {
         return None;
     }
@@ -302,6 +321,29 @@ mod tests {
             let b = Bead { status: status.into(), ..bead(&labels, metadata.clone()) };
             assert_eq!(review_of(&b), None, "{labels:?} {metadata} {status}");
         }
+    }
+
+    /// An open epic labelled `epic:review` waits on the navigator's review of its rolled-up
+    /// evidence (cb-zeih.9): no head and no evidence flag of its own, since the page reads both.
+    #[test]
+    fn an_open_epic_waiting_on_its_review_is_an_epic_review() {
+        let epic = |status: &str, labels: &[&str]| Bead {
+            status: status.into(),
+            issue_type: "epic".into(),
+            assignee: None,
+            ..bead(labels, json!({}))
+        };
+        let review = review_of(&epic("open", &["epic:review"])).unwrap();
+        assert_eq!(
+            review,
+            Review { id: "cb-123".into(), head: String::new(), state: ReviewState::Epic, evidence_ready: true }
+        );
+        assert_eq!(review.suffix(), "epic review");
+        assert_eq!(review.since(), None);
+        assert_eq!(review_of(&epic("open", &[])), None);
+        assert_eq!(review_of(&epic("closed", &["epic:review"])), None);
+        let feature = Bead { status: "open".into(), ..bead(&["epic:review"], json!({})) };
+        assert_eq!(review_of(&feature), None, "only an epic waits on an epic review");
     }
 
     #[test]

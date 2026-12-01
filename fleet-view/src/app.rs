@@ -1085,6 +1085,8 @@ pub enum ReviewTone {
     Error,
     /// Approved, waiting to merge.
     Good,
+    /// A key that acts on the row, drawn as the review keys are.
+    Keys,
     /// The comment being written.
     Comment,
 }
@@ -1651,6 +1653,10 @@ fn review_detail(app: &App, review: &review::Review, stale: bool) -> Vec<WorkBod
         return body;
     }
     match &review.state {
+        review::ReviewState::Epic => {
+            body.push(line(review::EPIC_EVIDENCE.to_string(), ReviewTone::Detail));
+            body.push(line(review::OPEN_EPIC.to_string(), ReviewTone::Keys));
+        }
         review::ReviewState::Approved => {
             body.push(line(review::approved(&review.head), ReviewTone::Good));
             body.push(line(review::NO_DECISION.to_string(), ReviewTone::Dim));
@@ -2001,9 +2007,9 @@ pub enum AppAction {
     /// Append this decision to the rule-decisions log, then hand the result to
     /// `DecisionsView::recorded` (cb-zeih.1). `App` writes no file; `main` does.
     RecordDecision { fingerprint: String, verdict: crate::team_decisions::Verdict },
-    /// Serve ID's evidence page at HEAD, since an earlier approval where there was one, and open
-    /// it in the navigator's browser (cb-zeih.6).
-    OpenEvidence { id: String, head: String, since: Option<String> },
+    /// Serve ID's evidence page - a bead's at a head (cb-zeih.6), or an epic's review
+    /// (cb-zeih.9) - and open it in the navigator's browser.
+    OpenEvidence { id: String, page: EvidencePage },
     Quit,
 }
 
@@ -3407,13 +3413,21 @@ impl App {
         let KeyCode::Char(c @ ('o' | 'v' | 'r')) = key.code else { return None };
         let review = self.selected_review()?;
         self.review_note = None;
+        if review.state == review::ReviewState::Epic {
+            if c == 'o' {
+                return Some(AppAction::OpenEvidence { id: review.id, page: EvidencePage::Epic });
+            }
+            self.set_notice(review::EPIC_DECIDED_THERE.to_string());
+            return Some(AppAction::None);
+        }
         if c == 'o' {
             if !review.evidence_ready {
                 self.review_note = Some((review.id, review::NOT_READY.to_string()));
                 return Some(AppAction::None);
             }
             let since = review.since().map(str::to_string);
-            return Some(AppAction::OpenEvidence { id: review.id, head: review.head, since });
+            let page = EvidencePage::Bead { head: review.head, since };
+            return Some(AppAction::OpenEvidence { id: review.id, page });
         }
         if !review.decidable() {
             self.set_notice(review::NO_DECISION.to_string());
@@ -5013,13 +5027,19 @@ pub fn run_write(
     }
 }
 
-/// `o` on a review row (cb-zeih.6): which bead's evidence to serve, at which head, and since
-/// which earlier approval.
+/// `o` on a review row: which bead's evidence to serve, and which page serves it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EvidenceRequest {
     pub id: String,
-    pub head: String,
-    pub since: Option<String>,
+    pub page: EvidencePage,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EvidencePage {
+    /// `evidence-page <id> --at <head> [--since <approved>]` (cb-zeih.6).
+    Bead { head: String, since: Option<String> },
+    /// `epic-review-page <id>`, where the navigator approves or sends the epic back (cb-zeih.9).
+    Epic,
 }
 
 /// Whether the page was served and handed to the browser. A failure is said under the row.
@@ -5057,9 +5077,9 @@ impl Worker<EvidenceAnswer, EvidenceRequest> {
     }
 }
 
-/// Serve REQUEST's evidence with `scripts/evidence-page <id> --at <head> [--since <approved>]` in
-/// the shared root and open its URL, replacing any page already served for that bead. A page the
-/// browser was not handed is not kept.
+/// Serve REQUEST's evidence with `scripts/evidence-page <id> --at <head> [--since <approved>]`, or
+/// an epic's with `scripts/epic-review-page <id>`, in the shared root and open its URL, replacing
+/// any page already served for that bead. A page the browser was not handed is not kept.
 pub fn open_evidence(
     paths: &ReaderPaths,
     programs: &Programs,
@@ -5067,13 +5087,20 @@ pub fn open_evidence(
     servers: &EvidenceServers,
     request: EvidenceRequest,
 ) -> EvidenceAnswer {
-    let EvidenceRequest { id, head, since } = request;
-    let mut args = vec![id.as_str(), "--at", head.as_str()];
-    if let Some(since) = since.as_deref() {
-        args.extend(["--since", since]);
-    }
+    let EvidenceRequest { id, page } = request;
+    let mut args = vec![id.as_str()];
+    let script = match &page {
+        EvidencePage::Bead { head, since } => {
+            args.extend(["--at", head.as_str()]);
+            if let Some(since) = since.as_deref() {
+                args.extend(["--since", since]);
+            }
+            "evidence-page"
+        }
+        EvidencePage::Epic => "epic-review-page",
+    };
     drop(servers.lock().map(|mut held| held.remove(&id)));
-    let program = paths.scripts_dir.join("evidence-page");
+    let program = paths.scripts_dir.join(script);
     let opened = match crate::readers::EvidenceServer::start(
         &program,
         &args,
@@ -5193,7 +5220,9 @@ mod tests {
                 WorkBodyLine::ReviewActions { open_new, approve, send_back } => {
                     Some(format!("actions {open_new} {approve} {send_back}"))
                 }
-                WorkBodyLine::Bead { bead, suffix, .. } if bead.labels.iter().any(|l| l == "shipping") => {
+                WorkBodyLine::Bead { bead, suffix, .. }
+                    if bead.labels.iter().any(|l| l == "shipping" || l == "epic:review") =>
+                {
                     Some(format!("row {} {}", bead.id, suffix.clone().unwrap_or_default()))
                 }
                 _ => None,
@@ -5279,8 +5308,7 @@ mod tests {
             app.on_review_key(key(KeyCode::Char('o'))),
             Some(AppAction::OpenEvidence {
                 id: "cb-1".into(),
-                head: HEAD.into(),
-                since: Some(OLD.into()),
+                page: EvidencePage::Bead { head: HEAD.into(), since: Some(OLD.into()) },
             }),
             "the evidence of the changes since the approval"
         );
@@ -5430,6 +5458,35 @@ mod tests {
         assert_eq!(app.review_editor.as_ref().map(|e| e.text.as_str()), Some("h"));
     }
 
+    /// An epic waiting on its review (cb-zeih.9) is decided on its review page alone: `o` opens it,
+    /// and `v` or `r` here say where the decision is made instead of asking anything.
+    #[test]
+    fn an_epic_review_opens_its_page_and_is_decided_only_there() {
+        let epic = Bead {
+            status: "open".into(),
+            issue_type: "epic".into(),
+            labels: vec!["epic:review".into()],
+            ..test_bead("cb-9", Some(2))
+        };
+        let mut app = review_app(vec![epic]);
+        select(&mut app, "cb-9");
+        assert_eq!(
+            review_lines(&app),
+            ["header Some(1)", "row cb-9 epic review", "Evidence for the whole epic", "o Review evidence"]
+        );
+        assert_eq!(
+            app.on_review_key(key(KeyCode::Char('o'))),
+            Some(AppAction::OpenEvidence { id: "cb-9".into(), page: EvidencePage::Epic })
+        );
+        for c in ['v', 'r'] {
+            app.notice = None;
+            assert_eq!(app.on_review_key(key(KeyCode::Char(c))), Some(AppAction::None));
+            assert_eq!(app.notice.as_deref(), Some("Approve or send back from the review page."));
+            assert!(app.confirm.is_none());
+            assert!(app.review_editor.is_none());
+        }
+    }
+
     // ---- cb-zeih.6: the evidence page ------------------------------------------------------------
 
     #[test]
@@ -5459,8 +5516,7 @@ mod tests {
         let servers = EvidenceServers::default();
         let request = EvidenceRequest {
             id: "cb-1".into(),
-            head: "b2c3d4e".into(),
-            since: Some("a1b2c3d".into()),
+            page: EvidencePage::Bead { head: "b2c3d4e".into(), since: Some("a1b2c3d".into()) },
         };
 
         let opener = FakeCommands::always("");
@@ -5490,6 +5546,42 @@ mod tests {
         let answer = open_evidence(&paths, &programs, &opener, &servers, request);
         assert!(!answer.opened);
         assert!(opener.calls().is_empty());
+    }
+
+    /// An epic's review is served by `epic-review-page <epic>` (cb-zeih.9), which reads the
+    /// family's evidence itself: no head and no `--since`.
+    #[test]
+    fn open_evidence_serves_an_epic_review_page() {
+        use crate::readers::testing::FakeCommands;
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let scripts = dir.path().join("scripts");
+        std::fs::create_dir(&scripts).unwrap();
+        let argv = dir.path().join("argv");
+        let page = scripts.join("epic-review-page");
+        std::fs::write(
+            &page,
+            format!(
+                "#!/bin/sh\necho \"$@\" > '{}'\nprintf 'http://127.0.0.1:4243/?token=t\\n'\nexec sleep 30\n",
+                argv.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&page, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let paths = ReaderPaths {
+            consumer_root: dir.path().into(),
+            shared_root: dir.path().into(),
+            scripts_dir: scripts,
+        };
+        let programs = Programs { opener: "/usr/bin/open-it".into(), ..Programs::default() };
+        let servers = EvidenceServers::default();
+        let opener = FakeCommands::always("");
+        let request = EvidenceRequest { id: "cb-9".into(), page: EvidencePage::Epic };
+        let answer = open_evidence(&paths, &programs, &opener, &servers, request);
+        assert_eq!(answer, EvidenceAnswer { id: "cb-9".into(), opened: true });
+        assert_eq!(std::fs::read_to_string(&argv).unwrap().trim(), "cb-9");
+        assert_eq!(opener.calls()[0].args, ["http://127.0.0.1:4243/?token=t"]);
+        assert!(servers.lock().unwrap().contains_key("cb-9"));
     }
 
     // ---- cb-tbrh: the ship sweep -----------------------------------------------------------------

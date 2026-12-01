@@ -65,7 +65,7 @@ reset "$mine"
 run Storm cb-x ux "The mockup omits the empty state" >/dev/null \
   || fail "a UX decision is sent back"
 log="$(cat "$stub/bd.log")"
-grep -q -- "update cb-x --remove-label ux:agreed --remove-label ux:none --remove-label planned --add-label needs-ui-decision" <<<"$log" \
+grep -q -- "update cb-x --remove-label ux:agreed --remove-label ux:none --remove-label planned --remove-label plan:review --remove-label plan:approved --add-label needs-ui-decision" <<<"$log" \
   || fail "the update takes the agreed label and the plan off and marks the open question: $log"
 grep -q -- "--append-notes ## Sent back to the UX stage" <<<"$log" \
   || fail "the note carries the heading the UX stage reads a returned piece of work by: $log"

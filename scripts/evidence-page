@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Serve one consumer bead's evidence on loopback."""
+"""Serve one consumer bead's evidence on loopback.
+
+With --at <commit> the evidence, its proof and the reviewed version are read as committed at that
+commit, never from the working tree, and --since <commit> adds /since: the code files changed from
+that commit to --at's, as {"from", "to", "files": [{"path", "added", "removed"}]} (cb-zeih.6).
+"""
 
 import argparse
 import json
@@ -13,9 +18,17 @@ import sys
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bead", help="bead ID")
+    parser.add_argument("--at", help="serve the evidence committed at this commit")
+    parser.add_argument("--since", help="with --at, also serve /since: code changed after this commit")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", args.bead) or ".." in args.bead:
         parser.error("invalid bead ID")
+    for name in ("at", "since"):
+        value = getattr(args, name)
+        if value is not None and not re.fullmatch(r"[0-9a-f]{7,40}", value):
+            parser.error(f"--{name} must be a commit sha")
+    if args.since and not args.at:
+        parser.error("--since needs --at")
 
     scripts = Path(__file__).resolve().parent
     try:
@@ -24,14 +37,53 @@ def main():
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"evidence-page: {error}", file=sys.stderr)
         return 1
-    evidence = root / ".cerebro" / "evidence" / f"{args.bead}.json"
-    proofs = root / ".cerebro" / "evidence" / args.bead
+    def git(*argv):
+        return subprocess.run(["git", "-C", str(root), *argv], capture_output=True, timeout=30,
+                              check=True).stdout
+
+    def commit_of(sha):
+        try:
+            return git("rev-parse", "-q", "--verify", f"{sha}^{{commit}}").decode().strip()
+        except (OSError, subprocess.SubprocessError):
+            print(f"evidence-page: no commit {sha}", file=sys.stderr)
+            return None
+
+    at = since = None
+    if args.at:
+        at = commit_of(args.at)
+        since = commit_of(args.since) if args.since else None
+        if at is None or (args.since and since is None):
+            return 1
+
+    evidence_path = f".cerebro/evidence/{args.bead}.json"
+
+    def read(path):
+        """A file under the consumer: at --at's commit when given, else the working tree."""
+        if at is None:
+            return (root / path).read_bytes()
+        try:
+            return git("cat-file", "blob", f"{at}:{path}")
+        except subprocess.CalledProcessError as error:
+            raise FileNotFoundError(path) from error
 
     def reviewed():
         """The reviewed version, from evidence-version: the page shows checked results for it only."""
-        out = subprocess.run([scripts / "evidence-version", args.bead], capture_output=True,
+        extra = ["--at", at] if at else []
+        out = subprocess.run([scripts / "evidence-version", args.bead, *extra], capture_output=True,
                              text=True, timeout=30, check=True).stdout.split()
         return json.dumps({"commit": out[0], "patch": out[1]}).encode()
+
+    def changed_since():
+        """Code files changed from --since to --at, as evidence-version counts code."""
+        out = git("diff", "--no-ext-diff", "--numstat", since, at, "--", ":/",
+                  ":(exclude).cerebro/evidence", ":(exclude)docs/retrospectives").decode()
+        files = []
+        for line in out.splitlines():
+            added, removed, path = line.split("\t", 2)
+            files.append({"path": path,
+                          "added": None if added == "-" else int(added),
+                          "removed": None if removed == "-" else int(removed)})
+        return json.dumps({"from": since, "to": at, "files": files}).encode()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -42,11 +94,18 @@ def main():
                 content, kind = page, "text/html; charset=utf-8"
             elif self.path == "/evidence":
                 try:
-                    content = evidence.read_bytes()
+                    content = read(evidence_path)
                 except FileNotFoundError:
                     self.send_error(404)
                     return
                 except OSError:
+                    self.send_error(500)
+                    return
+                kind = "application/json; charset=utf-8"
+            elif self.path == "/since" and since is not None:
+                try:
+                    content = changed_since()
+                except (OSError, ValueError, subprocess.SubprocessError):
                     self.send_error(500)
                     return
                 kind = "application/json; charset=utf-8"
@@ -59,7 +118,7 @@ def main():
                 kind = "application/json; charset=utf-8"
             elif re.fullmatch(r"/proof/[a-z0-9-]+\.(log|txt)", self.path):
                 try:
-                    content = (proofs / self.path.removeprefix("/proof/")).read_bytes()
+                    content = read(f".cerebro/evidence/{args.bead}/{self.path.removeprefix('/proof/')}")
                 except FileNotFoundError:
                     self.send_error(404)
                     return

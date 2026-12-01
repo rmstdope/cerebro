@@ -89,6 +89,7 @@ async function main() {
     await page.reload();
     await page.getByRole("heading", { name: "Evidence could not be opened" }).waitFor();
     await checkedResults(browser, url, evidence);
+    await changesSinceApproval(browser, url, evidence);
   } finally {
     await browser.close();
   }
@@ -218,6 +219,42 @@ async function checkedResults(browser, url, evidence) {
   assert.equal(await section.getByRole("link").count(), 0, "no proof link of another version");
   assert.equal(await section.getByText("Passed").count(), 0);
   assert.equal(await page.getByRole("heading", { name: "Security" }).count(), 1);
+  await page.close();
+}
+
+// What changed after an approval (cb-zeih.6): shown first when /since answers, absent when it is
+// not served, and an error when it cannot be read - never an empty list.
+async function changesSinceApproval(browser, url, evidence) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  const from = "abc1234" + "0".repeat(33), to = "def5678" + "0".repeat(33);
+  let since = { status: 200, json: { from, to, files: [{ path: "scripts/a-very-long-path/that-goes-on-and-on-and-on-without-a-break.sh", added: 12, removed: 3 }, { path: "logo.png", added: null, removed: null }] } };
+  await page.route("**/evidence", route => route.fulfill({ json: evidence }));
+  await page.route("**/since", route => since.json ? route.fulfill({ json: since.json }) : route.fulfill({ status: since.status, body: "no" }));
+  const open = async () => { await page.goto(url); await page.getByRole("heading", { name: "A change" }).waitFor(); };
+
+  await open();
+  const section = page.locator("#since");
+  await section.getByRole("heading", { name: "Changes since approval of abc1234" }).waitFor();
+  await section.getByText("scripts/a-very-long-path/that-goes-on-and-on-and-on-without-a-break.sh · +12 −3", { exact: true }).waitFor();
+  await section.getByText("logo.png · binary", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => !!(document.querySelector("#since").compareDocumentPosition(document.querySelector("#checked")) & Node.DOCUMENT_POSITION_FOLLOWING)), true,
+    "the changes come before everything else");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "a long path stays in the page");
+
+  since = { status: 200, json: { from, to, files: [] } };
+  await open();
+  await section.getByText("No code changed since the approved version.", { exact: true }).waitFor();
+
+  for (const bad of [{ status: 500 }, { status: 200, json: { from: "x", to, files: [] } }]) {
+    since = bad;
+    await open();
+    await section.getByText("Couldn't load the changes since approval.", { exact: true }).waitFor();
+    assert.equal(await section.getByRole("listitem").count(), 0);
+  }
+
+  since = { status: 404 };
+  await open();
+  assert.equal(await page.locator("#since").count(), 0, "no section when nothing was approved before");
   await page.close();
 }
 

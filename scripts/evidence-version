@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The version a bead's evidence speaks for (cb-zeih.4):
 #
-#     evidence-version <bead-id>
+#     evidence-version <bead-id> [--at <commit>]
 #
 #     <commit> <patch-id>
 #
@@ -21,17 +21,29 @@
 #                  commit against its first parent. A merge strategy other than squash gives
 #                  another patch, and the page then hides the results.
 #
+# --at <commit> reads the version at that commit instead of HEAD, with nothing of the working tree:
+# the fleet view asks it of a pull request's head the shared checkout never checked out (cb-zeih.6).
+#
 # exit 0 printed; 1 no change to name, or git failed; 2 usage.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
-[[ $# -eq 1 && "$1" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$1" != *..* ]] || {
-  echo "usage: evidence-version <bead-id>" >&2
+usage() {
+  echo "usage: evidence-version <bead-id> [--at <commit>]" >&2
   exit 2
 }
+[[ ( $# -eq 1 || ( $# -eq 3 && "$2" == --at && "$3" =~ ^[0-9a-f]{7,40}$ ) )
+   && "$1" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$1" != *..* ]] || usage
 bead="$1"
 root="$("$here/consumer-root")"
+at=HEAD
+if [[ $# -eq 3 ]]; then
+  if ! at="$(git -C "$root" rev-parse -q --verify "$3^{commit}")"; then
+    echo "evidence-version: no commit $3" >&2
+    exit 1
+  fi
+fi
 default="$("$here/default-branch" 2>/dev/null)"
 upstream="origin/$default"
 git -C "$root" rev-parse -q --verify "$upstream^{commit}" >/dev/null || upstream="$default"
@@ -39,17 +51,17 @@ git -C "$root" rev-parse -q --verify "$upstream^{commit}" >/dev/null || upstream
 code=(-- ':/' ':(exclude).cerebro/evidence' ':(exclude)docs/retrospectives')
 evidence=".cerebro/evidence/$bead.json"
 
-commit="$(git -C "$root" log -1 --format=%H HEAD "${code[@]}")"
+commit="$(git -C "$root" log -1 --format=%H "$at" "${code[@]}")"
 if [[ -z "$commit" ]]; then
-  echo "evidence-version: HEAD has no code commit" >&2
+  echo "evidence-version: $at has no code commit" >&2
   exit 1
 fi
 if git -C "$root" merge-base --is-ancestor "$commit" "$upstream" 2>/dev/null; then
-  if [[ -n "$(git -C "$root" status --porcelain -- "$evidence")" ]]; then
-    last="HEAD"
+  if [[ "$at" == HEAD && -n "$(git -C "$root" status --porcelain -- "$evidence")" ]]; then
+    last="$at"
   else
-    last="$(git -C "$root" log -1 --format=%H HEAD -- "$evidence")"
-    [[ -n "$last" ]] || last="HEAD"
+    last="$(git -C "$root" log -1 --format=%H "$at" -- "$evidence")"
+    [[ -n "$last" ]] || last="$at"
   fi
   commit="$(git -C "$root" log -1 --format=%H "$last" "${code[@]}")"
   from="$(git -C "$root" rev-parse -q --verify "$commit^" || true)"

@@ -2168,10 +2168,6 @@ mod tests {
         );
     }
 
-    /// The `ux:agreed` stage label gets a bucket of its own, and it loses to every bucket that
-    /// already exists: `human`, exact `planned` and an assignee all win over it, because the
-    /// fleet view hands both cb-lz5 agents their bead by assignee and a bead must show under
-    /// `Being planned` while one of them has it (cb-10d.2.2).
     /// A shipping bead waiting on the navigator's implementation review, or approved at the head
     /// `ship` holds, is drawn under *Needs your review* and not under Claimed (cb-zeih.6).
     #[test]
@@ -2194,6 +2190,10 @@ mod tests {
         assert_eq!(buckets.claimed, vec![shipping]);
     }
 
+    /// The `ux:agreed` stage label gets a bucket of its own, and it loses to every bucket that
+    /// already exists: `human`, exact `planned` and an assignee all win over it, because the
+    /// fleet view hands both cb-lz5 agents their bead by assignee and a bead must show under
+    /// `Being planned` while one of them has it (cb-10d.2.2).
     #[test]
     fn partition_beads_puts_an_agreed_bead_in_its_own_bucket() {
         let beads = vec![

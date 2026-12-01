@@ -1,3 +1,4 @@
+import json
 import pathlib
 import subprocess
 import sys
@@ -11,6 +12,14 @@ assert bad.returncode != 0
 
 evidence = root / ".cerebro/evidence"
 evidence.mkdir()
+(root / "app.txt").write_text("code\n")
+git = ["git", "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@example.com"]
+subprocess.run([*git, "add", "app.txt"], check=True)
+subprocess.run([*git, "commit", "-q", "-m", "code"], check=True)
+proof = evidence / "cb-test"
+proof.mkdir()
+(proof / "gate.log").write_text("exit 0\n")
+(proof / "notes.json").write_text("{}")
 (evidence / "cb-test.json").write_text('{"title":"first"}')
 (evidence / "cb-other.json").write_text('{"title":"secret"}')
 process = subprocess.Popen(
@@ -39,6 +48,17 @@ try:
         raise AssertionError("an untrusted host was accepted")
     except urllib.error.HTTPError as error:
         assert error.code == 403
+    status, body = get("/reviewed")
+    assert status == 200, status
+    expected = subprocess.run([str(root / ".cerebro/cerebro/scripts/evidence-version"), "cb-test"],
+                              capture_output=True, text=True, check=True).stdout.split()
+    assert json.loads(body) == {"commit": expected[0], "patch": expected[1]}, body
+    status, body = get("/proof/gate.log")
+    assert (status, body) == (200, b"exit 0\n"), (status, body)
+    assert get("/proof/notes.json")[0] == 404
+    assert get("/proof/../cb-other.json")[0] == 404
+    assert get("/proof/%2e%2e%2fcb-other.json")[0] == 404
+    assert get("/proof/missing.log")[0] == 404
     (evidence / "cb-test.json").write_text('{"title":"second"}')
     assert get("/evidence")[1] == b'{"title":"second"}'
     (evidence / "cb-test.json").unlink()

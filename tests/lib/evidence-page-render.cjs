@@ -88,8 +88,131 @@ async function main() {
     response = { ...evidence, sections: { security: [{ ...evidence.sections.security[0], link: { label: "bad", url: "javascript:alert(1)" } }] } };
     await page.reload();
     await page.getByRole("heading", { name: "Evidence could not be opened" }).waitFor();
+    await checkedResults(browser, url, evidence);
   } finally {
     await browser.close();
   }
 }
+// The "Checked results" section (cb-zeih.4): its rows, its lists and its states.
+async function checkedResults(browser, url, evidence) {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+  const commit = "8d42a1f" + "0".repeat(33), patch = "a".repeat(40);
+  const checked = { version: 1, commit, patch, base: "b".repeat(40), facts: {
+    gate: { passed: true, proof: "proof/gate.log" },
+    tests: { items: ["a", "b", "c", "d"].map(n => ({ file: `tests/${n}.sh`, base: "failed", head: "passed" })), proof: "proof/tests.log" },
+    components: { items: [".", "scripts", "templates", "tests", "tests/lib", "docs", "fleet-view/src", "web-console/src"], proof: "proof/components.txt" },
+    ratio: { test: 120, production: 60, proof: "proof/ratio.txt" },
+    dependencies: { items: ["example-library"], proof: "proof/dependencies.txt" },
+    requirements: { items: [{ id: "R2", tests: ["tests/a.sh", "tests/b.sh"] }, { id: "R4", tests: ["tests/c.sh"] }, { id: "R5", tests: ["tests/d.sh"] }], proof: "proof/requirements.txt" }
+  } };
+  let data = { ...evidence, checked }, reviewed = { commit, patch };
+  await page.route("**/evidence", route => route.fulfill({ json: data }));
+  await page.route("**/reviewed", route => reviewed ? route.fulfill({ json: reviewed }) : route.fulfill({ status: 500, body: "no" }));
+  const section = page.locator("#checked");
+  const open = async () => { await page.goto(url); await page.getByRole("heading", { name: "Checked results" }).waitFor(); };
+
+  await open();
+  assert.equal(await page.evaluate(() => {
+    const s = document.querySelector("#checked"), first = document.querySelector("#decisions");
+    return !!(s.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), true, "the section comes before the existing evidence");
+  assert.equal(await page.getByRole("navigation").getByText("Checked results").count(), 0);
+  assert.equal(await section.getByText("Script-checked", { exact: true }).count(), 1);
+  await section.getByText("Checked for reviewed version 8d42a1f", { exact: true }).waitFor();
+  assert.deepEqual(await section.getByRole("columnheader").allTextContents(), ["Checked fact", "Result", "Proof"]);
+  assert.deepEqual(await section.getByRole("rowheader").allTextContents(),
+    ["Gate result", "New tests", "Components changed", "Test / code ratio", "Dependencies added", "Requirements"]);
+  for (const text of ["Passed", "Failed on the base version · passed on the reviewed version", "2.00 test lines per code line (120 : 60)", "example-library"])
+    await section.getByText(text, { exact: true }).waitFor();
+  const proofs = ["Open gate proof ↗", "Open test proof ↗", "Open change proof ↗", "Open ratio proof ↗", "Open dependency proof ↗", "Open coverage proof ↗"];
+  for (const [name, file] of proofs.map((name, i) => [name, ["gate.log", "tests.log", "components.txt", "ratio.txt", "dependencies.txt", "requirements.txt"][i]])) {
+    const link = section.getByRole("link", { name, exact: true });
+    assert.equal(await link.getAttribute("href"), `proof/${file}`);
+    assert.equal(await link.getAttribute("target"), "_blank");
+  }
+  const order = await section.evaluate(s => [...s.querySelectorAll("a,button")].map(e => e.textContent));
+  assert.deepEqual(order, ["Open gate proof ↗", "Show all 4 checks", "Open test proof ↗", "Show 5 more components", "Open change proof ↗",
+    "Open ratio proof ↗", "Open dependency proof ↗", "Show all proving checks", "Open coverage proof ↗"]);
+  await section.getByText("(repository root) · scripts · templates", { exact: true }).waitFor();
+  assert.equal(await section.getByText("tests/lib · docs · fleet-view/src · web-console/src").isVisible(), false);
+  await section.getByText("R2 → 2 checks · R4 → 1 check · R5 → 1 check", { exact: true }).waitFor();
+  assert.equal(await section.getByText("tests/d.sh", { exact: true }).isVisible(), false);
+
+  const more = section.getByRole("button", { name: "Show 5 more components" });
+  await page.getByRole("link", { name: "Open test proof ↗" }).focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await more.evaluate(b => b === document.activeElement), true, "Tab reaches the list control in reading order");
+  await page.keyboard.press("Enter");
+  assert.equal(await more.getAttribute("aria-expanded"), "true");
+  assert.equal(await section.getByText("tests/lib · docs · fleet-view/src · web-console/src").isVisible(), true);
+  assert.equal(await more.evaluate(b => b === document.activeElement), true, "focus stays on the control");
+  await page.keyboard.press(" ");
+  assert.equal(await more.getAttribute("aria-expanded"), "false");
+  assert.equal(await section.getByText("tests/lib · docs · fleet-view/src · web-console/src").isVisible(), false);
+  await section.getByRole("button", { name: "Show all proving checks" }).click();
+  await section.getByText("R5 → tests/d.sh", { exact: true }).waitFor();
+  await section.getByRole("button", { name: "Show all 4 checks" }).click();
+  await section.getByText("tests/d.sh", { exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: "Checked results" }).waitFor();
+  assert.deepEqual(await section.locator("button").evaluateAll(bs => bs.map(b => b.getAttribute("aria-expanded"))), ["false", "false", "false"],
+    "lists start closed after a reload");
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  data = { ...evidence, checked: { ...checked, facts: { ...checked.facts,
+    components: { ...checked.facts.components, items: ["a-very-long-directory-name-that-goes-on-and-on/and-on-and-on/without-a-break-anywhere-at-all"] } } } };
+  await open();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the table stays in the page");
+  await page.setViewportSize({ width: 1000, height: 900 });
+
+  const facts = changes => ({ ...evidence, checked: { ...checked, facts: { ...checked.facts, ...changes } } });
+  data = facts({ tests: { items: [], proof: "proof/tests.log" } });
+  await open();
+  await section.getByText("No new tests were found for this version.", { exact: true }).waitFor();
+  assert.equal(await section.getByRole("link", { name: "Open test proof ↗" }).count(), 1);
+  assert.equal(await section.getByText("Failed on the base version · passed on the reviewed version").count(), 0);
+
+  data = facts({ tests: { items: [{ file: "tests/a.sh", base: "passed", head: "passed" }], proof: "proof/tests.log" } });
+  await open();
+  await section.getByText("Not every new test failed on the base version and passed on the reviewed version", { exact: true }).waitFor();
+  await section.getByText("tests/a.sh · base: passed · reviewed: passed", { exact: true }).waitFor();
+
+  data = facts({ gate: { passed: false, proof: "proof/gate.log" }, ratio: { test: 3, production: 0, proof: "proof/ratio.txt" },
+    dependencies: { items: [], proof: "proof/dependencies.txt" }, requirements: { items: [], proof: "proof/requirements.txt" } });
+  await open();
+  await section.getByText("Gate failed", { exact: true }).waitFor();
+  assert.equal(await section.getByRole("link", { name: "Open gate proof ↗" }).count(), 1);
+  for (const text of ["No code lines added (3 test lines)", "None added", "None touched", "Failed on the base version · passed on the reviewed version"])
+    await section.getByText(text, { exact: true }).waitFor();
+
+  data = evidence;
+  await open();
+  await section.getByText("No checked results are available for this version.", { exact: true }).waitFor();
+  await section.getByText("Other evidence on this page is still available.", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "A change" }).count(), 1);
+
+  for (const [bad, why] of [[{ ...evidence, checked: { ...checked, version: 2 } }, "an unknown version"],
+    [facts({ gate: { passed: true, proof: "javascript:alert(1)" } }), "a proof that is not a web link"]]) {
+    data = bad;
+    await open();
+    await section.getByText("Checked results couldn't be opened.", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "A change" }).count(), 1, why);
+  }
+  data = { ...evidence, checked };
+  reviewed = null;
+  await open();
+  await section.getByText("Checked results couldn't be opened.", { exact: true }).waitFor();
+  assert.equal(await section.getByText(/Checked for reviewed version/).count(), 0);
+
+  reviewed = { commit: "1234567" + "0".repeat(33), patch: "c".repeat(40) };
+  await open();
+  await section.getByText("Checked results are hidden", { exact: true }).waitFor();
+  await section.getByText("These results are for another version and can't be used here.", { exact: true }).waitFor();
+  await section.getByText("Reviewed version: 1234567 · Results version: 8d42a1f", { exact: true }).waitFor();
+  assert.equal(await section.getByRole("link").count(), 0, "no proof link of another version");
+  assert.equal(await section.getByText("Passed").count(), 0);
+  assert.equal(await page.getByRole("heading", { name: "Security" }).count(), 1);
+  await page.close();
+}
+
 main().then(() => { server.kill(); }, error => { console.error(error); server.kill(); process.exitCode = 1; });

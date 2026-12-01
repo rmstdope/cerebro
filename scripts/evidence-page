@@ -2,6 +2,7 @@
 """Serve one consumer bead's evidence on loopback."""
 
 import argparse
+import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
@@ -24,6 +25,13 @@ def main():
         print(f"evidence-page: {error}", file=sys.stderr)
         return 1
     evidence = root / ".cerebro" / "evidence" / f"{args.bead}.json"
+    proofs = root / ".cerebro" / "evidence" / args.bead
+
+    def reviewed():
+        """The reviewed version, from evidence-version: the page shows checked results for it only."""
+        out = subprocess.run([scripts / "evidence-version", args.bead], capture_output=True,
+                             text=True, timeout=30, check=True).stdout.split()
+        return json.dumps({"commit": out[0], "patch": out[1]}).encode()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -42,6 +50,23 @@ def main():
                     self.send_error(500)
                     return
                 kind = "application/json; charset=utf-8"
+            elif self.path == "/reviewed":
+                try:
+                    content = reviewed()
+                except (OSError, IndexError, subprocess.SubprocessError):
+                    self.send_error(500)
+                    return
+                kind = "application/json; charset=utf-8"
+            elif re.fullmatch(r"/proof/[a-z0-9-]+\.(log|txt)", self.path):
+                try:
+                    content = (proofs / self.path.removeprefix("/proof/")).read_bytes()
+                except FileNotFoundError:
+                    self.send_error(404)
+                    return
+                except OSError:
+                    self.send_error(500)
+                    return
+                kind = "text/plain; charset=utf-8"
             else:
                 self.send_error(404)
                 return

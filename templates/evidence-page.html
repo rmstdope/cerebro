@@ -161,7 +161,8 @@ function render(data) {
     });
     $("content").append(group);
   });
-  setCurrent(location.hash.slice(1) || "decisions");
+  const requested = location.hash.slice(1);
+  setCurrent(sections.some(s => s[0] === requested) ? requested : "decisions");
 }
 async function load() {
   $("report").hidden = true; $("error").hidden = true; $("loading").hidden = false; closeMenu(false);
@@ -183,7 +184,7 @@ async function checkNew() {
     const response = await fetch("/evidence",{cache:"no-store"});
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const raw = await response.text();
-    if (raw !== snapshot && valid(JSON.parse(raw))) $("notice").hidden = false;
+    if (raw !== snapshot) $("notice").hidden = false;
   } catch (error) { console.error("Evidence refresh failed:",error); }
 }
 $("menu-button").addEventListener("click",() => {

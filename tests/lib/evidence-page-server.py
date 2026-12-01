@@ -34,6 +34,11 @@ try:
     assert get("/evidence")[1] == b'{"title":"first"}'
     assert get("/cb-other.json")[0] == 404
     assert get("/../.cerebro/evidence/cb-other.json")[0] == 404
+    try:
+        urllib.request.urlopen(urllib.request.Request(url + "/evidence", headers={"Host": "example.org"}), timeout=3)
+        raise AssertionError("an untrusted host was accepted")
+    except urllib.error.HTTPError as error:
+        assert error.code == 403
     (evidence / "cb-test.json").write_text('{"title":"second"}')
     assert get("/evidence")[1] == b'{"title":"second"}'
     (evidence / "cb-test.json").unlink()

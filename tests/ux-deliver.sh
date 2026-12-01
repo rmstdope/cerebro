@@ -441,6 +441,30 @@ with_mockups
 [[ $status -eq 0 && -e "$stub/pushed" ]] || fail "the re-run pushes the hand-over, got $status: $err"
 pass "a failed board push at the hand-over is finished by the same command"
 
+# GitHub sometimes refuses a push with a bare `(failed)`, and the same push again goes through
+# (cb-r59p). The origin's hook refuses the first <n> pushes it is offered, like that.
+refuse_pushes() {
+  local hooks="$work_dir/c$case_n-origin.git/hooks"
+  echo "$1" > "$work_dir/refusals-$case_n"
+  printf '#!/usr/bin/env bash\nn="$(cat "%s")"\n[[ "$n" -gt 0 ]] || exit 0\necho $((n - 1)) > "%s"\nexit 1\n' \
+    "$work_dir/refusals-$case_n" "$work_dir/refusals-$case_n" > "$hooks/pre-receive"
+  chmod +x "$hooks/pre-receive"
+}
+
+fresh; swept_now; refuse_pushes 1
+with_mockups
+[[ $status -eq 0 ]] || fail "a push refused once and then accepted is handed over, got $status: $err"
+[[ "$(meta ship_pr)" == 7 && "$(meta ship_head)" == "$(branch_head)" ]] || fail "the pushed head is handed over: $(cat "$stub/bead.json")"
+grep -q "^pr create" "$stub/gh.log" || fail "the pull request is opened after the retried push"
+pass "a drawing push the remote refuses once is tried again and handed over"
+
+fresh; swept_now; refuse_pushes 100
+with_mockups
+[[ $status -eq 1 && "$err" == *"ux-deliver: push: git push did not reach origin/cb-x-mockup"* ]] \
+  || fail "a push that keeps failing refuses at push as before, got $status: $err"
+! grep -q "^pr create" "$stub/gh.log" 2>/dev/null || fail "no pull request is opened for a branch that never reached origin"
+pass "a drawing push the remote keeps refusing still refuses at push"
+
 fresh; swept_now; touch "$stub/update-fails"
 with_mockups
 [[ $status -eq 1 && "$err" == *"ux-deliver: handover:"* ]] || fail "a refused hand-over refuses at handover, got $status: $err"

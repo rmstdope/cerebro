@@ -215,11 +215,19 @@ if ((${#sources[@]})) && [[ $already_recorded -eq 0 ]]; then
 
     # push. With no open pull request, whatever `origin/<id>-mockup` still holds is an earlier
     # round's (a closed pull request keeps its branch) and this script's own branch name: overwritten.
+    # GitHub sometimes refuses a new branch with a bare `(failed)` that the same push again gets
+    # past (cb-r59p), so it is tried three times; the push is safe to repeat.
     push_flags=(-q -u)
     [[ -n "$pr" ]] || push_flags+=(--force)
-    git -C "$tree" push "${push_flags[@]}" origin HEAD 2>&1 >/dev/null | sed 's/^/  /' >&2 || true
-    [[ "$(git -C "$tree" rev-parse HEAD)" == "$(git -C "$tree" rev-parse "origin/$branch" 2>/dev/null || true)" ]] \
-      || refuse push "git push did not reach origin/$branch"
+    for attempt in 1 2 3; do
+      git -C "$tree" push "${push_flags[@]}" origin HEAD 2>&1 >/dev/null | sed 's/^/  /' >&2 || true
+      if [[ "$(git -C "$tree" rev-parse HEAD)" == "$(git -C "$tree" rev-parse "origin/$branch" 2>/dev/null || true)" ]]; then
+        break
+      fi
+      [[ $attempt -lt 3 ]] || refuse push "git push did not reach origin/$branch"
+      say "git push did not reach origin/$branch; trying again"
+      sleep "$(( poll < 5 ? poll : 5 ))"
+    done
 
     # pr
     if [[ -z "$pr" ]]; then

@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "title": "The project's architecture and security rules are written down and agreed, and a change to them always reaches the navigator",
+  "decisions": [
+    {
+      "question": "Approve Cerebro's first architecture.md and security.md rules in Team decisions",
+      "reason": "This pull request adds the rule documents itself, so ship holds it until the navigator approves that exact change (press D, or F4 from a live session).",
+      "source": "producer",
+      "link": {
+        "label": "Open pull request #642 ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/642"
+      }
+    }
+  ],
+  "unverified": [
+    {
+      "check": "D and F4 in a real terminal against a live fleet view",
+      "reason": "Covered by TestBackend screen tests and unit tests only; no human looked at the screen in a running cerebro-tui.",
+      "source": "producer",
+      "link": {
+        "label": "Open pull request #642 ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/642"
+      }
+    },
+    {
+      "check": "Direct merges and pushes outside the fleet",
+      "reason": "Out of the guarantee by the navigator's answer (fleet-controlled shipping only); not enforced or checked.",
+      "source": "producer",
+      "link": {
+        "label": "Open pull request #642 ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/642"
+      }
+    }
+  ],
+  "sections": {
+    "outcome": [
+      {
+        "text": "scripts/rules-gate judges every fleet merge touching .cerebro/architecture.md, security.md or test-architecture.md: map-only changes pass and are shown, rule changes wait for an approval of the exact change; ship, Sage, the bugfixer and the producer fallback call it, and dependabot-sweep refuses rule-document PRs. The fleet view gains the Team decisions screen (D, F4).",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #642 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642"
+        }
+      },
+      {
+        "text": "Outcome delivered; findings 1 and 3 of the cold read were the exceptions, both since answered (1 fixed, 3 documented as a refusal).",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review and answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311308552"
+        }
+      },
+      {
+        "text": "Delta: the one path where a change could vanish while ship waited is closed; the gate and the view agree on the newest change.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311431285"
+        }
+      }
+    ],
+    "abstraction": [
+      {
+        "text": "rules-gate is the single judge; the view reuses Pane/Worker.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review and answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311308552"
+        }
+      },
+      {
+        "text": "rules-gate is the sole writer of recency; Change::sighted() the one reader.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311431285"
+        }
+      }
+    ],
+    "architecture": [
+      {
+        "text": "Architecture respected; the map accurate except docs/, since added.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review and answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311308552"
+        }
+      },
+      {
+        "text": "Layering unchanged; the docs/ map row matches the tree.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311431285"
+        }
+      },
+      {
+        "text": "New: .cerebro/architecture.md (map of the agent framework incl. TUI and scripts, and the web view) and .cerebro/security.md (the six agreed rules); consumer starters templates/architecture.md and templates/security.md hold prompts only.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #642 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642"
+        }
+      }
+    ],
+    "behavior": [
+      {
+        "text": "Tests are behavioural; the re-sighting case was missing, since added.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review and answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311308552"
+        }
+      },
+      {
+        "text": "New tests are deterministic and both fail on the old code; finding 6 lacked a test, since added.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311431285"
+        }
+      }
+    ],
+    "security": [
+      {
+        "text": "Sound: ratatui strips control characters, jq --arg throughout, strict pr/head patterns.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review and answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311308552"
+        }
+      },
+      {
+        "text": "No new exposure in the delta; temp files beside records are not picked up by the glob.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311431285"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "text": "Fail-closed; a silent status-3 wait in ship made finding 1 hard to see.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review and answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311308552"
+        }
+      },
+      {
+        "text": "Fails closed on an unreadable record, failed stamp or mktemp; the refusal did not name the record, since fixed.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311431285"
+        }
+      }
+    ],
+    "concerns": [
+      {
+        "text": "Records are never pruned.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review and answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311308552"
+        }
+      },
+      {
+        "text": "One jq per record per gate call grows with the record count; same-second A→B→A tie self-heals on the next poll.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311431285"
+        }
+      }
+    ],
+    "acceptance": [
+      {
+        "text": "bash tests/gate green at 5290532 (bash suites incl. tests/rules-gate.sh, tests/ship.sh, tests/dependabot-sweep.sh; cargo test --workspace --all-targets --locked incl. team_decisions and the ui screen tests; web console UI).",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #642 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642"
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "text": "No requirement's Proven by line changed.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #642 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642"
+        }
+      }
+    ],
+    "departures": [
+      {
+        "text": "Decided by me in the design: the D hint shows only while changes wait; the live header reads '…F3 Session, F4 Team decisions'; <when> is HH:MM today, else YYYY-MM-DD; a requested change gets no second verdict on screen; a Dependabot rule-document PR is refused, not queued.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #642 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642"
+        }
+      }
+    ],
+    "blast-radius": [
+      {
+        "text": "Every consumer: ship and the fleet's prose merges now call rules-gate; a consumer with no rule documents is always clear. F4 no longer reaches a hosted agent.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #642 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642"
+        }
+      }
+    ],
+    "reversibility": [
+      {
+        "text": "Revert the PR; recorded state under .cerebro/state/rule-changes and rule-decisions.jsonl is gitignored and inert without the gate.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #642 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642"
+        }
+      }
+    ],
+    "review": [
+      {
+        "text": "Cold read at 2700171: 7 findings (1 blocking). Fixed 1, 4, 5, 6, 7; answered 2 and 3 as documented decisions.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review and answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311308552"
+        }
+      },
+      {
+        "text": "Delta at 8413059: all answers confirmed; 3 suggestions. Fixed 1 and 3 with a test; 2 answered (the per-record loop names a bad record; pruning is a separate decision).",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/642#issuecomment-7311431285"
+        }
+      }
+    ]
+  }
+}

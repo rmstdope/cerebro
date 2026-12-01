@@ -1,0 +1,9 @@
+production	270	scripts/evidence-collect
+production	24	scripts/evidence-page
+production	69	scripts/evidence-version
+production	6	scripts/project-conf
+test	187	tests/evidence-collect.sh
+test	118	tests/lib/evidence-page-render.cjs
+test	20	tests/lib/evidence-page-server.py
+test	26	tests/run-file
+total	test 351	production 369

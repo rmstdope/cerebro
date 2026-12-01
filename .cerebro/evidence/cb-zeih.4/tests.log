@@ -1,0 +1,23 @@
+== tests/evidence-collect.sh
+$ bash tests/run-file tests/evidence-collect.sh
+-- base 811c2f98bc5b10009b80f6f4a39fcdf071ac0ff7 with this change's test files: exit 1
+place-scripts: no such script: scripts/evidence-version
+tests/evidence-collect.sh: line 64: /private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/tmp.y4Ey5iUrRf/version/.cerebro/cerebro/scripts/evidence-version: No such file or directory
+FAIL: tests/evidence-collect.sh died before reaching suite_passed (bash reported status 1)
+-- reviewed cc455138c37cf457d6c82c82e9d404296e795a8c: exit 0
+ok - evidence-only and retrospective commits keep the reviewed version
+ok - a catch-up merge keeps the patch
+ok - the squash commit on main carries the reviewed patch
+ok - a code commit changes the patch
+ok - a whitespace-only code commit changes the patch
+ok - the collector records every fact with its proof
+ok - a red gate is recorded as failed
+ok - an undeclared key is refused, not guessed
+ok - submodules are exported at their pinned commit, and a missing one is refused, keeping the old proof
+ok - a run past the bound is stopped with everything it started
+ok - a stopped collector stops what it started
+ok - a dirty tree is refused
+tests/evidence-collect.sh: all assertions passed
+== tests/lib/evidence-page-render.cjs: not a test file (exit 125), left out
+== tests/lib/evidence-page-server.py: not a test file (exit 125), left out
+== tests/run-file: not a test file (exit 125), left out

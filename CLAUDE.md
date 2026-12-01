@@ -196,6 +196,8 @@ The crate is a pure core over a small impure edge, so the tests exercise the cor
   `partition_beads`.
 - `sweeps.rs`, `give.rs` — pure decisions: what the four sweeps find (held to
   `tests/lib/sweep-findings.json`) and the `a` key's agent list. `probe.rs` is test support.
+- `team_decisions.rs` — the Team decisions queue derived from `rules-gate`'s records and the
+  navigator's decisions, and the screen's keys.
 - `app.rs` — display state, pane sizes, the resize decision, the per-pane cadences and workers.
 - `ui.rs` — pure over `App` plus an injected clock; widths are terminal cells, never bytes.
 - `lifecycle.rs`, `triggers.rs`, `supervisor.rs` — what to do about a row, when to start one, and
@@ -223,7 +225,8 @@ Rules a change must keep:
 - **Only a supervising view writes anything**: session starts and ends, the triage and sweep
   lines, the worktree tidies, the ship sweep, the logs, and the hosted sessions' output logs under
   `.cerebro/state/sessions/` (read by `cerebro-web`). Board writes (`x`, the priority keys, `a`) are the navigator's own
-  act, run on the one write worker in the order pressed, and are deliberately outside the lease.
+  act, run on the one write worker in the order pressed, and are deliberately outside the lease;
+  so is a decision in Team decisions, appended to `.cerebro/state/rule-decisions.jsonl`.
 - `ui::draw` reads no file, runs no program and asks no clock, so a `TestBackend` case is an
   assertion about the screen and not about the machine.
 - A decision that also has a bash implementation is held to a shared table under `tests/lib/`
@@ -285,6 +288,10 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/sweep-paused.sh`, `sweep-verdicts.sh`, `sweep-epics.sh`, `sweep-assignees.sh` — what
   the fleet view's Sweeps section finds, each held to `tests/lib/sweep-findings.json`;
   `scripts/verifier-epic-candidates` — when an epic family is Psylocke's to sweep.
+- `scripts/rules-gate` — which documents are the project's rules (`architecture.md`, `security.md`,
+  `test-architecture.md`, whatever the project declares), whether a pull request's change to them
+  is a map update or a rules change, and whether the navigator approved exactly that change. Every
+  fleet-controlled merge asks it: `ship`, `dependabot-sweep`, a builder's own merge and Sage's.
 - `scripts/ship` — a reviewed pull request from a builder's hand-over to merged and closed, or back
   on the board, and a UX agent's drawing from `ux-deliver`'s hand-over to merged and `ux:agreed`;
   `scripts/pr-ship.sh` — what a pull request's checks say, and a merge believed only when GitHub

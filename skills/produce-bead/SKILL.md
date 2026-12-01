@@ -484,12 +484,22 @@ against main is a PR to close unmerged, and a bead to close as delivered by whoe
 Immediately before merging, all four together: a full review covered this bead's diff, you decided
 whether any later change needed a follow-up review, the head is neither behind under `strict` nor
 conflicting, and every required check on the current head is green. Then write `merge`, which
-covers the merge, the close and the cleanup, and merge:
+covers the merge, the close and the cleanup, ask `rules-gate` about that head, and merge only on
+its `0`:
 
 ```bash
 .cerebro/cerebro/scripts/agent-state <name> working --bead <id> --phase merge --pid $PPID
-gh pr merge <n> --squash --delete-branch
+.cerebro/cerebro/scripts/rules-gate <n> <head> --bead <id> &&
+gh pr merge <n> --squash --delete-branch --match-head-commit <head>
 ```
+
+**A change to `.cerebro/architecture.md`, `.cerebro/security.md` or `.cerebro/test-architecture.md`
+is the navigator's** (cb-zeih.1), whatever the project declares: `rules-gate` records it for the
+fleet view's Team decisions (`D`, or `F4` from a live session). A map-only update prints `map` and
+exits 0. A rules change exits `3` until the navigator approves exactly that change: wait for it
+like CI, heartbeating, re-asking `rules-gate` every half minute. Exit `4` prints the change they
+asked for: make it on the same pull request, as for a review finding; the new head is a new
+decision. Exit `1` is a gate that could not look, never a pass: run it again.
 
 `--delete-branch` often aborts after the merge has happened; check `git ls-remote --heads origin
 <branch>` and delete it explicitly if it survived.

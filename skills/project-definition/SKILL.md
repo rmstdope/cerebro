@@ -163,6 +163,12 @@ The facts this project has already paid for, read by producers before they start
 One entry per trap: what happened, what it cost, and what to do about it. Empty until the first one.
 ```
 
+**4b. `.cerebro/architecture.md` and `.cerebro/security.md`** — copied unchanged from
+`.cerebro/cerebro/templates/architecture.md` and `templates/security.md`. They are prompts for this
+project's own map and rules, never another project's: fill nothing in now. The team writes them
+with the navigator, and every later change to their rules waits for the navigator in Team
+decisions (`scripts/rules-gate`).
+
 **5. `.gitignore`** — append these, with the comment, unless all three lines are already there:
 
 ```gitignore
@@ -234,7 +240,8 @@ One commit, and no push:
 
 ```bash
 bd dolt push
-git add .cerebro/project.conf .cerebro/roster.conf .cerebro/traps.md CLAUDE.md .gitignore .beads
+git add .cerebro/project.conf .cerebro/roster.conf .cerebro/traps.md .cerebro/architecture.md \
+  .cerebro/security.md CLAUDE.md .gitignore .beads
 git add .claude/skills .claude/agents          # the links the sync wrote, if untracked
 git commit -m "chore: define the project"
 ```

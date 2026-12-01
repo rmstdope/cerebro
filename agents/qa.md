@@ -452,7 +452,12 @@ question loses nothing but itself. The next pass asks again.
    ```
 
    Once CI is green, check the diff is exactly the files just agreed and merge it yourself with no
-   review sub-agent: `gh pr merge <n> --squash --delete-branch`. Anything else in the diff makes it
+   review sub-agent, once `rules-gate` says `0` for its head:
+   `.cerebro/cerebro/scripts/rules-gate <n> <head> && gh pr merge <n> --squash --delete-branch`.
+   `.cerebro/test-architecture.md` is a rule document (cb-zeih.1), so a change to it waits for the
+   navigator's approval of exactly that change in the fleet view's Team decisions (`D`): tell
+   them it is there, and wait for the gate inside a tool call as for CI. Exit `4` is a change
+   they asked for, made on the same pull request; exit `1` is a gate that could not look. Anything else in the diff makes it
    a normal reviewed pull request under the consumer's root `CLAUDE.md`. Remove the worktree from
    the shared checkout once merged (`git -C <repo> worktree remove --force …`, then `git worktree
    prune`). Once the requirements list is merged, record that the merges it was drafted from are

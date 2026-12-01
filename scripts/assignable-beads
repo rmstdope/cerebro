@@ -21,6 +21,14 @@
 # a session that has ended, and a builder handed it would build what a planner still holds
 # (cb-10d.2.2).
 #
+# An epic's plan comes before its children (cb-zeih.8). Under `plan_review epics` or `all` an epic is
+# PLAN-PENDING while the navigator has not approved its plan (no `plan_approved` metadata) and it has
+# children, none of them started (every one `open`). Such an epic, open, unassigned, ranked and
+# neither held nor parked, is on this list for a producer's plan-only pass (produce-bead), and every
+# child of a plan-pending epic is off it until the plan is approved (`bd ready` names no parent, so
+# the board read does). An epic whose children have
+# started predates the rule and is left alone. Without an epic plan review no extra read is made.
+#
 # It fails LOUDLY - non-zero, a message on stderr, nothing on stdout - when `bd` fails or prints
 # something this script cannot read. An empty array that meant "the query broke" would tell the view
 # there is nothing to build.
@@ -57,17 +65,42 @@ if ! raw="$(bd --readonly -C "$root" ready --exclude-label "$human_label" \
   exit 1
 fi
 
+plan_mode="$("$script_dir/project-conf" plan_review)" || {
+  echo "assignable-beads: cannot read plan_review" >&2
+  exit 1
+}
+board='[]'
+if [[ "$plan_mode" == epics || "$plan_mode" == all ]]; then
+  if ! board="$(bd --readonly -C "$root" list --all --json -n 0)"; then
+    echo "assignable-beads: bd list failed - cannot tell which epics wait for a plan" >&2
+    exit 1
+  fi
+fi
+
 # P4 is unranked: the navigator has not chosen a priority, and only Cerebro touches such a bead
 # (beads-workflow, *Writing a good bead*). The fleet view hands a producer this list's first entry,
 # so the filter lives here, with a missing priority read the same way (cb-7dun).
 if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg verifier_only_label "$verifier_only_label" \
-      --arg stage "$stage_label" --arg skip "$skip_label" '
+      --arg stage "$stage_label" --arg skip "$skip_label" --argjson board "$board" \
+      --argjson held "$(printf '%s\n' "$human_label" "$stale_verdict_label" "$verifier_only_label" \
+                        "$bugfix_label" "$plan_review_label" | jq -R . | jq -sc .)" '
       include "candidate-label-policy";
-      [ .[]
-      | select((.priority // 4) < 4)
-      | without_verifier_only_label($verifier_only_label)
-      | select(((.labels // []) | index($stage)) or ((.labels // []) | index($skip)))
-      | {id, priority, updated_at} ] | sort_by(.priority, .id)' 2>/dev/null)"; then
+      ($board | map(select(.parent != null)) | group_by(.parent)
+        | map({key: .[0].parent, value: all(.[]; .status == "open")}) | from_entries) as $unstarted
+      | [ $board[] | select(.issue_type == "epic" and ((.metadata // {}).plan_approved // "") == ""
+                            and $unstarted[.id] == true) ] as $pending
+      | ($pending | map({key: .id, value: true}) | from_entries) as $pending_ids
+      | ($board | map(select(.parent != null and $pending_ids[.parent])) | map({key: .id, value: true})
+          | from_entries) as $held_children
+      | [ ( .[]
+            | select($held_children[.id] | not)
+            | select((.priority // 4) < 4)
+            | without_verifier_only_label($verifier_only_label)
+            | select(((.labels // []) | index($stage)) or ((.labels // []) | index($skip))) ),
+          ( $pending[]
+            | select(.status == "open" and (.assignee // "") == "" and (.priority // 4) < 4)
+            | select([(.labels // [])[] | select(. as $l | $held | index($l))] | length == 0) )
+        | {id, priority, updated_at} ] | sort_by(.priority, .id)' 2>/dev/null)"; then
   echo "assignable-beads: bd ready did not print JSON this script can read" >&2
   exit 1
 fi

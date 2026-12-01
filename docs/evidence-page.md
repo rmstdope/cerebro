@@ -59,3 +59,9 @@ accessible destination for proof or images. Links open in a new tab. Text is pla
 HTML. `visuals` is optional: images require a title, alt text and URL; tables and charts require
 a title, nonempty column labels and rows of strings or numbers with one cell per column. Charts
 also show their data in a table. An empty attention array is not an unverified check.
+
+For a producer or bugfix bead, the builder commits this file in the bead's pull request after the
+independent review. The builder's account and the reviewer's judgments are attributed separately;
+the review packet excludes evidence itself. The bugfixer's `base-tests` section records the
+reproduction failing on the base commit. An unavailable check is stated, not filled in as a pass.
+The detailed collection and handover contract is in `skills/produce-bead`, *Evidence*.

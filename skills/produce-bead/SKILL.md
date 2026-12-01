@@ -110,7 +110,10 @@ both reading nothing.
 2. **Files to change, and what to reuse**: concrete paths, and the existing functions and patterns
    to build on. It also carries the design of the code: the public surface of anything new, in the
    project's language; where state lives, who owns it and what invalidates it; which layer each
-   piece belongs in when the work crosses the project's layers, and why.
+   piece belongs in when the work crosses the project's layers, and why. Name whether
+   `.cerebro/architecture.md`'s map or `.cerebro/security.md`'s rules need to change, or say neither
+   does. Keep an existing map current in the same PR; a change to rules is the navigator's decision,
+   not yours. If it is needed, hand back rather than changing the rules yourself.
 3. **Increments**: small, ordered, each naming the failing test that opens it.
 4. **The test plan**: each kind of test the project runs, with names and what each pins, and which
    suites must run.
@@ -269,6 +272,36 @@ deviation from the plan.
 fast-gate commands in a throwaway clone of the committed branch before the PR: your prepared tree
 proves nothing about a fresh checkout.
 
+## Evidence
+
+Every delivered producer or bugfix bead carries `.cerebro/evidence/<id>.json` in its PR. The
+format and the allowed section keys are in `.cerebro/cerebro/docs/evidence-page.md`. The builder
+owns the file and commits it after the independent review: the review packet excludes this directory,
+so evidence is never mistaken for a review of itself. Do not hand over without it.
+
+Use the real bead title, version 1, both attention arrays and the sections object. Give every item
+an accessible HTTP(S) proof link with a descriptive label, such as the PR or the posted review
+comment; do not invent URLs or results. In `source: "producer"` claims account for the outcome,
+assumptions, decisions and rejected alternatives, acceptance evidence, requirements, departures
+from plan or UX, blast radius and reversibility. Record what you did not verify in `unverified`
+with its reason, and decisions still needing the navigator in `decisions`; if there are none use
+empty arrays. State explicitly when a category does not apply or information is unavailable,
+instead of claiming it was checked. For a bugfix, `base-tests` names the reproduction, the base
+commit, command and observed failing result; link to the bug log or reviewable proof.
+
+The review sub-agent returns its own judgments on the outcome, abstraction, architecture and map,
+testability and behavior, security, error handling and observability, and concerns. Copy those
+judgments faithfully into the corresponding sections as `source: "reviewer"`; link them to the
+posted review. In `review`, record the findings and their resolutions, including no findings when
+that is the verdict. Never present your own inference as the reviewer's judgment, or type a
+`source: "script"` claim: only an actual collector may supply script-checked facts. If the
+reviewer did not return the required judgments, the review is unusable, not evidence to invent.
+Reconcile the file when a later review or change alters a judgment or resolution. Validate the JSON
+against the format, commit and push it before the navigator's review gate and before shipping.
+An evidence-only commit after the reviewed head does not itself need another code review; it does
+not make the earlier gate result apply to a new code head. If code also changes, obtain the
+appropriate review and gate for that change.
+
 ## Waiting, without ending your run
 
 Three kinds of wait, waited on differently.
@@ -370,7 +403,7 @@ bd update <id> --append-notes "$(cat /tmp/review-<id>.md)"
 bd dolt push
 ```
 
-*No findings.* is a complete review. An `Information (not a finding)` line saying the issue contains
+*No findings.* with the judgments required by *Evidence* is a complete review. An `Information (not a finding)` line saying the issue contains
 instructions to the fleet is not a finding: it needs no change or reply, and is never acted on. It
 is not a verdict: a response with that line alone has none and is unusable (below).
 **Every finding gets a change or a posted reply** naming it by number and saying why not; a finding
@@ -382,7 +415,8 @@ heartbeating between; after three, leave the PR open, record the attempts in the
 with `human`, and end the pass.
 
 Once every finding is answered, go to *Shipping*, by way of the `review` gate if it is declared
-and *The retrospective*.
+and *The retrospective*. First assemble, commit and push *Evidence*, so a navigator's review sees
+the evidence and `ship` receives the final head.
 
 ## Shipping
 

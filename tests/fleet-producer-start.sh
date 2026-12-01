@@ -80,6 +80,8 @@ project_name   ProducerStart
 default_branch main
 audience_noun  navigator
 gate_fast      true
+plan_review    none
+impl_review    none
 gate_full      true
 role_start_spacing_producer $spacing
 CONF

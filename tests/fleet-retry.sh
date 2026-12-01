@@ -70,6 +70,8 @@ project_name   Retry
 default_branch main
 audience_noun  navigator
 gate_fast      true
+plan_review    none
+impl_review    none
 gate_full      true
 CONF
 

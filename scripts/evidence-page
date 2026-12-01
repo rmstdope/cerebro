@@ -51,9 +51,11 @@ def main():
     at = since = None
     if args.at:
         at = commit_of(args.at)
-        since = commit_of(args.since) if args.since else None
-        if at is None or (args.since and since is None):
+        if at is None:
             return 1
+        # An approved head this checkout no longer holds costs only the changes block (/since
+        # answers 500), never the page.
+        since = (commit_of(args.since) or "") if args.since else None
 
     evidence_path = f".cerebro/evidence/{args.bead}.json"
 
@@ -75,6 +77,8 @@ def main():
 
     def changed_since():
         """Code files changed from --since to --at, as evidence-version counts code."""
+        if not since:
+            raise ValueError("the approved commit is not in this checkout")
         out = git("diff", "--no-ext-diff", "--numstat", since, at, "--", ":/",
                   ":(exclude).cerebro/evidence", ":(exclude)docs/retrospectives").decode()
         files = []

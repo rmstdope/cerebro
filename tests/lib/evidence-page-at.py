@@ -96,3 +96,13 @@ try:
 finally:
     process.terminate()
     process.wait(timeout=5)
+
+# An approved head this checkout no longer has does not cost the navigator the page: only the
+# changes block says it could not be read.
+process, url = serve("--at", head, "--since", "0123456789abcdef0123456789abcdef01234567")
+try:
+    assert get(url, "/evidence") == (200, b'{"title":"two"}')
+    assert get(url, "/since")[0] == 500
+finally:
+    process.terminate()
+    process.wait(timeout=5)

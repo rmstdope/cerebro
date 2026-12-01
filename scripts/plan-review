@@ -19,10 +19,10 @@
 #
 # An epic's plan is its `design` under four `##` headings: `Children and order` (one numbered line
 # per child, `1. <child id> — <note>`, in the order they are built), `Approach`, `Shared risks` and
-# `Guides changing`. A section that is blank or begins `None.`, `None:` or `None yet.` is empty.
-# `park` refuses an epic plan missing a heading or listing a bead that is not one of the epic's
-# children. This script is the
-# one parser of that format; the web console serves what `epic` prints.
+# `Guides changing`. A section that is blank, is `None` or `None yet` alone, or begins with either
+# followed by `.`, `:` or `;`, is empty. `park` refuses an epic plan missing a heading or listing a
+# bead that is not one of the epic's children. This script is the one parser of that format; the
+# web console serves what `epic` prints.
 #
 # `epics` prints `[{id, title, children, since}]`: `children` is how many the plan lists, `since` the
 # park's `paused_at`. `epic` prints `{id, title, hash, waiting, children: [{id, title, note,
@@ -72,8 +72,8 @@ critical_label="review:navigator"
 epic_headings=("Children and order" "Approach" "Shared risks" "Guides changing")
 
 # The epic plan's parser: a bead's JSON in, `{sections: {<heading>: <text>}, listed: [{id, note}]}`
-# out. A heading not written is absent from `sections`; an empty section (blank, or `None.`, `None:`, `None yet.`; not prose such
-# as `None of …`) is "".
+# out. A heading not written is absent from `sections`; an empty section (as above; prose such as
+# `None of …` is kept) is "".
 epic_parse() {
   jq -c '
     def trim: sub("^\\s+"; "") | sub("\\s+$"; "");

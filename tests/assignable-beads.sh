@@ -173,6 +173,14 @@ status=0
 out="$(BD_LIST_EXIT=1 run 2>/dev/null)" || status=$?
 [[ $status -eq 1 && -z "$out" ]] || fail "a failed board read is exit 1 with nothing on stdout, got $status: $out"
 pass "a failed board read under an epic plan review is exit 1"
+
+# A real board carries every bead's design and notes: megabytes, past any argument limit, so the
+# board may never reach jq as an argument.
+jq -c '.[0].design = ("x" * 2097152)' "$stub/list.json" > "$stub/list.big" && mv "$stub/list.big" "$stub/list.json"
+out="$(run)" || fail "a board over 2 MB is read, got exit $?"
+[[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-e","cb-f.1","cb-loose"]' ]] \
+  || fail "a board over 2 MB gives the same queue, got $out"
+pass "a board of any size is read"
 rm -f "$consumer/.cerebro/project.conf" "$stub/list.json"
 
 # --- retired and unknown roles are usage errors --------------------------------------------------

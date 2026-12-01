@@ -19,8 +19,9 @@
 #
 # An epic's plan is its `design` under four `##` headings: `Children and order` (one numbered line
 # per child, `1. <child id> — <note>`, in the order they are built), `Approach`, `Shared risks` and
-# `Guides changing`. A section that is blank or begins `None` is empty. `park` refuses an epic plan
-# missing a heading or listing a bead that is not one of the epic's children. This script is the
+# `Guides changing`. A section that is blank or begins `None.`, `None:` or `None yet.` is empty.
+# `park` refuses an epic plan missing a heading or listing a bead that is not one of the epic's
+# children. This script is the
 # one parser of that format; the web console serves what `epic` prints.
 #
 # `epics` prints `[{id, title, children, since}]`: `children` is how many the plan lists, `since` the
@@ -71,7 +72,8 @@ critical_label="review:navigator"
 epic_headings=("Children and order" "Approach" "Shared risks" "Guides changing")
 
 # The epic plan's parser: a bead's JSON in, `{sections: {<heading>: <text>}, listed: [{id, note}]}`
-# out. A heading not written is absent from `sections`; an empty section (blank, or `None…`) is "".
+# out. A heading not written is absent from `sections`; an empty section (blank, or `None.`, `None:`, `None yet.`; not prose such
+# as `None of …`) is "".
 epic_parse() {
   jq -c '
     def trim: sub("^\\s+"; "") | sub("\\s+$"; "");
@@ -79,7 +81,7 @@ epic_parse() {
       | reduce .[] as $line ({at: null, s: {}};
           if ($line | test("^## ")) then .at = ($line | sub("^## +"; "") | trim) | .s[.at] = []
           elif .at != null then .s[.at] += [$line] else . end)
-      | .s | map_values(join("\n") | trim | if test("^None\\b") then "" else . end)) as $s
+      | .s | map_values(join("\n") | trim | if test("^None( yet)?\\s*([.:;]|$)") then "" else . end)) as $s
     | {sections: $s,
        listed: [ ($s["Children and order"] // "") | split("\n")[]
                  | capture("^\\s*[0-9]+[.)]\\s+`?(?<id>[^\\s`:,]+)`?[:,]?\\s*(?<note>.*)$")

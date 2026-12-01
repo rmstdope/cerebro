@@ -146,8 +146,9 @@ pub(super) async fn approve(
 }
 
 /// The note reaches the script through a file under the shared root's state directory, named for
-/// the bead and this process so two consoles on one checkout cannot stage over each other, and is
-/// removed once the script has run, whatever it answered.
+/// the bead, this process and the request (`note_file`) so neither two consoles on one checkout nor
+/// two sends from one console stage over each other, and is removed once the script has run,
+/// whatever it answered.
 pub(super) async fn send_back(
     State(state): State<SnapshotState>,
     Path(id): Path<String>,
@@ -161,7 +162,7 @@ pub(super) async fn send_back(
         return (StatusCode::BAD_REQUEST, Json(Reply::refused("Add a note to send this plan back.")));
     }
     let dir = state.reader_paths.shared_root.join(".cerebro/state/plan-review");
-    let file = dir.join(format!("{id}.{}.note", std::process::id()));
+    let file = note_file(&dir, &id);
     if let Err(error) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, &back.note)) {
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(Reply::refused(format!("could not stage the note: {error}"))));
     }
@@ -176,4 +177,20 @@ pub(super) async fn send_back(
     let answer = write(state, args, &format!("sent {id}'s plan back")).await;
     let _ = std::fs::remove_file(&file);
     answer
+}
+
+static NOTES_STAGED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn note_file(dir: &std::path::Path, id: &str) -> std::path::PathBuf {
+    let request = NOTES_STAGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    dir.join(format!("{id}.{}.{request}.note", std::process::id()))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn two_sends_from_one_console_stage_two_files() {
+        let dir = std::path::Path::new("/staged");
+        assert_ne!(super::note_file(dir, "cb-e"), super::note_file(dir, "cb-e"));
+    }
 }

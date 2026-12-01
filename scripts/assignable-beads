@@ -26,7 +26,8 @@
 # children, none of them started (every one `open`). Such an epic, open, unassigned, ranked and
 # neither held nor parked, is on this list for a producer's plan-only pass (produce-bead), and every
 # child of a plan-pending epic is off it until the plan is approved (`bd ready` names no parent, so
-# the board read does). An epic whose children have
+# the board read does; it reaches jq through a descriptor, since a real board's designs and notes are
+# megabytes, past any argument limit). An epic whose children have
 # started predates the rule and is left alone. Without an epic plan review no extra read is made.
 #
 # It fails LOUDLY - non-zero, a message on stderr, nothing on stdout - when `bd` fails or prints
@@ -81,11 +82,12 @@ fi
 # (beads-workflow, *Writing a good bead*). The fleet view hands a producer this list's first entry,
 # so the filter lives here, with a missing priority read the same way (cb-7dun).
 if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg verifier_only_label "$verifier_only_label" \
-      --arg stage "$stage_label" --arg skip "$skip_label" --argjson board "$board" \
+      --arg stage "$stage_label" --arg skip "$skip_label" --slurpfile boards <(printf '%s' "$board") \
       --argjson held "$(printf '%s\n' "$human_label" "$stale_verdict_label" "$verifier_only_label" \
                         "$bugfix_label" "$plan_review_label" | jq -R . | jq -sc .)" '
       include "candidate-label-policy";
-      ($board | map(select(.parent != null)) | group_by(.parent)
+      $boards[0] as $board
+      | ($board | map(select(.parent != null)) | group_by(.parent)
         | map({key: .[0].parent, value: all(.[]; .status == "open")}) | from_entries) as $unstarted
       | [ $board[] | select(.issue_type == "epic" and ((.metadata // {}).plan_approved // "") == ""
                             and $unstarted[.id] == true) ] as $pending
@@ -100,8 +102,8 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg verifier_only_label "
           ( $pending[]
             | select(.status == "open" and (.assignee // "") == "" and (.priority // 4) < 4)
             | select([(.labels // [])[] | select(. as $l | $held | index($l))] | length == 0) )
-        | {id, priority, updated_at} ] | sort_by(.priority, .id)' 2>/dev/null)"; then
-  echo "assignable-beads: bd ready did not print JSON this script can read" >&2
+        | {id, priority, updated_at} ] | sort_by(.priority, .id)')"; then
+  echo "assignable-beads: bd ready or bd list did not print JSON this script can read" >&2
   exit 1
 fi
 

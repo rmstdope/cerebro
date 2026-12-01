@@ -210,6 +210,10 @@ jq -e --arg hash "$epic_hash" '
 epic_board $'## Children and order\nNone yet.\n\n## Approach\nA.\n' '["plan:review"]'
 out="$(run epic cb-e)"
 jq -e '.children == [] and .risks == "" and .guides == ""' <<<"$out" >/dev/null || fail "an empty plan reads as empty sections, got $out"
+epic_board $'## Children and order\n1. cb-e.1\n\n## Approach\nNone of the children share state.\n\n## Shared risks\nNone: each is alone.\n' '["plan:review"]'
+out="$(run epic cb-e)"
+jq -e '.approach == "None of the children share state." and .risks == ""' <<<"$out" >/dev/null \
+  || fail "prose that begins with None is kept, a None. line is empty, got $out"
 set +e; run epic cb-x >/dev/null 2>&1; status=$?; set -e
 [[ $status == 1 ]] || fail "epic of a task exited $status"
 pass "epic: the plan's sections, its children in order with title, note and critical mark"

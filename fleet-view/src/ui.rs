@@ -603,6 +603,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &App, now: DateTime<Utc>) {
         );
         return;
     }
+    if app.decisions.open {
+        let header = Rect { height: 1, ..area };
+        let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
+        frame.render_widget(Paragraph::new(decisions_header(app, header.width)), header);
+        draw_decisions(frame, body, app, now);
+        return;
+    }
     let current_fleet_lines = displayed_fleet_document(app, now, fleet_width(area));
     let (header, fleet_rect, work_rect, session_rect) =
         split(area, current_fleet_lines.len(), work_content_lines(app, now, area), app.panes);
@@ -1103,6 +1110,11 @@ fn hint_clauses(app: &App) -> Vec<HintClause> {
         clauses.push(HintClause { text: "a give", rank: HintRank::Optional });
     }
     clauses.push(HintClause { text: "h health", rank: HintRank::Optional });
+    // cb-zeih.1: offered while something waits, beside the count it opens; on an ordinary day it
+    // costs the header nothing.
+    if decisions_count(app).is_some() {
+        clauses.push(HintClause { text: "D open decisions", rank: HintRank::Cursor });
+    }
     // cb-bch.1, at the same `Optional` rank as `h health` above and for the same reason: the
     // ordinary hundred-column screen has about one cell of slack, so an unconditional clause at
     // any higher rank drops a whole tier of hints the navigator asked by name to keep. It is
@@ -1150,7 +1162,7 @@ fn header_line(app: &App, width: u16) -> Line<'static> {
     if app.session_has_keyboard() {
         let name = app.selected.clone().unwrap_or_else(|| "The session".to_string());
         return Line::from(Span::raw(format!(
-            "{name} has the keyboard | F1 Fleet, F2 Work, F3 Session"
+            "{name} has the keyboard | F1 Fleet, F2 Work, F3 Session, F4 Team decisions"
         )));
     }
     let mut spans = header_state_spans(app);
@@ -1174,6 +1186,11 @@ fn header_line(app: &App, width: u16) -> Line<'static> {
 /// uses, rather than through a second sum that would drift from it.
 fn header_state_spans(app: &App) -> Vec<Span<'static>> {
     let mut spans = vec![Span::raw(supervision_title(&app.supervision))];
+    // The persistent count beside the queue (cb-zeih.1): there while anything waits, never an
+    // interruption.
+    if let Some(count) = decisions_count(app) {
+        spans.push(Span::styled(format!(" | Team decisions · {count}"), Style::default().fg(GOLD)));
+    }
     // A notice takes the place `refreshing...` or a failure would have had: it is transient, gone
     // on the next keystroke, while a stale pane goes on saying so in its own title anyway. The
     // quit refusal and the kill confirmation come first because both own the keyboard while they
@@ -2287,6 +2304,294 @@ fn state_spans(
     spans
 }
 
+// --- Team decisions (cb-zeih.1) ---
+
+/// Below this width the list and one change are never side by side: one opens at a time.
+const DECISIONS_SIDE_BY_SIDE: u16 = 100;
+
+/// The count the header carries beside the queue, while there is one to carry.
+fn decisions_count(app: &App) -> Option<usize> {
+    app.rule_queue.content.value().map(|queue| queue.count()).filter(|count| *count > 0)
+}
+
+fn clock_minutes(at: DateTime<Utc>) -> String {
+    at.format("%H:%M").to_string()
+}
+
+/// When a decision was made: its time on the day it was made, else its date.
+fn decided_when(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    if at.date_naive() == now.date_naive() {
+        clock_minutes(at)
+    } else {
+        at.format("%Y-%m-%d").to_string()
+    }
+}
+
+fn change_line(change: &crate::team_decisions::Change) -> String {
+    let lines = if change.lines == 1 { "1 line".to_string() } else { format!("{} lines", change.lines) };
+    if change.bead.is_empty() {
+        format!("#{} · {lines}", change.pr)
+    } else {
+        format!("#{} · {} · {lines}", change.pr, change.bead)
+    }
+}
+
+fn outcome(record: &crate::team_decisions::DecisionRecord, now: DateTime<Utc>) -> String {
+    use crate::team_decisions::Verdict;
+    let word = match record.verdict {
+        Verdict::Approved => "Approved",
+        Verdict::Requested(_) => "Change requested",
+        Verdict::Seen => "Shared",
+    };
+    format!("{word} · {}", decided_when(record.at, now))
+}
+
+fn decisions_header(app: &App, width: u16) -> Line<'static> {
+    use crate::team_decisions::ViewFocus;
+    let view = &app.decisions;
+    let esc = if view.from_session && view.focus == ViewFocus::List {
+        "Esc return to the live session"
+    } else {
+        "Esc back"
+    };
+    let decidable = matches!(app.rule_queue.content, PaneContent::Fresh { .. })
+        && view.decidable(app.rule_queue.content.value().unwrap_or(&Default::default()));
+    let keys: Vec<&str> = match view.focus {
+        ViewFocus::List => vec!["↑ ↓ choose", "Enter open", "v View all decisions", "g Try again", esc],
+        ViewFocus::History => vec!["↑ ↓ choose", "Enter open", esc],
+        ViewFocus::Detail if decidable => {
+            vec!["↑ ↓ scroll", "a Approve rules", "c Ask for a change", esc]
+        }
+        ViewFocus::Detail => vec!["↑ ↓ scroll", esc],
+        ViewFocus::Request => vec!["Enter Send request", "Esc Cancel"],
+    };
+    let mut spans = vec![Span::styled(
+        format!("Team decisions · {}", app.rule_queue.content.value().map_or(0, |q| q.count())),
+        Style::default().add_modifier(Modifier::BOLD),
+    )];
+    let used: usize = spans.iter().map(|span| span.content.width()).sum();
+    let mut hints = String::new();
+    for key in keys {
+        let clause = format!("{HINT_SEPARATOR}{key}");
+        if used + hints.width() + clause.width() > width as usize {
+            break;
+        }
+        hints.push_str(&clause);
+    }
+    spans.push(Span::styled(hints, dim()));
+    Line::from(spans)
+}
+
+fn bold_line(text: &str) -> Line<'static> {
+    Line::from(Span::styled(text.to_string(), Style::default().add_modifier(Modifier::BOLD)))
+}
+
+/// The list side: the waiting changes in their two groups, the recent outcomes, and every state
+/// the read can be in. Loading and a failed first read are never drawn as an empty queue.
+fn decisions_list_lines(app: &App, now: DateTime<Utc>) -> Vec<Line<'static>> {
+    use crate::team_decisions::{label, ViewFocus};
+    let view = &app.decisions;
+    let mut lines = Vec::new();
+    if let Some(notice) = view.notice.filter(|_| view.focus != ViewFocus::Request) {
+        let color = if notice == crate::team_decisions::Notice::SendFailed { RED } else { GREEN };
+        lines.push(Line::from(Span::styled(notice.text().to_string(), Style::default().fg(color))));
+        lines.push(Line::default());
+    }
+    let queue = match &app.rule_queue.content {
+        PaneContent::Loading => {
+            lines.push(Line::from(Span::styled("Loading changes…".to_string(), dim())));
+            return lines;
+        }
+        PaneContent::Unavailable { .. } => {
+            lines.push(Line::from(Span::styled("Couldn't load changes.".to_string(), Style::default().fg(RED))));
+            lines.push(Line::from(Span::styled("Try again".to_string(), Style::default().fg(BLUE))));
+            return lines;
+        }
+        PaneContent::Stale { value, read_at, .. } => {
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "Couldn't refresh these changes. Showing the last saved list from {}. Try again.",
+                    clock_minutes(*read_at)
+                ),
+                Style::default().fg(GOLD),
+            )));
+            lines.push(Line::default());
+            value
+        }
+        PaneContent::Fresh { value, .. } => value,
+    };
+    if view.focus == ViewFocus::History {
+        lines.push(bold_line("View all decisions"));
+        if queue.decided.is_empty() {
+            lines.push(Line::from(Span::styled("No decisions yet.".to_string(), dim())));
+        }
+        let selected = view.history_selected_in(queue).map(|d| d.change.fingerprint.clone());
+        for decided in &queue.decided {
+            let mark = if Some(&decided.change.fingerprint) == selected.as_ref() { "› " } else { "  " };
+            lines.push(Line::from(vec![
+                Span::raw(format!("{mark}{}  #{}  ", label(&decided.change), decided.change.pr)),
+                Span::styled(outcome(&decided.record, now), dim()),
+            ]));
+        }
+        lines.push(Line::default());
+        lines.push(Line::from(Span::styled(
+            "Past decisions stay available after new changes arrive or the page is reopened.".to_string(),
+            dim(),
+        )));
+        return lines;
+    }
+    lines.push(bold_line("Changes that need your attention"));
+    if queue.count() == 0 {
+        lines.push(Line::from("No changes need your decision."));
+    }
+    let selected = view.selected_in(queue).map(|c| c.fingerprint.clone());
+    for (title, group, status) in [
+        ("Rules needing your decision", &queue.rules, "Rule change · waiting for your decision"),
+        ("Map updates", &queue.maps, "Map update · visible to the team"),
+    ] {
+        if group.is_empty() {
+            continue;
+        }
+        lines.push(Line::default());
+        lines.push(bold_line(title));
+        for change in group {
+            let chosen = Some(&change.fingerprint) == selected.as_ref();
+            let style = if chosen { Style::default().fg(BLUE).add_modifier(Modifier::BOLD) } else { Style::default() };
+            lines.push(Line::from(Span::styled(
+                format!("{}{}", if chosen { "› " } else { "  " }, label(change)),
+                style,
+            )));
+            lines.push(Line::from(Span::styled(format!("    {}", change_line(change)), dim())));
+            lines.push(Line::from(Span::styled(format!("    {status}"), dim())));
+        }
+    }
+    if !queue.decided.is_empty() {
+        lines.push(Line::default());
+        lines.push(bold_line("Recently decided"));
+        for decided in queue.recent() {
+            lines.push(Line::from(vec![
+                Span::raw(format!("  {}  #{}  ", label(&decided.change), decided.change.pr)),
+                Span::styled(outcome(&decided.record, now), dim()),
+            ]));
+        }
+        lines.push(Line::from(Span::styled("View all decisions (v)".to_string(), Style::default().fg(BLUE))));
+    }
+    lines
+}
+
+/// One change: what it is, every changed line, and - while it waits and the list is fresh - the
+/// two decisions, or the note box.
+fn decisions_detail_lines(app: &App, now: DateTime<Utc>) -> Vec<Line<'static>> {
+    use crate::team_decisions::{label, ChangeKind, Notice, Shown, ViewFocus};
+    let view = &app.decisions;
+    let empty = Default::default();
+    let queue = app.rule_queue.content.value().unwrap_or(&empty);
+    let Some(shown) = view.shown(queue) else {
+        return vec![Line::from(Span::styled("Enter open".to_string(), dim()))];
+    };
+    let change = shown.change();
+    let mut lines = vec![bold_line(&label(change)), Line::from(Span::styled(change_line(change), dim()))];
+    lines.push(Line::from(Span::styled(
+        match shown {
+            Shown::Waiting(c) if c.kind == ChangeKind::Rules => "Rule change · waiting for your decision".to_string(),
+            Shown::Waiting(_) => "Map update · visible to the team".to_string(),
+            Shown::Decided(decided) => outcome(&decided.record, now),
+        },
+        dim(),
+    )));
+    if let Shown::Decided(crate::team_decisions::Decided {
+        record: crate::team_decisions::DecisionRecord {
+            verdict: crate::team_decisions::Verdict::Requested(reason), ..
+        },
+        ..
+    }) = shown
+    {
+        lines.push(Line::from(format!("“{reason}”")));
+    }
+    lines.push(Line::default());
+    lines.push(bold_line("What changed"));
+    for line in change.diff.lines() {
+        let style = match line.chars().next() {
+            Some('+') if !line.starts_with("+++") => Style::default().fg(GREEN),
+            Some('-') if !line.starts_with("---") => Style::default().fg(RED),
+            _ => dim(),
+        };
+        lines.push(Line::from(Span::styled(line.to_string(), style)));
+    }
+    if !matches!(shown, Shown::Waiting(c) if c.kind == ChangeKind::Rules) {
+        return lines;
+    }
+    lines.push(Line::default());
+    lines.push(Line::from("Your decision applies to this exact change. New edits need a new decision."));
+    if !matches!(app.rule_queue.content, PaneContent::Fresh { .. }) {
+        lines.push(Line::from(Span::styled(
+            "Decisions are unavailable until the list refreshes.".to_string(),
+            Style::default().fg(GOLD),
+        )));
+        return lines;
+    }
+    if view.focus != ViewFocus::Request {
+        lines.push(Line::from(vec![
+            Span::styled("[a] Approve rules".to_string(), Style::default().fg(BLUE)),
+            Span::raw("   "),
+            Span::styled("[c] Ask for a change".to_string(), Style::default().fg(BLUE)),
+        ]));
+        return lines;
+    }
+    lines.push(Line::default());
+    lines.push(bold_line("What should change?"));
+    lines.push(if view.draft.is_empty() {
+        Line::from(Span::styled("> Describe what needs to change".to_string(), dim()))
+    } else {
+        Line::from(format!("> {}", view.draft))
+    });
+    let failed = view.notice == Some(Notice::SendFailed);
+    if failed {
+        lines.push(Line::from(Span::styled(Notice::SendFailed.text().to_string(), Style::default().fg(RED))));
+    }
+    lines.push(Line::from(vec![
+        Span::styled(
+            if failed { "[Enter] Try again" } else { "[Enter] Send request" }.to_string(),
+            Style::default().fg(BLUE),
+        ),
+        Span::raw("   "),
+        Span::styled("[Esc] Cancel".to_string(), Style::default().fg(BLUE)),
+    ]));
+    lines
+}
+
+fn draw_decisions(frame: &mut Frame<'_>, body: Rect, app: &App, now: DateTime<Utc>) {
+    use crate::team_decisions::ViewFocus;
+    use ratatui::widgets::Wrap;
+    let view = &app.decisions;
+    let detail_open = matches!(view.focus, ViewFocus::Detail | ViewFocus::Request);
+    let title = |text: &str, focused: bool| {
+        Line::from(Span::styled(format!(" {text} "), plain_title_style(focused)))
+    };
+    let block = |text: &str, focused: bool| {
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(if focused { BorderType::Thick } else { BorderType::Plain })
+            .border_style(if focused { Style::default().fg(BLUE) } else { dim() })
+            .title(title(text, focused))
+    };
+    let list = Paragraph::new(decisions_list_lines(app, now))
+        .wrap(Wrap { trim: false })
+        .block(block("Team decisions", !detail_open));
+    let detail = Paragraph::new(decisions_detail_lines(app, now))
+        .wrap(Wrap { trim: false })
+        .scroll((view.detail_scroll.min(u16::MAX as usize) as u16, 0))
+        .block(block("Change", detail_open));
+    if body.width < DECISIONS_SIDE_BY_SIDE {
+        frame.render_widget(if detail_open { detail } else { list }, body);
+        return;
+    }
+    let [left, right] =
+        Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(body);
+    frame.render_widget(list, left);
+    frame.render_widget(detail, right);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2927,6 +3232,194 @@ mod tests {
     }
 
 
+    // --- Team decisions (cb-zeih.1) ---
+
+    fn rule(fingerprint: &str, kind: &str, pr: u64, minute: i64, diff: &str) -> crate::team_decisions::Change {
+        let mut change = crate::team_decisions::parse_change(&format!(
+            r#"{{"fingerprint":"{fingerprint}","kind":"{kind}","pr":{pr},"head":"h","bead":"cb-x","files":["{}"],"diff":"","lines":1,"at":"2026-01-01T10:00:00Z"}}"#,
+            if kind == "map" { ".cerebro/architecture.md" } else { ".cerebro/security.md" }
+        ))
+        .unwrap();
+        change.diff = diff.to_string();
+        change.at = at(minute * 60);
+        change
+    }
+
+    fn decisions_app(
+        changes: Vec<crate::team_decisions::Change>,
+        decisions: &[crate::team_decisions::DecisionRecord],
+    ) -> App {
+        let mut app = populated();
+        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
+        app.finish_decisions_refresh(Ok(crate::team_decisions::derive(changes, decisions)), at(600));
+        app
+    }
+
+    fn opened(mut app: App) -> App {
+        app.decisions.open(false);
+        app
+    }
+
+    fn screen(app: &App, width: u16) -> String {
+        lines(&render(app, width, 30)).join("\n")
+    }
+
+    #[test]
+    fn the_header_counts_what_waits_and_offers_d() {
+        let app = decisions_app(vec![rule("a", "rules", 1, 1, "+x"), rule("b", "map", 2, 2, "+y")], &[]);
+        let rendered = lines(&render(&app, 200, 20));
+        assert!(rendered[0].contains("Team decisions · 2"), "{:?}", rendered[0]);
+        assert!(rendered[0].contains("D open decisions"), "{:?}", rendered[0]);
+        let quiet = decisions_app(vec![], &[]);
+        assert!(!lines(&render(&quiet, 200, 20))[0].contains("Team decisions ·"));
+    }
+
+    #[test]
+    fn the_queue_puts_rules_before_map_updates_newest_first() {
+        let app = opened(decisions_app(
+            vec![
+                rule("m", "map", 1, 9, "+m"),
+                rule("old", "rules", 2, 1, "+o"),
+                rule("new", "rules", 3, 5, "+n"),
+            ],
+            &[],
+        ));
+        let text = screen(&app, 120);
+        for words in [
+            "Team decisions · 3",
+            "Changes that need your attention",
+            "Rule change · waiting for your decision",
+            "Map update · visible to the team",
+            "↑ ↓ choose",
+            "Enter open",
+            "Esc back",
+        ] {
+            assert!(text.contains(words), "{words}: {text}");
+        }
+        let at = |w: &str| text.find(w).unwrap_or_else(|| panic!("{w}: {text}"));
+        assert!(at("Rules needing your decision") < at("#3"));
+        assert!(at("#3") < at("#2"), "newest rules change first");
+        assert!(at("#2") < at("Map updates"));
+        assert!(at("Map updates") < at("#1"));
+    }
+
+    #[test]
+    fn a_rule_change_shows_every_changed_line_and_the_two_decisions() {
+        let diff: String = (0..40).map(|i| format!("+line {i}\n")).collect();
+        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, &diff)], &[]));
+        app.decisions.on_key(
+            crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter),
+            &app.rule_queue.content.clone(),
+        );
+        let text = screen(&app, 120);
+        for words in [
+            "What changed",
+            "+line 0",
+            "Approve rules",
+            "Ask for a change",
+            "Esc back",
+        ] {
+            assert!(text.contains(words), "{words}: {text}");
+        }
+        // Scrolled to the end, the last line and the exact-change sentence are there too.
+        app.decisions.detail_scroll = 40;
+        let text = screen(&app, 240);
+        assert!(text.contains("+line 39"), "{text}");
+        assert!(text.contains("Your decision applies to this exact change. New edits need a new decision."), "{text}");
+    }
+
+    #[test]
+    fn asking_for_a_change_shows_the_note_box() {
+        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, "+x")], &[]));
+        let content = app.rule_queue.content.clone();
+        for code in [crossterm::event::KeyCode::Enter, crossterm::event::KeyCode::Char('c')] {
+            app.decisions.on_key(crossterm::event::KeyEvent::from(code), &content);
+        }
+        let text = screen(&app, 200);
+        for words in ["What should change?", "Describe what needs to change", "Send request", "Cancel"] {
+            assert!(text.contains(words), "{words}: {text}");
+        }
+        app.decisions.notice = Some(crate::team_decisions::Notice::SendFailed);
+        app.decisions.draft = "tighten it".into();
+        let text = screen(&app, 240);
+        assert!(text.contains("Couldn't send your request. Nothing has changed. Try again."), "{text}");
+        assert!(text.contains("tighten it"), "{text}");
+        assert!(text.contains("Try again"), "{text}");
+    }
+
+    #[test]
+    fn the_empty_queue_shows_recent_outcomes_and_the_way_to_the_rest() {
+        use crate::team_decisions::{DecisionRecord, Verdict};
+        let decided = DecisionRecord { at: at(700), fingerprint: "a".into(), verdict: Verdict::Approved };
+        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, "+x")], &[decided]));
+        app.decisions.notice = Some(crate::team_decisions::Notice::Approved);
+        let text = screen(&app, 200);
+        for words in [
+            "Rules approved. This change can move ahead.",
+            "No changes need your decision.",
+            "Recently decided",
+            "Approved · ",
+            "View all decisions",
+        ] {
+            assert!(text.contains(words), "{words}: {text}");
+        }
+        app.decisions.focus = crate::team_decisions::ViewFocus::History;
+        let text = screen(&app, 240);
+        assert!(text.contains("Past decisions stay available after new changes arrive or the page is reopened."), "{text}");
+        assert!(text.contains("Security rules"), "{text}");
+    }
+
+    #[test]
+    fn loading_and_failure_are_never_an_empty_queue() {
+        let mut app = opened(populated());
+        let text = screen(&app, 120);
+        assert!(text.contains("Loading changes…"), "{text}");
+        assert!(!text.contains("No changes need your decision."), "{text}");
+
+        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
+        app.finish_decisions_refresh(Err(bd_failure()), at(600));
+        let text = screen(&app, 120);
+        assert!(text.contains("Couldn't load changes."), "{text}");
+        assert!(text.contains("Try again"), "{text}");
+        assert!(!text.contains("No changes need your decision."), "{text}");
+    }
+
+    #[test]
+    fn a_failed_refresh_keeps_the_saved_list_and_holds_decisions() {
+        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, "+x")], &[]));
+        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
+        app.finish_decisions_refresh(Err(bd_failure()), at(900));
+        let content = app.rule_queue.content.clone();
+        app.decisions.on_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter), &content);
+        let text = screen(&app, 240);
+        let saved = clock_minutes(at(600));
+        assert!(
+            text.contains(&format!("Couldn't refresh these changes. Showing the last saved list from {saved}. Try again.")),
+            "{text}"
+        );
+        assert!(text.contains("Decisions are unavailable until the list refreshes."), "{text}");
+        assert!(text.contains("#1"), "{text}");
+    }
+
+    #[test]
+    fn a_narrow_screen_shows_one_change_at_a_time() {
+        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, "+x")], &[]));
+        let content = app.rule_queue.content.clone();
+        app.decisions.on_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter), &content);
+        let narrow = screen(&app, 80);
+        assert!(narrow.contains("What changed"), "{narrow}");
+        assert!(!narrow.contains("Rules needing your decision"), "{narrow}");
+        let wide = screen(&app, 120);
+        assert!(wide.contains("What changed") && wide.contains("Rules needing your decision"), "{wide}");
+    }
+
+    #[test]
+    fn opened_from_a_live_session_esc_says_where_it_goes() {
+        let mut app = opened(decisions_app(vec![], &[]));
+        app.decisions.from_session = true;
+        assert!(screen(&app, 120).contains("Esc return to the live session"));
+    }
+
     #[test]
     fn a_focused_live_session_replaces_the_header() {
         let mut app = supervising();
@@ -2936,7 +3429,7 @@ mod tests {
         let rendered = lines(&render(&app, 120, 20));
         assert_eq!(
             rendered[0],
-            "Xavier has the keyboard | F1 Fleet, F2 Work, F3 Session"
+            "Xavier has the keyboard | F1 Fleet, F2 Work, F3 Session, F4 Team decisions"
         );
 
         // Unfocused, the ordinary header is back untouched - ownership span, hints and all.

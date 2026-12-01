@@ -26,6 +26,8 @@
 #   merged already          the bead is closed, and each parent whose last open member that was
 #   closed unmerged, or a `merge` gate declared                                   -> parked
 #   a head the review does not cover, changes requested, or conflicts with main   -> returned
+#   a change to the rule documents (`rules-gate`): waits, with no ceiling, until the navigator
+#                           approves that exact change; a change they asked for   -> returned
 #   a head younger than two minutes, a pending check, unknown mergeability        -> waits
 #   a red check             re-run once, when every red one is a GitHub Actions run; otherwise,
 #                           or red again                                          -> returned
@@ -350,6 +352,7 @@ finish() {
 # One bead, one step. Called plainly, so every command that may fail says what it does then.
 advance() {
   local pr_state head reviewed checks verdict rerun_at stale runs run newest merge_status flags=()
+  local gate_out gate_status
   if ! pr="$(gh pr view "$number" --json state,headRefOid,headRefName,title,mergeable,mergeStateStatus,reviewDecision 2>"$scratch/err")" \
      || ! jq -e '.state' >/dev/null 2>&1 <<<"$pr"; then
     retry_later "gh pr view: $(cat "$scratch/err")"
@@ -385,6 +388,16 @@ advance() {
     hand_back return_from_ship "it conflicts with $default"
     return 0
   fi
+  # A change to the rule documents waits for the navigator's decision in Team decisions, for as long
+  # as that takes: no ceiling parks it, since the bead is already in front of the one who decides.
+  gate_status=0
+  gate_out="$("$script_dir/rules-gate" --no-fetch "$number" "$head" --bead "$id" 2>"$scratch/err")" || gate_status=$?
+  case "$gate_status" in
+    0) ;;
+    3) return 0 ;;
+    4) hand_back return_from_ship "the team asked for a change to its rules: ${gate_out#*$'\t'}"; return 0 ;;
+    *) retry_later "rules-gate: $(head -n 1 "$scratch/err")"; return 0 ;;
+  esac
   newest="$(git -C "$root" show -s --format=%ct "$head")"
   if (( $(meta ship_at) > newest )); then newest="$(meta ship_at)"; fi
   if (( $(date +%s) - newest < settle_seconds )); then return 0; fi

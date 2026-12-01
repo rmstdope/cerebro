@@ -386,6 +386,48 @@ shared; : > "$stub/list-fails"; run_ship --sweep
 [[ $status -eq 1 ]] || fail "an unreadable board exited $status"
 pass "an unreadable board fails the sweep"
 
+# --- a change to the rules waits for the team (cb-zeih.1) ----------------------------------------
+
+# rules_head <text>: a reviewed commit on the pull request writing .cerebro/security.md.
+rules_head() {
+  mkdir -p "$tree/.cerebro"
+  printf '# Security\n- %s\n' "$1" > "$tree/.cerebro/security.md"
+  git -C "$tree" add .cerebro/security.md
+  GIT_COMMITTER_DATE="$long_ago" git -C "$tree" commit -q -m "feat(cb-x): a rule"
+  git -C "$tree" push -q origin HEAD
+  head="$(git -C "$tree" rev-parse HEAD)"
+  git -C "$origin" update-ref refs/pull/7/head "$head"
+  pr_set ".headRefOid = \"$head\""
+  board_set ".[0].metadata.ship_head = \"$head\""
+}
+the_change() { jq -r .fingerprint "$consumer"/.cerebro/state/rule-changes/*.json; }
+decide() {
+  printf '{"at":"2026-12-01T10:00:00Z","fingerprint":"%s","decision":"%s","reason":"%s"}\n' \
+    "$(the_change)" "$1" "${2:-}" >> "$consumer/.cerebro/state/rule-decisions.jsonl"
+}
+
+fresh; rules_head "Never hardcode secrets."; waits "a rules change nobody decided"
+[[ "$(jq -r .bead "$consumer"/.cerebro/state/rule-changes/*.json)" == cb-x ]] || fail "the change was not recorded for Team decisions"
+board_set ".[0].metadata.ship_at = $((now_epoch - 30000))"; waits "a rules change waiting past six hours"
+decide approved; sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "an approved rules change was not merged: $out / $err"
+gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the approved change was not merged at its head"
+pass "a rules change waits for the team, past the six hours too, and merges once that exact change is approved"
+
+fresh; rules_head "Never hardcode secrets."; sweep; decide requested "Name the secret store"; sweep
+[[ "$out" == "returned cb-x #7 the team asked for a change to its rules: Name the secret store" ]] || fail "a requested change: $out"
+[[ "$(bead .notes)" == *"Name the secret store"* && "$(bead .assignee)" == "" ]] || fail "the request is not in the returned bead's notes"
+gh_called "pr merge" && fail "a change the team asked to change was merged"
+pass "a rules change the team asked to change goes back to a builder with the team's reason"
+
+fresh; rules_head "Unrecorded."
+mkdir -p "$consumer/.cerebro/state/rule-changes"; chmod 0555 "$consumer/.cerebro/state/rule-changes"
+sweep
+chmod 0755 "$consumer/.cerebro/state/rule-changes"
+[[ "$out" == "failed cb-x #7 rules-gate: "* ]] || fail "a gate that could not record was not a failure: $out"
+gh_called "pr merge" && fail "merged past a gate that could not look"
+pass "a rules gate that fails leaves the pull request unmerged and is retried"
+
 # --- a fault that never clears ends with the navigator ---------------------------------------------
 
 forever() {

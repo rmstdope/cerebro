@@ -83,6 +83,7 @@ pub mod readers;
 pub mod session;
 pub mod supervisor;
 pub mod sweeps;
+pub mod team_decisions;
 pub mod triggers;
 pub mod ui;
 

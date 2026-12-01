@@ -337,6 +337,8 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     // A NINTH thread for `scripts/fleet-health`, on its own five-minute cadence and for the same
     // reason: a `jq` walk over logs that grow without limit (cb-xhu.4.2).
     let health_worker = HealthWorker::spawn(paths.clone(), commands.clone());
+    // A TWELFTH for the Team decisions queue (cb-zeih.1): local files, on the fleet's tick.
+    let decisions_worker = app::DecisionsWorker::spawn(paths.clone());
     // An EIGHTH thread for the two board writes, for the reason the other seven exist: a
     // `bd dolt push` is a network call bounded at thirty seconds, and running it on the drawing
     // thread froze the screen - keys and all - for as long as the remote took (cb-21g).
@@ -355,6 +357,7 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
         gh: gh_worker,
         sweep: sweep_worker,
         history: history_worker,
+        decisions: decisions_worker,
         health: health_worker,
         write: write_worker,
     };
@@ -1845,6 +1848,7 @@ struct Workers {
     gh: GhWorker,
     sweep: SweepWorker,
     history: HistoryWorker,
+    decisions: app::DecisionsWorker,
     health: HealthWorker,
     write: WriteWorker,
     tidy: TidyWorker,
@@ -2109,6 +2113,19 @@ where
             }
             app.finish_history_refresh(result, clock());
         }
+        // Team decisions fails apart too: `Stale` keeps the last saved list, which is what its
+        // refresh-failed state draws (cb-zeih.1).
+        if let Some(result) = workers.decisions.poll() {
+            match &result {
+                Ok(_) => state.logger.clear_error("decisions"),
+                Err(error) => state.logger.error(
+                    &log::reader_context("decisions", error),
+                    &error.log_message(),
+                    clock(),
+                ),
+            }
+            app.finish_decisions_refresh(result, clock());
+        }
         // Health fails apart from every other pane, for History's reason: `fleet-health` not
         // running says nothing about the fleet or the board, and a failure that has rows to keep
         // shows only as the red word beside its own header (cb-xhu.4.2).
@@ -2154,6 +2171,7 @@ where
                 // submit receives four pasted lines as one block rather than submitting the
                 // first of them. With no live focused session there is nobody to give it to.
                 Event::Paste(text) => {
+                    app.decisions.paste(&text);
                     if let Some(name) = app.selected.clone() {
                         if app.session_has_keyboard() {
                             state.host.scroll(&name, isize::MIN);
@@ -2305,10 +2323,30 @@ fn route_key(
             }
         };
     }
+    // Team decisions owns the keyboard while it is open, as the give list does (cb-zeih.1).
+    if app.decisions.open {
+        return match app.on_decisions_key(key) {
+            AppAction::RecordDecision { fingerprint, verdict } => {
+                let record = cerebro_tui::team_decisions::DecisionRecord {
+                    at: now,
+                    fingerprint,
+                    verdict: verdict.clone(),
+                };
+                let result = readers::append_rule_decision(&config.paths, &record);
+                if let Err(error) = &result {
+                    state.logger.error("decision write", error, now);
+                }
+                app.decisions.recorded(&verdict, result);
+                AppAction::RefreshDecisions
+            }
+            other => other,
+        };
+    }
     // Both tabs reach the agent (cb-lmk): some providers bind `Shift-Tab` themselves, and since
     // cb-5kk `F1`, `F2` and `F3` are the way out of a session, so cb-3v5's reason for holding the
-    // tabs back is served by other keys. Those three are held back with no escape hatch; `F4` and
-    // every other function key still reach the agent.
+    // tabs back is served by other keys. Those three are held back with no escape hatch, and since
+    // cb-zeih.1 `F4` too, which opens Team decisions; `F5` and every later function key still reach
+    // the agent.
     // Since cb-bch.1 the five resize keys join them, at the same accepted cost: `Shift-←/→/↑/↓`
     // and `Shift-Home` move a divider rather than reaching the agent, so the navigator can resize
     // the pane they are reading an agent in. `app::is_view_key` is the one place that whole set
@@ -2883,6 +2921,13 @@ fn dispatch(
         && !workers.history.request()
     {
         app.finish_history_refresh(Err(worker_gone("history reader")), clock());
+    }
+    if (matches!(action, AppAction::RefreshAll | AppAction::RefreshDecisions)
+        || app.decisions_due(now))
+        && app.begin_decisions_refresh(now)
+        && !workers.decisions.request()
+    {
+        app.finish_decisions_refresh(Err(worker_gone("decisions reader")), clock());
     }
     // `g` re-asks Health too, by the same rule - which is also how the pinned report is
     // refreshed, since `h` starts no read of its own (cb-xhu.4.2).
@@ -3483,27 +3528,84 @@ mod main_tests {
         assert_eq!(back(&mut host), 0, "typing is at the bottom");
     }
 
-    /// Only F1-F3 are held back: F4 is still the agent's.
+    /// cb-zeih.1: `F4` opens Team decisions from a focused live session and never reaches the
+    /// agent; while it is open the screen has the keyboard, Esc gives it back to the session, and
+    /// `D` is then ordinary input to the agent.
     #[test]
-    fn f4_still_reaches_a_focused_live_session() {
+    fn f4_opens_team_decisions_over_a_live_session_and_d_stays_the_agents() {
         let mut host = SessionHost::default();
         let mut app = hosting(&mut host);
         let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
-        let mut events = ReplayedEvents::stopping(vec![key(KeyCode::F(4))]);
+        let mut events = ReplayedEvents::stopping(vec![
+            key(KeyCode::F(4)),
+            key(KeyCode::Char('q')),
+            key(KeyCode::Esc),
+            shift(KeyCode::Char('D')),
+            key(KeyCode::Char('z')),
+        ]);
         let workers = test_workers();
         let mut state = LoopState { host, ..test_state() };
         let config = test_config();
         let _ = run(&mut terminal, &mut events, &mut app, &workers, &mut state, &config, Utc::now);
 
-        assert_eq!(
-            app.focus,
-            cerebro_tui::app::PaneFocus::Session,
-            "F4 names no pane, so focus does not move"
-        );
-        // `^[OS` and not merely `^[`: every escape-producing key would satisfy the looser
-        // assertion, so it would pass with F4 mis-routed as any other escape.
-        let text = echoed(&mut state.host, &app, "^[OS");
-        assert!(text.contains("^[OS"), "F4's own escape sequence reached the child: {text:?}");
+        assert!(!app.quit, "q went to the open screen");
+        assert!(!app.decisions.open, "Esc closed it");
+        assert_eq!(app.focus, cerebro_tui::app::PaneFocus::Session);
+        let text = echoed(&mut state.host, &app, "Dz");
+        assert!(text.contains("Dz"), "D reached the agent once the session had the keyboard: {text:?}");
+        assert!(!text.contains("^[OS") && !text.contains('q'), "F4 and q stayed here: {text:?}");
+    }
+
+    /// An approval is appended to the shared root's rule-decisions log, and the screen says so.
+    #[test]
+    fn approving_a_rule_change_writes_the_decision() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = test_config();
+        config.paths.shared_root = dir.path().to_path_buf();
+        let mut app = App::new();
+        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
+        let change = cerebro_tui::team_decisions::parse_change(
+            r#"{"fingerprint":"fp1","kind":"rules","pr":7,"head":"h","bead":"cb-x","files":[".cerebro/security.md"],"diff":"+x","lines":1,"at":"2026-12-01T10:00:00Z"}"#,
+        )
+        .unwrap();
+        app.finish_decisions_refresh(Ok(cerebro_tui::team_decisions::derive(vec![change], &[])), Utc::now());
+        let mut state = test_state();
+        let press = |code| KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
+        for code in [KeyCode::F(4), KeyCode::Enter] {
+            route_key(press(code), &mut app, &mut state, &config, 10, Utc::now());
+        }
+        let action = route_key(press(KeyCode::Char('a')), &mut app, &mut state, &config, 10, Utc::now());
+        assert_eq!(action, AppAction::RefreshDecisions);
+        let log = std::fs::read_to_string(dir.path().join(".cerebro/state/rule-decisions.jsonl")).unwrap();
+        let decisions = cerebro_tui::team_decisions::parse_decisions(&log);
+        assert_eq!(decisions.len(), 1);
+        assert_eq!(decisions[0].fingerprint, "fp1");
+        assert_eq!(decisions[0].verdict, cerebro_tui::team_decisions::Verdict::Approved);
+        assert_eq!(app.decisions.notice, Some(cerebro_tui::team_decisions::Notice::Approved));
+    }
+
+    /// A decision that cannot be written records nothing and keeps the request and its note.
+    #[test]
+    fn a_request_that_cannot_be_sent_keeps_the_note() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".cerebro"), "a file where the directory goes").unwrap();
+        let mut config = test_config();
+        config.paths.shared_root = dir.path().to_path_buf();
+        let mut app = App::new();
+        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
+        let change = cerebro_tui::team_decisions::parse_change(
+            r#"{"fingerprint":"fp1","kind":"rules","pr":7,"head":"h","bead":"cb-x","files":[".cerebro/security.md"],"diff":"+x","lines":1,"at":"2026-12-01T10:00:00Z"}"#,
+        )
+        .unwrap();
+        app.finish_decisions_refresh(Ok(cerebro_tui::team_decisions::derive(vec![change], &[])), Utc::now());
+        let mut state = test_state();
+        let press = |code| KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
+        for code in [KeyCode::F(4), KeyCode::Enter, KeyCode::Char('c'), KeyCode::Char('n'), KeyCode::Enter] {
+            route_key(press(code), &mut app, &mut state, &config, 10, Utc::now());
+        }
+        assert_eq!(app.decisions.notice, Some(cerebro_tui::team_decisions::Notice::SendFailed));
+        assert_eq!(app.decisions.focus, cerebro_tui::team_decisions::ViewFocus::Request);
+        assert_eq!(app.decisions.draft, "n");
     }
 
     #[test]
@@ -3661,6 +3763,7 @@ mod main_tests {
             gh: gh_worker(),
             sweep: sweep_worker(),
             history: history_worker(),
+            decisions: cerebro_tui::app::DecisionsWorker::spawn(nowhere().0),
             health: health_worker(),
             write: write_worker(),
             tidy: tidy_worker(),

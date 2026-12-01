@@ -120,6 +120,10 @@ It does the work itself; you do not judge its pull requests one by one.
   or closes the pull request; tell the navigator once per session.
 - **Dependabot replaced one** (`Superseded by #N`, or the same branch reopened): the bead is moved
   onto the replacement, and a note on it says so.
+- **A pull request that changes a rule document** (`rules-gate --documents`) is never merged by
+  the sweep, green or reviewed (cb-zeih.1): it prints `rules change #<n> … left for the team` on
+  every turn. Tell the navigator once per session: the change is theirs, made on GitHub, and it is
+  not in Team decisions, which holds the changes the fleet's own merges meet.
 
 Its lines are `merged`, `merge refused` (with GitHub's reason: a protected branch the pull request
 is behind, say; Dependabot rebases it and the next turn tries again), `merge unconfirmed` (GitHub

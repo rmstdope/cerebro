@@ -248,8 +248,8 @@ document. At `SPLIT_COLUMNS` (100) or wider the screen is a `LEFT_COLUMN` (40) h
 over Work, with Session taking every remaining cell beside them; below that width all three stack.
 Neither divider is fixed any more - see the resize chords below.
 `Tab` cycles Fleet → Work → Session, and since cb-5kk `F1`/`F2`/`F3`
-jump straight to those three panes from any focus (held back from a focused live session; `F4` and
-above still reach the agent) — the focused one draws a
+jump straight to those three panes from any focus (held back from a focused live session; `F5` and
+above still reach the agent, and since cb-zeih.1 `F4` opens Team decisions) — the focused one draws a
 bright-blue thick-line border and a bold title. `Shift-Tab` is the hosted agent's and does nothing
 in the view at any focus. From a focused **live** session `Tab` and `Shift-Tab` both reach the
 agent, and `F1`/`F2`/`F3` are the only way out (cb-lmk, narrowing cb-3v5). `PgUp`/`PgDn` and the
@@ -439,3 +439,31 @@ reading**: a first failure is `Unavailable`, a later one is `Stale` carrying the
 being unreadable says nothing about the fleet. The header is the one place they meet — while
 either pane is retrying it says `refreshing...`, otherwise it carries the newest failure's time,
 and the key hint stays `g retry` until both panes are fresh.
+
+## Team decisions (cb-zeih.1)
+
+A change to the project's rule documents (`.cerebro/architecture.md`, `.cerebro/security.md`,
+`.cerebro/test-architecture.md`) reaches the navigator here, whatever the project declares.
+`scripts/rules-gate` records each change a fleet-controlled merge meets under
+`.cerebro/state/rule-changes/`; the view reads them every five seconds on its own worker
+(`readers::read_rule_queue`) beside the decisions in `.cerebro/state/rule-decisions.jsonl`, and
+`team_decisions::derive` makes the queue. While anything waits the header carries
+`Team decisions · <count>` and `D open decisions`; nothing interrupts the screen.
+
+`D` opens the screen from any pane but a focused live session, where `D` is the agent's and `F4`
+opens it instead; `Esc` goes back to where it was opened from, the live session included. `↑ ↓`
+choose, `Enter` opens a change, `v` opens every past decision. Rules changes come before map
+updates, newest first in each. A map update needs no click: opening it records it as seen. A rules
+change shows every changed line and, while the list is fresh, `a` approves exactly that change and
+`c` asks for one with a required note (`Enter` sends, `Esc` cancels and writes nothing). A failed
+write keeps the note and records nothing; a failed refresh keeps the last list and holds decisions
+until a refresh succeeds. Below 100 columns one change opens at a time.
+
+The decision is the navigator's own act, like a board write, so any view makes it, supervising or
+not. `ship` holds a rules change until the newest decision for its fingerprint is an approval, and
+returns the bead with the note when it is a request; a later edit is a new fingerprint and a new
+decision. A request is the navigator's word on that exact change: it is answered by a new edit,
+which comes back as a new decision, and the screen offers no second verdict on it. A Dependabot pull
+request that touches a rule document never reaches this queue: `dependabot-sweep` refuses to merge
+it and Cerebro tells the navigator. The guarantee covers the fleet's own merges only; a direct push or a person's merge on
+GitHub is outside it.

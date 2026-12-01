@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+#
+# Whether a pull request may merge as far as the project's rule documents go (cb-zeih.1). Run from
+# anywhere inside the consumer, before any fleet-controlled `gh pr merge`:
+#
+#     rules-gate [--no-fetch] <pr> <head> [--bead <id>]
+#     rules-gate --documents          the rule documents, one path a line
+#
+# THE RULE DOCUMENTS are `.cerebro/architecture.md`, `.cerebro/security.md` and
+# `.cerebro/test-architecture.md`, always, whatever the project declares. This is the one place they
+# are named. The change is what <head> does to them since its merge-base with origin's default
+# branch, which is fetched first with `refs/pull/<pr>/head` unless `--no-fetch` says the caller just
+# did.
+#
+# A change is a MAP UPDATE when it touches architecture.md alone and leaves everything outside its
+# `## Map` section (from that heading to the next `## ` heading) as it was; anything else is a RULES
+# CHANGE. Its fingerprint is a hash of the pull request's number and each changed document's blob
+# at base and head, so any later edit, or main moving a rule document under it, is a new change.
+#
+# Each change is recorded once for Team decisions, as `.cerebro/state/rule-changes/<fingerprint>.json`
+# {fingerprint, kind, pr, head, bead, files, diff, lines, at}, plus `seen` when the pull request goes
+# back to it after another change (the view's newest is `seen` or else `at`); the navigator records
+# decisions in `.cerebro/state/rule-decisions.jsonl` ({at, fingerprint, decision, reason}), and the
+# newest `approved` or `requested` line for a fingerprint stands. A line that is not JSON is skipped,
+# which can only hide an approval.
+#
+# One stdout line, and the status:
+#   0  clear              no rule document changed
+#   0  map <fp>           a map update: the team sees it, nobody needs to click
+#   0  approved <fp>      a rules change the navigator approved, exactly this one
+#   3  waiting <fp>       a rules change nobody has decided
+#   4  requested <fp>\t<reason>   the navigator asked for a change
+#   1  anything that failed: nothing merges on a gate that could not look
+#   2  a malformed call
+
+set -euo pipefail
+
+usage() {
+  echo "usage: rules-gate [--no-fetch] <pr> <head> [--bead <id>] | rules-gate --documents" >&2
+  exit 2
+}
+refuse() {
+  echo "rules-gate: $1" >&2
+  exit 1
+}
+
+rule_documents=(.cerebro/architecture.md .cerebro/security.md .cerebro/test-architecture.md)
+if [[ $# -eq 1 && "$1" == --documents ]]; then
+  printf '%s\n' "${rule_documents[@]}"
+  exit 0
+fi
+
+fetch=true
+if [[ "${1:-}" == --no-fetch ]]; then fetch=false; shift; fi
+[[ $# -eq 2 || ( $# -eq 4 && "$3" == --bead && -n "$4" ) ]] || usage
+pr="$1" head="$2" bead="${4:-}"
+[[ "$pr" =~ ^[0-9]+$ && "$head" =~ ^[0-9a-f]{40}$ ]] || usage
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$("$script_dir/consumer-root" --shared)" || refuse "the consumer root could not be found"
+default="$("$script_dir/default-branch" 2>/dev/null)" || refuse "the default branch could not be read"
+state="$root/.cerebro/state"
+git=(git -C "$root")
+
+if $fetch; then
+  err="$("${git[@]}" fetch -q origin "$default" "refs/pull/$pr/head" 2>&1)" || refuse "git fetch: $err"
+fi
+"${git[@]}" cat-file -e "$head^{commit}" 2>/dev/null || refuse "git does not hold the head $head"
+base="$("${git[@]}" merge-base "origin/$default" "$head")" || refuse "no merge-base of $head and origin/$default"
+
+changed=()
+while IFS= read -r path; do
+  [[ -n "$path" ]] && changed+=("$path")
+done < <("${git[@]}" diff --name-only "$base" "$head" -- "${rule_documents[@]}" || echo "!failed")
+[[ " ${changed[*]-} " != *" !failed "* ]] || refuse "git diff of the rule documents failed"
+if (( ${#changed[@]} == 0 )); then
+  echo clear
+  exit 0
+fi
+
+blob() { "${git[@]}" rev-parse -q --verify "$1:$2" 2>/dev/null || echo -; }
+outside_map() {
+  "${git[@]}" show "$1:.cerebro/architecture.md" 2>/dev/null \
+    | awk '/^## / { in_map = ($0 ~ /^## Map[[:space:]]*$/) } !in_map'
+}
+
+identity="pr $pr"
+for path in "${changed[@]}"; do
+  identity+=$'\n'"$path $(blob "$base" "$path") $(blob "$head" "$path")"
+done
+fp="$(printf '%s\n' "$identity" | "${git[@]}" hash-object --stdin)" || refuse "the fingerprint could not be made"
+
+kind=rules
+if [[ "${changed[*]}" == .cerebro/architecture.md ]] \
+   && [[ "$(blob "$base" .cerebro/architecture.md)" != - && "$(blob "$head" .cerebro/architecture.md)" != - ]] \
+   && [[ "$(outside_map "$base")" == "$(outside_map "$head")" ]]; then
+  kind=map
+fi
+
+record="$state/rule-changes/$fp.json"
+if [[ ! -e "$record" ]]; then
+  diff="$("${git[@]}" diff --src-prefix=a/ --dst-prefix=b/ "$base" "$head" -- "${changed[@]}")" || refuse "git diff failed"
+  lines="$(grep -c '^[-+]' <<<"$diff" | tr -d ' ')" || true
+  headers="$(grep -c '^\(--- \(a/\|/dev/null\)\|+++ \(b/\|/dev/null\)\)' <<<"$diff" | tr -d ' ')" || true
+  mkdir -p "$state/rule-changes" || refuse "could not make $state/rule-changes"
+  tmp="$record.tmp.$$"
+  if ! jq -n --arg fingerprint "$fp" --arg kind "$kind" --argjson pr "$pr" --arg head "$head" \
+         --arg bead "$bead" --arg diff "$diff" --argjson lines "$(( ${lines:-0} - ${headers:-0} ))" \
+         --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+         '{fingerprint: $fingerprint, kind: $kind, pr: $pr, head: $head, bead: $bead,
+           files: ($ARGS.positional), diff: $diff, lines: $lines, at: $at}' \
+         --args "${changed[@]}" > "$tmp" 2>/dev/null || ! mv "$tmp" "$record" 2>/dev/null; then
+    rm -f "$tmp" 2>/dev/null || true
+    refuse "could not record the change in $record"
+  fi
+fi
+
+# A pull request back at an earlier text meets a change recorded before a newer one: stamp it `seen`
+# so it is the pull request's newest again, or the view would hide the change ship waits on. Only
+# when another change of this pull request was sighted later, so a steady change is never rewritten.
+sightings="$(mktemp)" || refuse "mktemp failed"
+for other in "$state"/rule-changes/*.json; do
+  [[ -e "$other" ]] || continue
+  jq -r --argjson pr "$pr" 'select(.pr == $pr) | "\(.seen // .at) \(.fingerprint)"' "$other" 2>/dev/null \
+    || echo "! $other"
+done > "$sightings" || { rm -f "$sightings"; refuse "could not read $state/rule-changes"; }
+if unreadable="$(grep -m 1 '^! ' "$sightings")"; then
+  rm -f "$sightings"
+  refuse "the record ${unreadable#! } could not be read"
+fi
+newest="$(sort -k1,1 -k2,2r "$sightings" | tail -n 1)"
+rm -f "$sightings"
+if [[ "${newest#* }" != "$fp" ]]; then
+  tmp="$record.tmp.$$"
+  if ! jq --arg seen "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.seen = $seen' "$record" > "$tmp" 2>/dev/null \
+     || ! mv "$tmp" "$record" 2>/dev/null; then
+    rm -f "$tmp" 2>/dev/null || true
+    refuse "could not stamp the change in $record"
+  fi
+fi
+
+if [[ "$kind" == map ]]; then
+  echo "map $fp"
+  exit 0
+fi
+
+decisions="$state/rule-decisions.jsonl"
+verdict=""
+if [[ -e "$decisions" ]]; then
+  verdict="$(jq -R -r --arg fp "$fp" 'fromjson? | select(type == "object" and .fingerprint == $fp
+      and (.decision == "approved" or .decision == "requested"))
+      | [.decision, (.reason // "" | gsub("[\t\n]"; " "))] | join("\t")' "$decisions" | tail -n 1)" \
+    || refuse "could not read $decisions"
+fi
+case "${verdict%%$'\t'*}" in
+  approved) echo "approved $fp" ;;
+  requested) printf 'requested %s\t%s\n' "$fp" "${verdict#*$'\t'}"; exit 4 ;;
+  *) echo "waiting $fp"; exit 3 ;;
+esac

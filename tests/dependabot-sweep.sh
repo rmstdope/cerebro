@@ -183,6 +183,17 @@ grep -q 'merged #1' <<<"$out" || fail "the sweep did not report the merge: $out"
 [[ ! -e "$stub/pushed" ]] || fail "a sweep that wrote nothing pushed the board"
 pass "a green pull request is squash-merged, held to the head that was listed, and nothing is filed"
 
+# A pull request touching a rule document is the team's to decide (cb-zeih.1), never the sweep's.
+for mode in auto review; do
+  reset_case "$(prs "$(pr 1 "[$success]" | jq -c '.files = [{path: "package.json"}, {path: ".cerebro/security.md"}]')")"
+  merge_mode "$mode"
+  if [[ $mode == auto ]]; then out="$(run)" || fail "a sweep over a rules change exited non-zero"
+  else out="$(run --merge 1 head-1)" && fail "--merge of a rules change exited 0"; fi
+  [[ -z "$(merged)" ]] || fail "a Dependabot change to a rule document was merged ($mode)"
+  grep -q 'rules change #1 .*: left for the team' <<<"$out" || fail "the sweep did not say why #1 waits ($mode): $out"
+done
+pass "a Dependabot pull request that changes a rule document is never merged by the sweep"
+
 # --- a pull request whose CI has not finished waits -------------------------------------------------
 
 for rollup in "[]" "[$success,$running]" "[$unknown]"; do

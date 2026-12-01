@@ -83,7 +83,8 @@ request**, not on a new one:
   (*Merging*), after the review and green checks, give a subject that names the bead, since
   Dependabot's title does not and `bead-delivery.sh` and
   `git log --grep "(<id>):"` find a delivery only by it:
-  `gh pr merge <n> --squash --delete-branch --subject "fix(<id>): <the pull request's title> (#<n>)"`.
+  `gh pr merge <n> --squash --delete-branch --match-head-commit <head> --subject "fix(<id>): <the pull request's title> (#<n>)"`,
+  after `rules-gate` says `0` for that `<head>`, as *Merging* there says.
   Then close the bead. If Dependabot replaced it meanwhile, the sweep has moved the bead onto the
   replacement: read `dependabot_pr` again before you push.
 - **Fixed somewhere else**: when the cause is fixed in the project's own pull request and the

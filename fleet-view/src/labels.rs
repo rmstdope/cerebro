@@ -41,9 +41,12 @@ pub const DRAWING_LABEL: &str = "mockup:shipping";
 /// A shipping bead waiting on the navigator's implementation review, cb-zeih.6
 /// (`impl_review_label`).
 pub const IMPL_REVIEW_LABEL: &str = "impl:review";
+/// An epic waiting on the navigator's review of its rolled-up evidence, cb-zeih.9
+/// (`epic_review_label`).
+pub const EPIC_REVIEW_LABEL: &str = "epic:review";
 
 /// Each policy variable and the const that twins it, for the contract test.
-pub const POLICY: [(&str, &str); 15] = [
+pub const POLICY: [(&str, &str); 16] = [
     ("stage_label", STAGE_LABEL),
     ("skip_label", SKIP_LABEL),
     ("plan_label", PLAN_LABEL),
@@ -59,4 +62,5 @@ pub const POLICY: [(&str, &str); 15] = [
     ("ship_label", SHIP_LABEL),
     ("drawing_label", DRAWING_LABEL),
     ("impl_review_label", IMPL_REVIEW_LABEL),
+    ("epic_review_label", EPIC_REVIEW_LABEL),
 ];

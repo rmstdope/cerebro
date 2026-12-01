@@ -63,6 +63,9 @@ drawing_label="mockup:shipping"
 # A shipping bead whose pull request waits on the navigator's implementation review (cb-zeih.6):
 # still `shipping` and held by `ship`, so nobody's queue; the fleet view lists it for a decision.
 impl_review_label="impl:review"
+# An epic whose children are all closed, waiting on the navigator's review of its rolled-up evidence
+# (cb-zeih.9): open, in nobody's queue, out of release; the fleet view lists it for a decision.
+epic_review_label="epic:review"
 
 # route_flags_for <transition>... - sets the array `route_flags` to the `bd update` flags of one or
 # more named hand-offs, in order (`route_flags_for unpark send_to_ux`). The flags are the whole label
@@ -121,6 +124,12 @@ impl_review_label="impl:review"
 #   request_plan_changes  the navigator's send-back of an epic's plan, with a required note (cb-zeih.8):
 #                         `plan:review` off and nothing else, so the unapproved epic is a producer's
 #                         again. `scripts/plan-review send-back`.
+#   await_epic_review     an epic's last child closed and `impl_review` covers epics: `epic:review` on,
+#                         the epic left open. `epic-family.sh`'s close walk.
+#   approve_epic          the navigator approved the epic's evidence: `epic:review` off; the caller
+#                         closes it. `epic-review approve`.
+#   send_back_epic        the navigator sent the epic's review back: `epic:review` off; the caller
+#                         reopens the pieces named. `epic-review send-back`.
 #   unpark                the navigator's answer to any park: `human` and `pause:kept` off, nothing
 #                         else, so the labels the park left decide where it goes. Cerebro's unpark,
 #                         and before `send_to_ux` its send-back.
@@ -183,6 +192,10 @@ route_flags_for() {
         route_flags+=(--remove-label "$impl_review_label") ;;
       request_plan_changes)
         route_flags+=(--remove-label "$plan_review_label") ;;
+      await_epic_review)
+        route_flags+=(--add-label "$epic_review_label") ;;
+      approve_epic|send_back_epic)
+        route_flags+=(--remove-label "$epic_review_label") ;;
       unpark)
         route_flags+=(--remove-label "$human_label" --remove-label "$kept_pause_label") ;;
       *)

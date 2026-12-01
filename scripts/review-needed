@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# review-needed <plan|impl> <bead> [commit]: print yes or no, or fail without a decision.
+# review-needed <plan|impl|epic> <bead> [commit]: print yes or no, or fail without a decision.
+# `epic <bead>` asks whether an epic whose children are all closed waits on the navigator's review
+# of its rolled-up evidence before it closes (cb-zeih.9): yes for an epic under epics, critical or all.
 set -euo pipefail
 
 fail() { echo "review-needed: $1" >&2; exit 1; }
-[[ $# -ge 2 && $# -le 3 ]] || fail "usage: review-needed <plan|impl> <bead> [commit]"
+[[ $# -ge 2 && $# -le 3 ]] || fail "usage: review-needed <plan|impl|epic> <bead> [commit]"
 mode="$1" id="$2"
-case "$mode:$#" in plan:2|impl:3) ;; *) fail "usage: review-needed <plan|impl> <bead> [commit]" ;; esac
+case "$mode:$#" in plan:2|impl:3|epic:2) ;; *) fail "usage: review-needed <plan|impl|epic> <bead> [commit]" ;; esac
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 root="$("$here/consumer-root" --shared)" || fail "cannot find consumer"
-plan="$("$here/project-conf" plan_review 2>/dev/null)" || fail "cannot read plan_review"
 impl="$("$here/project-conf" impl_review 2>/dev/null)" || fail "cannot read impl_review"
-case "$plan" in none|epics|all) ;; *) fail "invalid or missing plan_review" ;; esac
+if [[ "$mode" == epic ]]; then
+  # A project that declares no review preferences closes its epics as it always has.
+  impl="${impl:-none}"
+else
+  plan="$("$here/project-conf" plan_review 2>/dev/null)" || fail "cannot read plan_review"
+  case "$plan" in none|epics|all) ;; *) fail "invalid or missing plan_review" ;; esac
+fi
 case "$impl" in none|epics|critical|all) ;; *) fail "invalid or missing impl_review" ;; esac
 shown="$(bd -C "$root" show "$id" --json)" || fail "cannot read bead $id"
 bead="$(jq -ce --arg id "$id" '(if type == "array" then .[0] else . end) | select(.id == $id and (.issue_type | type == "string") and ((.labels // []) | type == "array"))' <<<"$shown")" \
@@ -18,6 +25,10 @@ bead="$(jq -ce --arg id "$id" '(if type == "array" then .[0] else . end) | selec
 type="$(jq -r .issue_type <<<"$bead")"
 if [[ "$mode" == plan ]]; then
   if [[ "$plan" == all || ( "$plan" == epics && "$type" == epic ) ]]; then echo yes; else echo no; fi
+  exit 0
+fi
+if [[ "$mode" == epic ]]; then
+  if [[ "$type" == epic && "$impl" != none ]]; then echo yes; else echo no; fi
   exit 0
 fi
 

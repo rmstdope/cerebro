@@ -41,47 +41,53 @@ Sketch.prototype.ring = function(cx, cy, rx, ry){ const f = t => Math.sign(t) * 
 <main id="sheet"></main>
 <script>
 // ---- Edit from here --------------------------------------------------------------------------
-const TITLE = 'Sketches, round 3 · Judging a change from its evidence';
-const AGREED = 'A';                     // '' while asking; the agreed letter on the kept copy
+const TITLE = 'Sketches, round 1';
+const WORK = 'Evidence the team can trust at a glance';
+const AGREED = 'A';                    // '' while asking; the agreed letter on the kept copy
 // Each idea: letter, short name, what it costs, and a draw(s) on a 520 x 340 frame.
 const IDEAS = [
-  {letter: 'A', name: 'pinned links across the top', cost: 'many section names take up screen height', draw(s){
-    s.rect(10, 10, 520, 340); s.line(10, 46, 530, 46); s.text(24, 36, 'Change evidence', {size: 24});
-    s.rect(10, 50, 520, 62); s.hachure(10, 50, 520, 62, BLUE);
-    s.text(24, 76, 'Decisions · Not verified · Outcome · Tests', {size: 18, fill: BLUE});
-    s.text(24, 101, 'Security · Requirements · Reviewer · …', {size: 18, fill: BLUE});
-    s.rect(26, 126, 488, 56); s.text(42, 151, 'Security · source · checkable proof ↗');
-    s.text(42, 173, 'The same page, further down');
-    s.line(26, 194, 514, 194); s.text(42, 224, 'Requirements · source · proof ↗');
-    s.line(26, 236, 514, 236); s.text(42, 266, 'Reviewer findings · resolved or open');
-    s.line(26, 278, 514, 278); s.text(42, 308, 'Decisions for you · jump back ↑');
-    s.note(335, 130, 'links stay here'); s.arrow(330, 122, 310, 94, {stroke: RED});
+  {letter: 'A', name: 'checked facts at a glance', cost: 'the page gets a dense summary near its top', draw(s){
+    s.rect(10, 10, 520, 340); s.text(26, 42, 'Evidence for this change', {size: 25});
+    s.line(20, 54, 520, 54); s.text(28, 82, 'Checked for this version', {fill: BLUE});
+    s.hachure(22, 94, 486, 34, BLUE);
+    s.text(34, 118, 'Gate passed   ·   New tests: base ✕  /  this version ✓', {size: 19});
+    s.rect(22, 142, 236, 58); s.text(34, 168, 'Changes', {size: 19}); s.text(34, 190, '2 areas · 1 new dependency', {size: 17});
+    s.rect(270, 142, 238, 58); s.text(282, 168, 'Test / code', {size: 19}); s.text(282, 190, '1:2 · open proof', {size: 17});
+    s.rect(22, 212, 486, 54); s.text(34, 238, 'Requirements   R2 ✓ → tests A, B', {size: 19}); s.text(34, 260, 'Every line opens its proof', {size: 17, fill: BLUE});
+    s.line(20, 282, 520, 282); s.text(28, 312, 'The rest of the evidence follows…', {size: 19});
+    s.note(344, 86, 'one source stamp');
+    s.arrow(355, 88, 330, 102, {stroke: RED, w: 1.8});
   }},
-  {letter: 'B', name: 'pinned jump menu', cost: 'one more press to choose a section', draw(s){
-    s.rect(10, 10, 520, 340); s.line(10, 46, 530, 46); s.text(24, 36, 'Change evidence', {size: 24});
-    s.rect(10, 50, 520, 48); s.hachure(10, 50, 520, 48, BLUE); s.text(28, 81, 'Jump to a section  ⌄', {size: 22, fill: BLUE});
-    s.rect(26, 106, 488, 122); s.text(42, 133, 'Decisions for you'); s.text(42, 159, 'What was not verified');
-    s.text(42, 185, 'Outcome · Tests · Security · …'); s.text(42, 212, 'tap one → same page');
-    s.line(26, 241, 514, 241); s.text(42, 272, 'Security · source · proof ↗');
-    s.line(26, 283, 514, 283); s.text(42, 314, 'Requirements · evidence · …');
-    s.note(319, 50, 'always at the top'); s.arrow(315, 57, 284, 76, {stroke: RED});
+  {letter: 'B', name: 'proof beside each question', cost: 'related facts are spread through the page', draw(s){
+    s.rect(10, 10, 520, 340); s.text(26, 42, 'Evidence for this change', {size: 25});
+    s.line(20, 54, 520, 54);
+    s.text(28, 82, 'Did the tests prove the change?', {size: 20});
+    s.rect(24, 92, 472, 48); s.hachure(24, 92, 472, 48, BLUE);
+    s.text(36, 118, 'Base failed · this version passed · open test proof', {size: 18});
+    s.text(28, 170, 'What else changed?', {size: 20});
+    s.rect(24, 180, 472, 42); s.text(36, 207, '2 areas · 1 dependency · open change proof', {size: 18, fill: BLUE});
+    s.text(28, 250, 'What is covered?', {size: 20});
+    s.rect(24, 260, 472, 42); s.text(36, 287, 'R2 → tests A, B · open requirement proof', {size: 18});
+    s.text(28, 324, 'Gate passed · test / code 1:2', {size: 18});
+    s.note(380, 72, 'answers live here');
+    s.arrow(378, 76, 350, 96, {stroke: RED, w: 1.8});
   }},
-  {letter: 'C', name: 'pinned guide down the side', cost: 'the evidence column gets narrower', draw(s){
-    s.rect(10, 10, 520, 340); s.line(10, 46, 530, 46); s.text(24, 36, 'Change evidence', {size: 24});
-    s.rect(26, 60, 132, 270); s.hachure(26, 60, 132, 270, BLUE);
-    s.text(38, 87, 'Jump to', {fill: BLUE}); s.text(38, 116, 'Decisions');
-    s.text(38, 144, 'Not verified'); s.text(38, 172, 'Outcome');
-    s.text(38, 200, 'Tests'); s.text(38, 228, 'Security');
-    s.text(38, 256, '… all sections');
-    s.rect(168, 60, 346, 270); s.text(184, 88, 'Security · proof ↗');
-    s.text(184, 122, 'The page scrolls'); s.text(184, 152, 'the guide stays');
-    s.line(184, 168, 492, 168); s.text(184, 198, 'Requirements · proof ↗');
-    s.line(184, 212, 492, 212); s.text(184, 242, 'Reviewer findings · …');
-    s.note(43, 309, 'all links stay'); s.arrow(132, 298, 140, 269, {stroke: RED});
+  {letter: 'C', name: 'a separate checked-results chapter', cost: 'the team must scroll past other evidence first', draw(s){
+    s.rect(10, 10, 520, 340); s.text(26, 42, 'Evidence for this change', {size: 25});
+    s.line(20, 54, 520, 54);     s.text(28, 110, 'Decisions · change · behavior · review…', {size: 19});
+    s.rect(22, 120, 486, 54); s.text(36, 145, 'Producer and reviewer evidence', {size: 21});
+    s.text(36, 166, 'Each section has its own proof', {size: 18});
+    s.line(20, 188, 520, 188, {stroke: BLUE}); s.text(28, 218, 'Checked results', {size: 23, fill: BLUE});
+    s.hachure(22, 230, 486, 38, BLUE);
+    s.text(34, 256, 'Gate passed · base ✕ / this version ✓', {size: 18});
+    s.rect(22, 278, 232, 46); s.text(34, 307, 'Areas · ratio · dependency', {size: 17});
+    s.rect(270, 278, 238, 46); s.text(282, 307, 'Requirements → tests', {size: 18});
+    s.note(366, 88, 'all checks together');
+    s.arrow(360, 92, 330, 230, {stroke: RED, w: 1.8});
   }},
 ];
 // ---- to here ---------------------------------------------------------------------------------
-document.title = TITLE + ' — sketches';
+document.title = TITLE + ' · ' + WORK;
 document.getElementById('title').textContent = TITLE;
 (function(){
   // Each idea gets its own SVG, stacked down the page.

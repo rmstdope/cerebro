@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "title": "plan_review and impl_review replace navigator_gates, and ship always merges",
+  "decisions": [],
+  "unverified": [
+    {
+      "check": "The launch refusal as it reads in the fleet view",
+      "reason": "Only the terminal output was checked, through tests/launch-preflight.sh. Nobody looked at how a refused builder appears in a live cerebro-tui.",
+      "source": "producer",
+      "link": {
+        "label": "Open pull request #644 ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/644"
+      }
+    },
+    {
+      "check": "Line counting with GNU awk",
+      "reason": "Every run was on macOS (BSD awk). The new count avoids NUL-separated records, so it should agree on CI's ubuntu runner, but that is not observed until CI runs.",
+      "source": "producer",
+      "link": {
+        "label": "Open pull request #644 ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/644"
+      }
+    }
+  ],
+  "sections": {
+    "outcome": [
+      {
+        "text": "Builders refuse to start while navigator_gates is present, showing the agreed migration text, and while plan_review or impl_review is missing, showing the agreed missing-choice text. Neither refusal writes anything. scripts/review-needed is the single place that answers yes or no for a plan or an implementation. ship no longer has a merge gate. templates/project.conf carries the agreed settings guidance, and Cerebro declares plan_review epics and impl_review critical.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #644 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644"
+        }
+      },
+      {
+        "text": "Cold read: mostly met. The exception was line counting on macOS, which is now fixed.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      },
+      {
+        "text": "Delta: all twelve answers hold. A migration fixed upstream is picked up, and invalid critical settings are refused at launch.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      }
+    ],
+    "abstraction": [
+      {
+        "text": "One stateless evaluator for plan and implementation, ready for later children; project-conf's key = value handling stays in the one parser.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      },
+      {
+        "text": "Delta: unchanged and sound; launch repeats review-needed's value checks rather than calling it, acceptable since launch has no bead.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      }
+    ],
+    "architecture": [
+      {
+        "text": "Fits the scripts layer. The cold read found an ordering regression and a stale map; both are fixed.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      },
+      {
+        "text": "Delta: the map row now names review-needed and matches the code.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      }
+    ],
+    "behavior": [
+      {
+        "text": "Good coverage of policy outcomes, the explicit mark, paths, the strict threshold and failed reads. The one-file fixture hid the counting bug.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      },
+      {
+        "text": "Delta: both new regression tests fail on the old code and pass now.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      }
+    ],
+    "security": [
+      {
+        "text": "critical_paths is used only as a bash =~ pattern and never evaluated; the bead id is passed as an argument; the jq input is checked for shape.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      },
+      {
+        "text": "Delta: no change.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "text": "The refusals exit 2 and write nothing; invalid values go through launch-refused. The cold read noted two silent exits.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      },
+      {
+        "text": "Delta: the silent exits now report through launch-refused into errors.jsonl.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      }
+    ],
+    "concerns": [
+      {
+        "text": "Every consumer that bumps Cerebro must add both settings before its builders start; that belongs in release notes.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      },
+      {
+        "text": "Delta: S2 asked whether preflight ever runs from a linked worktree. Answered: launch runs at the shared root.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      }
+    ],
+    "assumptions": [
+      {
+        "text": "Approval enforcement, parking and evidence for the new review decisions are later children. The skills say approval is not wired up yet.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #644 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644"
+        }
+      }
+    ],
+    "acceptance": [
+      {
+        "text": "At 0505380: bash tests/gate green at normal concurrency, and a fresh clone of the branch ran cargo fetch --locked and bash tests/gate green. At a6640eb: bash tests/gate green. fc9c7af is a test-only change; tests/review-needed.sh passes there. Focused suites green: launch-preflight, launchers, producer-brief, project-conf, review-needed, ship, label-routes.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #644 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644"
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "text": "No requirement's Proven by line changed.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #644 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644"
+        }
+      }
+    ],
+    "departures": [
+      {
+        "text": "Decided by me, added after the review: the settings check runs after the launch refresh; key=value is accepted in any spacing; invalid critical_paths or critical_lines refuse a builder at launch; project-definition asks for the review settings.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #644 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644"
+        }
+      }
+    ],
+    "blast-radius": [
+      {
+        "text": "Every consumer: builder launches refuse until plan_review and impl_review are declared and navigator_gates is gone. ship merges with no gate. Interactive roles are not checked.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #644 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644"
+        }
+      }
+    ],
+    "reversibility": [
+      {
+        "text": "Revert the PR; a consumer can keep the new settings, which the old scripts ignore.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #644 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644"
+        }
+      }
+    ],
+    "review": [
+      {
+        "text": "Cold read at 0505380: 12 findings, 1 blocking. Fixed 1–10; answered 11 (legacy names kept for running sessions) and 12 (suites already mix file modes).",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      },
+      {
+        "text": "Delta at a6640eb: no blocking findings and two suggestions. S1 fixed at fc9c7af with a test; S2 answered.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read and delta reviews with answers ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/644#issuecomment-7312896325"
+        }
+      }
+    ]
+  }
+}

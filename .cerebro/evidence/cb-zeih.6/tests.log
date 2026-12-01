@@ -1,0 +1,555 @@
+== tests/evidence-page.sh
+$ bash tests/run-file tests/evidence-page.sh
+-- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 1
+ok - the evidence server serves only the selected bead and reports missing evidence
+Traceback (most recent call last):
+  File "/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-lw010o9d/base/tests/lib/evidence-page-at.py", line 61, in <module>
+    assert version_of("--at", approved) == at_approved, (version_of("--at", approved), at_approved)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-lw010o9d/base/tests/lib/evidence-page-at.py", line 33, in version_of
+    return subprocess.run([str(version), "cb-test", *extra], capture_output=True, text=True, check=True).stdout.split()
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/tmp.m9xjVDoxsO/evidence-at/.cerebro/cerebro/scripts/evidence-version', 'cb-test', '--at', '9b82f3abe6654113c9c73a5de131021044c7f0a2']' returned non-zero exit status 2.
+FAIL: tests/evidence-page.sh died before reaching suite_passed (bash reported status 1)
+-- reviewed c812e2b67581443cd75a63f4e9abfc9dc05291f0: exit 0
+ok - the evidence server serves only the selected bead and reports missing evidence
+Auto-merging app.txt
+ok - --at serves the evidence committed at a head, and --since what changed in code after an approved one
+tests/evidence-page.sh: all assertions passed
+== tests/impl-review.sh
+$ bash tests/run-file tests/impl-review.sh
+-- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 1
+place-scripts: no such script: scripts/impl-review
+FAIL: an approval of the waiting head is saved: tests/impl-review.sh: line 54: /private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/tmp.n0YEWh8HlJ/repo/.cerebro/cerebro/scripts/impl-review: No such file or directory
+-- reviewed c812e2b67581443cd75a63f4e9abfc9dc05291f0: exit 0
+ok - approve records exactly the decided head, restarts ship's clock and pushes
+ok - a decision on a head no longer waiting is answered 4 and writes nothing
+ok - a refused write is 4 when the bead moved, 1 otherwise
+ok - approve refuses with 5 when the evidence is not ready
+ok - a failed push is reported as unpushed, the decision kept
+ok - send-back returns the bead to its builder with the comment as a note
+ok - send-back refuses a blank comment (2), and needs no evidence
+ok - usage errors are 2
+tests/impl-review.sh: all assertions passed
+== tests/label-routes.sh
+$ bash tests/run-file tests/label-routes.sh
+-- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 1
+ok - producer-park ux: an agreed or an invisible bead goes to the UX queue alone
+ok - producer-park scope: the bead waits for the navigator, and goes back to a producer when unparked
+ok - reopen-failed plan: an agreed or an invisible bead goes to the UX queue alone
+ok - reopen-failed build: the bead goes to the producer queue alone
+ok - reopen-failed on a bug: the bead goes to the bugfixer queue alone, plan or build
+ok - unpark send_to_ux by hand: a parked bead goes to the UX queue alone
+ok - park_for_ui_decision by hand: the navigator's, then the UX queue's alone when unparked
+ok - park_for_navigator by hand: an escalated bead is the navigator's, then its builder queue's alone when unparked
+ok - a guarded escalation leaves another builder's claim alone
+ok - park_for_merge by hand: the navigator's, plan kept, then a producer's when unparked
+ok - hand_to_verifier by hand: the verifier's alone, and off her list once she records a verdict
+ok - agree_experience by hand: a bead the UX stage records goes to the producer queue alone
+ok - hand_to_ship, return_from_ship, park_from_ship: no queue while shipping, then the builder's or the navigator's
+route_flags_for: unknown transition 'await_impl_review'
+FAIL: route_flags_for await_impl_review refused
+-- reviewed c812e2b67581443cd75a63f4e9abfc9dc05291f0: exit 0
+ok - producer-park ux: an agreed or an invisible bead goes to the UX queue alone
+ok - producer-park scope: the bead waits for the navigator, and goes back to a producer when unparked
+ok - reopen-failed plan: an agreed or an invisible bead goes to the UX queue alone
+ok - reopen-failed build: the bead goes to the producer queue alone
+ok - reopen-failed on a bug: the bead goes to the bugfixer queue alone, plan or build
+ok - unpark send_to_ux by hand: a parked bead goes to the UX queue alone
+ok - park_for_ui_decision by hand: the navigator's, then the UX queue's alone when unparked
+ok - park_for_navigator by hand: an escalated bead is the navigator's, then its builder queue's alone when unparked
+ok - a guarded escalation leaves another builder's claim alone
+ok - park_for_merge by hand: the navigator's, plan kept, then a producer's when unparked
+ok - hand_to_verifier by hand: the verifier's alone, and off her list once she records a verdict
+ok - agree_experience by hand: a bead the UX stage records goes to the producer queue alone
+ok - hand_to_ship, return_from_ship, park_from_ship: no queue while shipping, then the builder's or the navigator's
+ok - await_impl_review, approve_impl, send_back_impl: ship's while waiting, the builder's when sent back
+ok - hand_drawing_to_ship: no queue until merged; recorded, the producer's alone
+ok - park_drawing: the navigator's; unparked unmerged, the UX queue's
+ok - a newer UX decision cancels a pending drawing
+ok - await_plan_review and approve_plan: the navigator's, then the builder's alone
+ok - a bead sent back to UX loses its plan approval
+ok - route_flags_for refuses an empty list, or one holding an unknown name, leaving no flags
+ok - route_flags_for refuses a transition it does not name
+tests/label-routes.sh: all assertions passed
+== tests/lib/evidence-page-at.py: not a test file (exit 125), left out
+== tests/lib/evidence-page-render.cjs: not a test file (exit 125), left out
+== tests/ship.sh
+$ bash tests/run-file tests/ship.sh
+-- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 1
+ok - a malformed call exits 2
+ok - the hand-over records the pull request and reviewed head, gives the claim to ship and pushes; again, it only pushes
+ok - the hand-over exits 3, writing nothing, when no sweep has run lately
+ok - the hand-over refuses invalid PRs and ignores an old merge gate
+ok - green: merged at the reviewed head, bead and parent closed, branch and tree gone, board pushed
+ok - a tree holding uncommitted work, or still recorded for its owner, is left
+ok - a Dependabot pull request is merged under a subject naming the bead
+ok - a pull request already merged only has its bead closed
+ok - answers every row of the epic-family table when it closes a delivered bead's parents
+ok - a failed board push is said and pushed by the next sweep
+ok - a builder's hand-over is merged at its head and the bead closed by a later sweep
+ok - pending checks, a fresh head and unknown mergeability wait
+ok - a repository reporting no checks merges after the grace
+ok - unreadable checks or pull request, and a refused merge, are said and retried
+ok - an unreadable board fails the sweep
+ok - a rules change waits for the team, past the six hours too, and merges once that exact change is approved
+ok - a rules change the team asked to change goes back to a builder with the team's reason
+ok - a rules gate that fails leaves the pull request unmerged and is retried
+FAIL: a reviewed implementation did not wait: merged cb-x #7 / default-branch: origin/HEAD -> main
+-- reviewed c812e2b67581443cd75a63f4e9abfc9dc05291f0: exit 0
+ok - a malformed call exits 2
+ok - the hand-over records the pull request and reviewed head, gives the claim to ship and pushes; again, it only pushes
+ok - the hand-over exits 3, writing nothing, when no sweep has run lately
+ok - the hand-over refuses invalid PRs and ignores an old merge gate
+ok - green: merged at the reviewed head, bead and parent closed, branch and tree gone, board pushed
+ok - a tree holding uncommitted work, or still recorded for its owner, is left
+ok - a Dependabot pull request is merged under a subject naming the bead
+ok - a pull request already merged only has its bead closed
+ok - answers every row of the epic-family table when it closes a delivered bead's parents
+ok - a failed board push is said and pushed by the next sweep
+ok - a builder's hand-over is merged at its head and the bead closed by a later sweep
+ok - pending checks, a fresh head and unknown mergeability wait
+ok - a repository reporting no checks merges after the grace
+ok - unreadable checks or pull request, and a refused merge, are said and retried
+ok - an unreadable board fails the sweep
+ok - a rules change waits for the team, past the six hours too, and merges once that exact change is approved
+ok - a rules change the team asked to change goes back to a builder with the team's reason
+ok - a rules gate that fails leaves the pull request unmerged and is retried
+ok - an implementation the navigator must review waits, labelled once, with no ceiling
+ok - evidence at the head is recorded ready, and the approved head merges
+ok - an approval covers the approved head caught up with main, as the review does
+ok - a hand-over at a head newer than the approval waits for a new decision
+ok - a review that cannot be decided is a failure retried, never a merge
+ok - six hours of the same fault, or a bead naming no pull request, goes to the navigator
+ok - a merged pull request whose bead will not close is retried for six hours, then parked as merged
+ok - every held bead is swept, whatever became of the one before it
+ok - a branch behind main is caught up at the head just read
+ok - clean merges of the default branch over the reviewed head are still covered
+ok - an added commit, or a merge that changes more than main did, is sent back unmerged
+ok - a conflict or a request for changes sends the bead back
+ok - a red check is re-run once; failing again, the bead goes back to a builder naming it
+ok - a red that cannot be re-run goes straight back
+ok - a closed pull request, six hours of waiting and a fourth return go to the navigator
+ok - a park by shipping starts the three-attempt budget again
+ok - a blocked or draft pull request waits quietly, then goes to the navigator
+ok - a re-run that shows nothing for half an hour sends the bead back
+ok - a hand-back whose unclaim failed is finished by the next sweep
+ok - only beads held by ship are swept, whatever the listing returns
+ok - a malformed drawing hand-over exits 2
+ok - a drawing hand-over writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes
+ok - the drawing hand-over refuses another's bead, a claimed bead and a missing record
+ok - a green drawing is merged, and only then marked agreed for a producer
+ok - a drawing that cannot be merged goes to the navigator, still waiting to be recorded
+ok - a drawing naming no pull request is parked
+ok - a parked or unparked drawing is recorded once its pull request is merged, and otherwise left
+ok - a bead a UX agent holds is left to it
+tests/ship.sh: all assertions passed
+== web-console/tests/service.rs
+$ bash tests/run-file web-console/tests/service.rs
+-- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 101
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.189
+   Compiling itoa v1.0.18
+   Compiling log v0.4.34
+   Compiling cfg-if v1.0.4
+   Compiling bitflags v2.13.1
+   Compiling bytes v1.12.1
+   Compiling pin-project-lite v0.2.17
+   Compiling unicode-segmentation v1.13.3
+   Compiling equivalent v1.0.2
+   Compiling rustversion v1.0.23
+   Compiling futures-core v0.3.34
+   Compiling foldhash v0.2.0
+   Compiling allocator-api2 v0.2.21
+   Compiling thiserror v2.0.20
+   Compiling smallvec v1.15.2
+   Compiling strsim v0.11.1
+   Compiling ident_case v1.0.1
+   Compiling ryu v1.0.23
+   Compiling serde_core v1.0.229
+   Compiling unicode-width v0.2.2
+   Compiling heck v0.5.0
+   Compiling either v1.18.0
+   Compiling signal-hook v0.3.18
+   Compiling rustix v1.1.4
+   Compiling hashbrown v0.17.1
+   Compiling hashbrown v0.16.1
+   Compiling static_assertions v1.1.0
+   Compiling instability v0.3.13
+   Compiling parking_lot_core v0.9.12
+   Compiling convert_case v0.10.0
+   Compiling critical-section v1.2.0
+   Compiling indoc v2.0.7
+   Compiling serde v1.0.229
+   Compiling itertools v0.14.0
+   Compiling http v1.5.0
+   Compiling scopeguard v1.2.0
+   Compiling once_cell v1.21.4
+   Compiling num-conv v0.2.2
+   Compiling litrs v1.0.0
+   Compiling lru v0.18.3
+   Compiling zmij v1.0.23
+   Compiling cfg_aliases v0.1.1
+   Compiling time-core v0.1.9
+   Compiling deranged v0.5.8
+   Compiling httparse v1.10.1
+   Compiling autocfg v1.5.1
+   Compiling castaway v0.2.4
+   Compiling http-body v1.1.0
+   Compiling tower-service v0.3.3
+   Compiling lock_api v0.4.14
+   Compiling thiserror v1.0.69
+   Compiling mio v1.2.2
+   Compiling errno v0.3.14
+   Compiling socket2 v0.6.5
+   Compiling num_threads v0.1.7
+   Compiling compact_str v0.9.1
+   Compiling memchr v2.8.3
+   Compiling powerfmt v0.2.0
+   Compiling num-traits v0.2.19
+   Compiling signal-hook-registry v1.4.8
+   Compiling unicode-truncate v2.0.1
+   Compiling document-features v0.2.12
+   Compiling nix v0.28.0
+   Compiling parking_lot v0.12.5
+   Compiling tracing-core v0.1.36
+   Compiling line-clipping v0.3.8
+   Compiling time v0.3.55
+   Compiling httpdate v1.0.3
+   Compiling slab v0.4.12
+   Compiling tower-layer v0.3.3
+   Compiling mime v0.3.17
+   Compiling anyhow v1.0.104
+   Compiling base64 v0.22.1
+   Compiling futures-task v0.3.34
+   Compiling percent-encoding v2.3.2
+   Compiling unicase v2.9.0
+   Compiling serde_json v1.0.151
+   Compiling futures-util v0.3.34
+   Compiling syn v3.0.5
+   Compiling syn v2.0.119
+   Compiling signal-hook-mio v0.2.5
+   Compiling tracing v0.1.44
+   Compiling mime_guess v2.0.5
+   Compiling http-body-util v0.1.5
+   Compiling futures-channel v0.3.34
+   Compiling atomic-waker v1.1.2
+   Compiling core-foundation-sys v0.8.7
+   Compiling arrayvec v0.7.8
+   Compiling sync_wrapper v1.0.2
+   Compiling form_urlencoded v1.2.2
+   Compiling serial2 v0.2.38
+   Compiling downcast-rs v1.2.1
+   Compiling futures-sink v0.3.34
+   Compiling shell-words v1.1.1
+   Compiling serde_path_to_error v0.1.20
+   Compiling iana-time-zone v0.1.65
+   Compiling vte v0.15.0
+   Compiling wait-timeout v0.2.1
+   Compiling axum-core v0.5.6
+   Compiling http-range-header v0.4.2
+   Compiling matchit v0.8.4
+   Compiling getrandom v0.4.3
+   Compiling fastrand v2.5.0
+   Compiling vt100 v0.16.2
+   Compiling tempfile v3.27.0
+   Compiling strum_macros v0.28.0
+   Compiling derive_more-impl v2.1.1
+   Compiling thiserror-impl v1.0.69
+   Compiling darling_core v0.24.1
+   Compiling derive_more v2.1.1
+   Compiling thiserror-impl v2.0.20
+   Compiling tokio-macros v2.7.2
+   Compiling serde_derive v1.0.229
+   Compiling crossterm v0.29.0
+   Compiling filedescriptor v0.8.3
+   Compiling strum v0.28.0
+   Compiling tokio v1.53.1
+   Compiling portable-pty v0.9.0
+   Compiling kasuari v0.4.12
+   Compiling darling_macro v0.24.1
+   Compiling ratatui-core v0.1.2
+   Compiling darling v0.24.1
+   Compiling chrono v0.4.45
+   Compiling serde_urlencoded v0.7.1
+   Compiling ratatui-widgets v0.3.2
+   Compiling ratatui-crossterm v0.1.2
+   Compiling hyper v1.11.1
+   Compiling tower v0.5.3
+   Compiling tokio-util v0.7.19
+   Compiling ratatui-macros v0.7.2
+   Compiling tower-http v0.6.11
+   Compiling ratatui v0.30.2
+   Compiling hyper-util v0.1.20
+   Compiling cerebro-tui v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-lw010o9d/base/fleet-view)
+   Compiling axum v0.8.9
+   Compiling cerebro-web v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-lw010o9d/base/web-console)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.56s
+     Running tests/service.rs (target/debug/deps/service-ce9244ef0408fae6)
+
+running 48 tests
+test a_session_name_cannot_leave_the_sessions_directory ... ok
+test a_bead_that_cannot_be_read_is_a_failure_with_its_reason ... ok
+test a_priority_is_written_and_pushed_as_the_fleet_view_writes_it ... ok
+test a_bead_id_is_a_plain_name ... ok
+test a_bead_is_served_whole ... ok
+test a_priority_bd_refuses_is_a_failure_and_one_it_cannot_push_says_so ... ok
+test a_slow_read_does_not_hold_up_other_requests ... ok
+test a_dead_agent_the_fleet_view_holds_on_standby_is_reported_standby ... ok
+test a_publication_naming_a_log_elsewhere_is_refused ... ok
+test an_unknown_api_path_is_not_found_rather_than_the_application_shell ... ok
+test event_stream_is_available_only_through_a_read_request ... ok
+test a_fleet_view_held_up_past_its_refresh_still_holds_its_standby_agents ... ok
+test event_stream_emits_a_named_event_when_a_snapshot_changes ... ok
+test a_view_that_publishes_nothing_hosted_offers_what_an_unhosted_row_gets ... ok
+test a_reader_that_has_caught_up_gets_only_what_was_appended ... ok
+test a_published_session_log_is_served_from_the_start ... ok
+test a_bead_the_fleet_view_handed_is_shown_until_the_state_file_names_one ... ok
+test a_publication_that_cannot_be_read_is_a_fault_not_an_unsupervised_checkout ... ok
+test public_listener_addresses_are_rejected ... ok
+test browser_paths_fall_back_to_the_application_shell ... ok
+test fresh_snapshots_publish_their_update_time ... ok
+test a_chunk_never_splits_a_character ... ok
+test an_unreadable_publication_is_a_failure_not_an_absence ... ok
+test only_this_console_may_rank_a_plain_bead_within_p0_to_p4 ... ok
+test failed_initial_snapshots_are_unavailable_not_empty ... ok
+test an_agent_whose_stop_flag_is_set_is_reported_finishing ... ok
+test a_reader_of_a_replaced_log_starts_again ... ok
+test a_missing_or_abandoned_session_is_absent ... ok
+test health_is_available_only_through_a_read_request ... ok
+test fleet_and_health_snapshots_return_typed_fresh_values ... ok
+test each_row_carries_the_offers_the_fleet_view_would_carry_out ... ok
+test requests_during_a_read_share_it ... ok
+test event_streams_share_their_reads ... ok
+test time_refuses_an_unknown_period ... ok
+test work_snapshot_is_available_through_a_read_request ... FAILED
+test an_action_is_done_by_the_supervising_fleet_view_and_its_answer_returned ... ok
+test only_this_console_may_act_and_only_as_it_knows_how ... ok
+test only_this_console_may_type ... ok
+test a_session_nobody_hosts_cannot_be_typed_into ... ok
+test the_console_says_whether_a_fleet_view_takes_its_actions ... ok
+test what_the_browser_types_reaches_the_session ... ok
+test typing_a_session_refuses_is_a_failure ... ok
+test with_no_supervising_fleet_view_nothing_is_done ... ok
+test without_a_live_fleet_view_nobody_is_on_standby ... ok
+test time_with_no_records_is_an_empty_report ... ok
+test time_reports_a_fixture_consumer ... ok
+test time_leaves_out_what_fleet_history_reads_as_a_dead_session ... ok
+test time_with_a_broken_or_unreadable_log_is_a_502 ... ok
+
+failures:
+
+---- work_snapshot_is_available_through_a_read_request stdout ----
+
+thread 'work_snapshot_is_available_through_a_read_request' (239817352) panicked at web-console/tests/service.rs:232:5:
+assertion failed: body.starts_with(r#"{"state":"fresh","value":{"reviews":[],"claimed":[],"planned":[],"being_planned":[],"ux_agreed":[],"unplanned":[],"paused":[],"merged":[],"needs_navigator":[],"linked":[],"assignable":[],"bugfixable":[],"second_look":[],"second_look_beads":[],"candidates":{},"epics":{}},"updated_at":""#)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    work_snapshot_is_available_through_a_read_request
+
+test result: FAILED. 47 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+error: test failed, to rerun pass `-p cerebro-web --test service`
+-- reviewed c812e2b67581443cd75a63f4e9abfc9dc05291f0: exit 0
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.189
+   Compiling itoa v1.0.18
+   Compiling log v0.4.34
+   Compiling cfg-if v1.0.4
+   Compiling bitflags v2.13.1
+   Compiling bytes v1.12.1
+   Compiling pin-project-lite v0.2.17
+   Compiling unicode-segmentation v1.13.3
+   Compiling equivalent v1.0.2
+   Compiling rustversion v1.0.23
+   Compiling futures-core v0.3.34
+   Compiling foldhash v0.2.0
+   Compiling allocator-api2 v0.2.21
+   Compiling ryu v1.0.23
+   Compiling strsim v0.11.1
+   Compiling serde_core v1.0.229
+   Compiling ident_case v1.0.1
+   Compiling smallvec v1.15.2
+   Compiling thiserror v2.0.20
+   Compiling unicode-width v0.2.2
+   Compiling heck v0.5.0
+   Compiling either v1.18.0
+   Compiling signal-hook v0.3.18
+   Compiling rustix v1.1.4
+   Compiling static_assertions v1.1.0
+   Compiling parking_lot_core v0.9.12
+   Compiling hashbrown v0.17.1
+   Compiling hashbrown v0.16.1
+   Compiling instability v0.3.13
+   Compiling convert_case v0.10.0
+   Compiling critical-section v1.2.0
+   Compiling itertools v0.14.0
+   Compiling http v1.5.0
+   Compiling scopeguard v1.2.0
+   Compiling serde v1.0.229
+   Compiling indoc v2.0.7
+   Compiling once_cell v1.21.4
+   Compiling lock_api v0.4.14
+   Compiling tower-service v0.3.3
+   Compiling powerfmt v0.2.0
+   Compiling num-conv v0.2.2
+   Compiling lru v0.18.3
+   Compiling cfg_aliases v0.1.1
+   Compiling time-core v0.1.9
+   Compiling httparse v1.10.1
+   Compiling deranged v0.5.8
+   Compiling memchr v2.8.3
+   Compiling http-body v1.1.0
+   Compiling autocfg v1.5.1
+   Compiling litrs v1.0.0
+   Compiling zmij v1.0.23
+   Compiling thiserror v1.0.69
+   Compiling nix v0.28.0
+   Compiling tracing-core v0.1.36
+   Compiling line-clipping v0.3.8
+   Compiling slab v0.4.12
+   Compiling serde_json v1.0.151
+   Compiling mio v1.2.2
+   Compiling errno v0.3.14
+   Compiling socket2 v0.6.5
+   Compiling unicode-truncate v2.0.1
+   Compiling castaway v0.2.4
+   Compiling num_threads v0.1.7
+   Compiling num-traits v0.2.19
+   Compiling tower-layer v0.3.3
+   Compiling document-features v0.2.12
+   Compiling mime v0.3.17
+   Compiling anyhow v1.0.104
+   Compiling signal-hook-registry v1.4.8
+   Compiling time v0.3.55
+   Compiling parking_lot v0.12.5
+   Compiling futures-task v0.3.34
+   Compiling compact_str v0.9.1
+   Compiling base64 v0.22.1
+   Compiling unicase v2.9.0
+   Compiling percent-encoding v2.3.2
+   Compiling httpdate v1.0.3
+   Compiling tracing v0.1.44
+   Compiling futures-util v0.3.34
+   Compiling syn v3.0.5
+   Compiling syn v2.0.119
+   Compiling signal-hook-mio v0.2.5
+   Compiling mime_guess v2.0.5
+   Compiling http-body-util v0.1.5
+   Compiling futures-channel v0.3.34
+   Compiling sync_wrapper v1.0.2
+   Compiling atomic-waker v1.1.2
+   Compiling core-foundation-sys v0.8.7
+   Compiling arrayvec v0.7.8
+   Compiling form_urlencoded v1.2.2
+   Compiling serial2 v0.2.38
+   Compiling shell-words v1.1.1
+   Compiling vte v0.15.0
+   Compiling downcast-rs v1.2.1
+   Compiling futures-sink v0.3.34
+   Compiling serde_path_to_error v0.1.20
+   Compiling wait-timeout v0.2.1
+   Compiling axum-core v0.5.6
+   Compiling iana-time-zone v0.1.65
+   Compiling matchit v0.8.4
+   Compiling http-range-header v0.4.2
+   Compiling getrandom v0.4.3
+   Compiling fastrand v2.5.0
+   Compiling vt100 v0.16.2
+   Compiling strum_macros v0.28.0
+   Compiling derive_more-impl v2.1.1
+   Compiling thiserror-impl v1.0.69
+   Compiling darling_core v0.24.1
+   Compiling tempfile v3.27.0
+   Compiling derive_more v2.1.1
+   Compiling thiserror-impl v2.0.20
+   Compiling tokio-macros v2.7.2
+   Compiling serde_derive v1.0.229
+   Compiling strum v0.28.0
+   Compiling crossterm v0.29.0
+   Compiling filedescriptor v0.8.3
+   Compiling tokio v1.53.1
+   Compiling portable-pty v0.9.0
+   Compiling darling_macro v0.24.1
+   Compiling darling v0.24.1
+   Compiling kasuari v0.4.12
+   Compiling ratatui-core v0.1.2
+   Compiling chrono v0.4.45
+   Compiling serde_urlencoded v0.7.1
+   Compiling ratatui-widgets v0.3.2
+   Compiling ratatui-crossterm v0.1.2
+   Compiling ratatui-macros v0.7.2
+   Compiling hyper v1.11.1
+   Compiling tower v0.5.3
+   Compiling tokio-util v0.7.19
+   Compiling ratatui v0.30.2
+   Compiling tower-http v0.6.11
+   Compiling hyper-util v0.1.20
+   Compiling cerebro-tui v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-lw010o9d/head/fleet-view)
+   Compiling axum v0.8.9
+   Compiling cerebro-web v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-lw010o9d/head/web-console)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.36s
+     Running tests/service.rs (target/debug/deps/service-ce9244ef0408fae6)
+
+running 48 tests
+test a_session_name_cannot_leave_the_sessions_directory ... ok
+test a_bead_that_cannot_be_read_is_a_failure_with_its_reason ... ok
+test a_bead_id_is_a_plain_name ... ok
+test a_bead_is_served_whole ... ok
+test a_priority_is_written_and_pushed_as_the_fleet_view_writes_it ... ok
+test a_priority_bd_refuses_is_a_failure_and_one_it_cannot_push_says_so ... ok
+test a_slow_read_does_not_hold_up_other_requests ... ok
+test a_publication_naming_a_log_elsewhere_is_refused ... ok
+test a_reader_of_a_replaced_log_starts_again ... ok
+test a_bead_the_fleet_view_handed_is_shown_until_the_state_file_names_one ... ok
+test event_stream_is_available_only_through_a_read_request ... ok
+test a_reader_that_has_caught_up_gets_only_what_was_appended ... ok
+test a_view_that_publishes_nothing_hosted_offers_what_an_unhosted_row_gets ... ok
+test a_dead_agent_the_fleet_view_holds_on_standby_is_reported_standby ... ok
+test a_published_session_log_is_served_from_the_start ... ok
+test a_chunk_never_splits_a_character ... ok
+test an_unknown_api_path_is_not_found_rather_than_the_application_shell ... ok
+test a_fleet_view_held_up_past_its_refresh_still_holds_its_standby_agents ... ok
+test public_listener_addresses_are_rejected ... ok
+test event_stream_emits_a_named_event_when_a_snapshot_changes ... ok
+test a_missing_or_abandoned_session_is_absent ... ok
+test fresh_snapshots_publish_their_update_time ... ok
+test a_publication_that_cannot_be_read_is_a_fault_not_an_unsupervised_checkout ... ok
+test failed_initial_snapshots_are_unavailable_not_empty ... ok
+test fleet_and_health_snapshots_return_typed_fresh_values ... ok
+test only_this_console_may_rank_a_plain_bead_within_p0_to_p4 ... ok
+test browser_paths_fall_back_to_the_application_shell ... ok
+test an_unreadable_publication_is_a_failure_not_an_absence ... ok
+test an_agent_whose_stop_flag_is_set_is_reported_finishing ... ok
+test health_is_available_only_through_a_read_request ... ok
+test requests_during_a_read_share_it ... ok
+test event_streams_share_their_reads ... ok
+test work_snapshot_is_available_through_a_read_request ... ok
+test time_refuses_an_unknown_period ... ok
+test a_session_nobody_hosts_cannot_be_typed_into ... ok
+test an_action_is_done_by_the_supervising_fleet_view_and_its_answer_returned ... ok
+test each_row_carries_the_offers_the_fleet_view_would_carry_out ... ok
+test only_this_console_may_act_and_only_as_it_knows_how ... ok
+test only_this_console_may_type ... ok
+test the_console_says_whether_a_fleet_view_takes_its_actions ... ok
+test typing_a_session_refuses_is_a_failure ... ok
+test what_the_browser_types_reaches_the_session ... ok
+test with_no_supervising_fleet_view_nothing_is_done ... ok
+test without_a_live_fleet_view_nobody_is_on_standby ... ok
+test time_with_no_records_is_an_empty_report ... ok
+test time_leaves_out_what_fleet_history_reads_as_a_dead_session ... ok
+test time_reports_a_fixture_consumer ... ok
+test time_with_a_broken_or_unreadable_log_is_a_502 ... ok
+
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+== web-console/ui/tests/console.spec.ts: not a test file (exit 125), left out

@@ -214,9 +214,10 @@ def main():
             try:
                 with os.fdopen(handle, "w") as file:
                     file.write(finding)
-                self.answer(*decide(["send-back", args.epic, path, *pieces]))
+                answer = decide(["send-back", args.epic, path, *pieces])
             finally:
                 os.unlink(path)
+            self.answer(*answer)
 
         def log_message(self, format, *args):
             return

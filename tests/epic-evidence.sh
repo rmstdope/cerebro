@@ -130,13 +130,21 @@ for fault in show children; do
 done
 run ee-e.1
 [ "$status" -eq 1 ] && [ -z "$out" ] || fail "a task given as the epic: exit $status, out [$out]"
+run ee-e
+pieces="$(jq '.pieces | length' <<<"$out")"
 git -C "$consumer" update-ref -d refs/remotes/origin/main
 git -C "$consumer" remote set-url origin "$work_dir/nowhere.git"
 run ee-e
 [ "$status" -eq 1 ] && [ -z "$out" ] && [ -n "$err" ] || fail "an unreadable default branch: exit $status, out [$out]"
 pass "exits 1 with nothing on stdout when the board or the default branch cannot be read"
 
-for args in "" "--version" "ee-e --verbose" "ee-e --version more"; do
+run ee-e --count
+[ "$status" -eq 0 ] && [ "$out" = "$pieces" ] || fail "--count: exit $status, printed [$out], not $pieces"
+: > "$stub/children-fails"; run ee-e --count; rm -f "$stub/children-fails"
+[ "$status" -eq 1 ] && [ -z "$out" ] || fail "--count on a failed bd children: exit $status, out [$out]"
+pass "--count prints how many pieces the epic has without reading the default branch"
+
+for args in "" "--version" "--count" "ee-e --verbose" "ee-e --version more" "ee-e --count more"; do
   # shellcheck disable=SC2086 # the arguments are word-split on purpose
   run $args
   [ "$status" -eq 2 ] || fail "epic-evidence $args exited $status, not 2"

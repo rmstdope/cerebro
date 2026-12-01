@@ -13,6 +13,7 @@ POST of JSON (Content-Type application/json, at most 64 KiB) from no origin or t
 
     GET  /review        epic-evidence <epic>
     GET  /version       {"version": epic-evidence <epic> --version}
+    GET  /count         {"count": epic-evidence <epic> --count}
     POST /approve       {"version": <64 hex>}               -> epic-review approve
     POST /send-back     {"pieces": [<id>...], "finding": s}  -> epic-review send-back
 
@@ -105,10 +106,10 @@ def main():
             if not self.trusted():
                 self.send_error(403)
                 return
-            if route not in ("/review", "/version"):
+            if route not in ("/review", "/version", "/count"):
                 self.send_error(404)
                 return
-            argv = ["epic-evidence", args.epic] + (["--version"] if route == "/version" else [])
+            argv = ["epic-evidence", args.epic] + ([] if route == "/review" else ["--" + route[1:]])
             try:
                 done = run(argv)
             except (OSError, subprocess.SubprocessError):
@@ -123,6 +124,12 @@ def main():
                     self.send_error(500)
                     return
                 self.answer(200, {"version": version})
+            elif route == "/count":
+                count = done.stdout.strip()
+                if not count.isdigit():
+                    self.send_error(500)
+                    return
+                self.answer(200, {"count": int(count)})
             else:
                 self.answer(200, done.stdout.encode())
 

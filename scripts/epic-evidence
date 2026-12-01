@@ -3,7 +3,7 @@
 # An epic's rolled-up evidence (cb-zeih.9), for the navigator's epic review. Run from anywhere
 # inside the consumer:
 #
-#     epic-evidence <epic> [--version]
+#     epic-evidence <epic> [--version | --count]
 #
 # Prints one JSON object:
 #
@@ -21,19 +21,19 @@
 # (`error` says why). `outcome` is the epic description's `## Outcome` section, or the whole
 # description when it has none. `components` are the directories the pieces' script-checked facts
 # name; `shared` those touched by more than one piece. `version` is a sha256 over everything else,
-# so a piece's state or evidence changing changes it; `--version` prints it alone.
+# so a piece's state or evidence changing changes it; `--version` prints it alone. `--count` prints
+# only how many pieces there are, from the board alone, for the page's loading line.
 #
 # Exit 0; 1 when the board or the default branch cannot be read, or <epic> is not an epic, with
 # nothing on stdout; 2 on a malformed call.
 
 set -euo pipefail
 
-if ! [[ ( $# -eq 1 || ( $# -eq 2 && "$2" == --version ) ) && -n "$1" && "$1" != -* ]]; then
-  echo "usage: epic-evidence <epic> [--version]" >&2
+if ! [[ ( $# -eq 1 || ( $# -eq 2 && ( "$2" == --version || "$2" == --count ) ) ) && -n "$1" && "$1" != -* ]]; then
+  echo "usage: epic-evidence <epic> [--version | --count]" >&2
   exit 2
 fi
-epic="$1" only_version=false
-[[ $# -eq 1 ]] || only_version=true
+epic="$1" mode="${2:-}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/epic-family.sh"
@@ -47,6 +47,10 @@ bead="$(jq -ce --arg id "$epic" '(if type == "array" then .[0] else . end) | obj
   || die "bd show printed no bead $epic"
 [[ "$(jq -r .issue_type <<<"$bead")" == epic ]] || die "$epic is not an epic"
 children="$(epic_family_children "$root" "$epic")" || exit 1
+if [[ "$mode" == --count ]]; then
+  jq 'length' <<<"$children"
+  exit 0
+fi
 
 fetch_seconds="${CEREBRO_EPIC_EVIDENCE_FETCH_SECONDS:-20}"
 brief_bounded "$fetch_seconds" git -C "$root" fetch -q origin "$default" || true
@@ -111,7 +115,7 @@ fi
 version="${version%% *}"
 [[ "$version" =~ ^[0-9a-f]{64}$ ]] || die "cannot hash the rollup"
 
-if $only_version; then
+if [[ "$mode" == --version ]]; then
   printf '%s\n' "$version"
 else
   jq -c --arg version "$version" '{version: $version} + .' <<<"$rollup"

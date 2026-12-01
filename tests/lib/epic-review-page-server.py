@@ -17,7 +17,7 @@ script = scripts / "epic-review-page"
 
 (scripts / "epic-evidence").write_text("""#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$EPIC_STUBS/evidence.argv"
-if [ "${2:-}" = --version ]; then cat "$EPIC_STUBS/version"; else cat "$EPIC_STUBS/review.json"; fi
+case "${2:-}" in --version) cat "$EPIC_STUBS/version" ;; --count) echo 3 ;; *) cat "$EPIC_STUBS/review.json" ;; esac
 exit "$(cat "$EPIC_STUBS/evidence.exit" 2>/dev/null || echo 0)"
 """)
 (scripts / "epic-review").write_text("""#!/usr/bin/env bash
@@ -79,10 +79,13 @@ try:
     assert status == 200 and json.loads(body) == rollup, (status, body)
     status, body = call("/version")
     assert status == 200 and json.loads(body) == {"version": version}, (status, body)
-    assert (stubs / "evidence.argv").read_text().splitlines() == ["ep-1", "ep-1 --version"]
+    status, body = call("/count")
+    assert status == 200 and json.loads(body) == {"count": 3}, (status, body)
+    assert (stubs / "evidence.argv").read_text().splitlines() == ["ep-1", "ep-1 --version", "ep-1 --count"]
     (stubs / "evidence.exit").write_text("1")
     assert call("/review")[0] == 500
     assert call("/version")[0] == 500
+    assert call("/count")[0] == 500
     (stubs / "evidence.exit").unlink()
     assert call("/nothing")[0] == 404
 

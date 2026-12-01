@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "title": "Facts a machine can check are collected into the evidence by scripts at the reviewed commit",
+  "decisions": [],
+  "unverified": [
+    {
+      "check": "Changed helpers under tests/lib/ in the New tests row",
+      "reason": "tests/run-file answers 125 (not a test file) for helpers, so the suites that use them (tests/evidence-page.sh, tests/evidence-page-render) are not run on base and head by the collector. They ran in the gate.",
+      "source": "producer",
+      "link": {
+        "label": "Open the cold-read review ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312298400"
+      }
+    },
+    {
+      "check": "The human look at the page against docs/ui/cb-zeih-states.html",
+      "reason": "The render suite asserts every state, the words, the disclosures and a 390px width in Chromium; nobody has looked at it by eye yet. That is the verifier's check.",
+      "source": "producer",
+      "link": {
+        "label": "Open the pull request ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/643"
+      }
+    }
+  ],
+  "sections": {
+    "outcome": [
+      {
+        "text": "scripts/evidence-collect writes the gate result, new tests on base and head, components, test:code ratio, added dependencies and requirements with their proving tests into the evidence file's checked block, with proof files beside it; the page shows them as Checked results only when their patch is the reviewed one.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      },
+      {
+        "text": "The six facts are collected, the agreed states and words are implemented, and the skills tell builders to collect; after the follow-up, the whitespace hole is closed, the stamp follows the navigator's rule and submodules are handled.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312797045"
+        }
+      }
+    ],
+    "abstraction": [
+      {
+        "text": "evidence-version is the single source of the reviewed version, called by both the collector and the server; the fact readers are small pure functions; unpack() removes the duplicated archive-and-untar code.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312298400"
+        }
+      }
+    ],
+    "architecture": [
+      {
+        "text": "Scripts in scripts/, docs in docs/, the key declared in project.conf with its absence documented in project-conf; the page logic is display only. No .cerebro/architecture.md exists, so no map was checked.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312298400"
+        }
+      }
+    ],
+    "behavior": [
+      {
+        "text": "The suite covers version stability and change, every fact's value and proof, a red gate, exit 3 and exit 2; the render suite covers every agreed state and the keyboard. Gaps the first round named (whitespace, submodules) were tested in the follow-up; an interrupted run and the bound are now tested too.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312797045"
+        }
+      }
+    ],
+    "security": [
+      {
+        "text": "Both endpoints are loopback-only behind the existing Host check; /proof's name regex refuses traversal; text goes in through textContent; proof links are limited to proof/<name>.log|txt. Committed proof logs could capture secrets a test prints; the skill now says to read the proof before committing it.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312797045"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "text": "Refusals have explicit exit codes, name the key and leave the evidence untouched; a red gate or failing test is a recorded result. Follow-up gaps (an interrupt leaving the run going, lost proof on refusal, older git) were fixed in cc45513.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312797045"
+        }
+      }
+    ],
+    "concerns": [
+      {
+        "text": "Each collection exports the tree twice and builds a changed Rust test file in each; the New tests row will often read 'Not every new test failed…' when an existing test file is only refactored, which follows the agreed rule.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312298400"
+        }
+      }
+    ],
+    "assumptions": [
+      {
+        "text": "A test file is whatever test_code_paths matches and test_file_command does not answer 125 for; Rust in-source tests are out of scope (navigator's answer, item 3).",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      },
+      {
+        "text": "The reviewed version is the patch-id of the bead's change; evidence-only and retrospective commits, a catch-up merge and the squash merge keep it.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      }
+    ],
+    "acceptance": [
+      {
+        "text": "tests/lib/evidence-page-render.cjs asserts the section's place, the Script-checked label, the stamp, the three headings, the six rows and every agreed state and word, the disclosures by keyboard, the reset on reload and the narrow width; the gate is green at cc45513.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "text": "No .cerebro/requirements.md item names a test this change adds; none was changed.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      }
+    ],
+    "departures": [
+      {
+        "text": "The navigator's first answer compared checked.commit; the build compares the patch so the results survive the squash merge. The review raised it and the navigator kept the patch rule, with the stamp naming the commit the scripts ran at.",
+        "source": "producer",
+        "link": {
+          "label": "Open the cold-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312298400"
+        }
+      },
+      {
+        "text": "This bead's own collection ran with CEREBRO_CONSUMER_ROOT and CEREBRO_CONSUMER_SHARED_ROOT pointed at its worktree, because project-conf reads the shared checkout, where test_file_command arrives only with this merge. Every later bead reads it from main.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      },
+      {
+        "text": "Rebased onto main after cb-zeih.1 and cb-zeih.2 merged. The one conflict was produce-bead's Evidence paragraph: the collect step now ends 'push them before shipping', since cb-zeih.2 removed the navigator's review gate. The reviews covered cc45513; the rebased code head 0ae1b29 differs only by that wording, and the checked results were collected again there.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      }
+    ],
+    "blast-radius": [
+      {
+        "text": "Every consumer: produce-bead and fix-bug now tell builders to run evidence-collect, which refuses with exit 3 until the consumer declares test_file_command. The page itself only adds a section.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      }
+    ],
+    "reversibility": [
+      {
+        "text": "Reverting the pull request removes the collector and the section; evidence files that already carry a checked block stay valid JSON for the old renderer, which ignores unknown top-level keys.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
+      }
+    ],
+    "review": [
+      {
+        "text": "Round 1 (6a2ed59): 1 whitespace-blind patch-id, 2 patch vs commit rule, 3 no submodule test, 4 helpers left out, 5 timed-out children left running, 6 smaller items. Answered at 1870f3d: 1, 3, 5, 6 fixed with tests; 2 put to the navigator, who kept the patch rule; 4 recorded as unverified.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the cold-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312298400"
+        }
+      },
+      {
+        "text": "Follow-up (1870f3d): answers 1–3 and 6 confirmed; new A (interrupt leaves the run going), B (refusal destroys old proof), C (older git), D (stamp wording). Answered at cc45513: A, B, C fixed with tests; D kept as the agreed wording.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the follow-up review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643#issuecomment-7312797045"
+        }
+      }
+    ]
+  },
+  "checked": {
+    "version": 1,
+    "commit": "0ae1b29792ad8302ac1af768117c4a2a0b1b51e8",
+    "patch": "3c3106bb37fc5896f72b370349779b1e4d5215e4",
+    "base": "093a92e8a04e0ff929e5623c1b46e0e14f623dee",
+    "facts": {
+      "gate": {
+        "passed": true,
+        "proof": "proof/gate.log"
+      },
+      "tests": {
+        "items": [
+          {
+            "file": "tests/evidence-collect.sh",
+            "base": "failed",
+            "head": "passed"
+          }
+        ],
+        "proof": "proof/tests.log"
+      },
+      "components": {
+        "items": [
+          ".cerebro",
+          "docs",
+          "scripts",
+          "skills/fix-bug",
+          "skills/produce-bead",
+          "templates",
+          "tests",
+          "tests/lib"
+        ],
+        "proof": "proof/components.txt"
+      },
+      "ratio": {
+        "test": 351,
+        "production": 369,
+        "proof": "proof/ratio.txt"
+      },
+      "dependencies": {
+        "items": [],
+        "proof": "proof/dependencies.txt"
+      },
+      "requirements": {
+        "items": [],
+        "proof": "proof/requirements.txt"
+      }
+    }
+  }
+}

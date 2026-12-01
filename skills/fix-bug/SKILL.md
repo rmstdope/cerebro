@@ -61,7 +61,7 @@ when it could not be made. Read the traps it carries before you touch the code.
    merge yourself, merge only after review and green checks (*Merging*), then close the bead and
    its parent if you were the last child. A bead is never handed over or closed without its bug
    log and the evidence file in `produce-bead` *Evidence*, including the reproduction's observed
-   failure on the base commit.
+   failure on the base commit and the checked results `evidence-collect` writes at the reviewed head.
 
 ## A bead that names a Dependabot pull request
 

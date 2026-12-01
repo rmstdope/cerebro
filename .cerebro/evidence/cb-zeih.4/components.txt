@@ -1,0 +1,15 @@
+M	.cerebro/project.conf
+M	docs/agent-workflow.md
+M	docs/evidence-page.md
+A	scripts/evidence-collect
+M	scripts/evidence-page
+A	scripts/evidence-version
+M	scripts/project-conf
+M	skills/fix-bug/SKILL.md
+M	skills/produce-bead/SKILL.md
+M	templates/evidence-page.html
+M	templates/project.conf
+A	tests/evidence-collect.sh
+M	tests/lib/evidence-page-render.cjs
+M	tests/lib/evidence-page-server.py
+A	tests/run-file

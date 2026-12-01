@@ -18,6 +18,9 @@ section,h2,h3{scroll-margin-top:calc(var(--guide-height, 0px) + 8px)}.group{marg
 .empty,.error{background:#fff8f8;padding:12px}.notice,.loading{border-left:4px solid #1971c2;background:#e8f2fb;padding:12px;margin:16px 0}
 table{border-collapse:collapse;max-width:100%;display:block;overflow-x:auto} th,td{border:1px solid #aaa;padding:6px;text-align:left;overflow-wrap:anywhere}
 img{max-width:100%;height:auto}.bar{display:inline-block;background:#1971c2;height:1em;max-width:100%}
+.checked .meta{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:0 0 8px}
+.checked table{display:table;width:100%;table-layout:fixed}.checked th[scope=col]:first-child{width:28%}.checked th[scope=col]:last-child{width:28%}
+.checked td p,.checked th p{margin:0 0 4px}.checked button.more{padding:2px 8px;margin:4px 0}.more-list{margin-top:4px}
 [hidden]{display:none!important}
 @media(max-width:640px){.links{display:none}.menu-button{display:inline-block}.menu-list.open{display:flex}main{padding:14px}}
 </style>
@@ -48,7 +51,10 @@ const groups = [
 const sections = [["decisions","Decisions for you"],["unverified","What was not verified"], ...groups.flatMap(g => g[1])];
 const sources = {script:"Script-checked", reviewer:"Independent reviewer", producer:"Producer's own account"};
 const $ = id => document.getElementById(id);
-let snapshot, current = "decisions";
+const facts = [["gate","Gate result","Open gate proof ↗"],["tests","New tests","Open test proof ↗"],["components","Components changed","Open change proof ↗"],
+  ["ratio","Test / code ratio","Open ratio proof ↗"],["dependencies","Dependencies added","Open dependency proof ↗"],["requirements","Requirements","Open coverage proof ↗"]];
+const SHOWN = 3;
+let snapshot, current = "decisions", disclosures = 0;
 function element(tag, text, cls) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -73,6 +79,86 @@ function valid(data) {
   const attention = (item, key) => item && string(item[key]) && string(item.reason) && Object.hasOwn(sources,item.source) && linkValid(item.link);
   return data.decisions.every(x => attention(x,"question")) && data.unverified.every(x => attention(x,"check")) &&
     Object.entries(data.sections).every(([key, value]) => sections.slice(2).some(s => s[0] === key) && Array.isArray(value) && value.every(claim));
+}
+function checkedValid(c) {
+  const sha = v => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
+  const names = v => Array.isArray(v) && v.every(string);
+  const word = v => v === "passed" || v === "failed";
+  const count = v => Number.isInteger(v) && v >= 0;
+  if (!c || c.version !== 1 || !sha(c.commit) || !sha(c.patch) || !sha(c.base) || !c.facts || typeof c.facts !== "object") return false;
+  const f = c.facts;
+  if (!facts.every(([key]) => f[key] && typeof f[key] === "object" && /^proof\/[a-z0-9-]+\.(log|txt)$/.test(f[key].proof))) return false;
+  return typeof f.gate.passed === "boolean" &&
+    Array.isArray(f.tests.items) && f.tests.items.every(t => t && string(t.file) && word(t.base) && word(t.head)) &&
+    names(f.components.items) && count(f.ratio.test) && count(f.ratio.production) && names(f.dependencies.items) &&
+    Array.isArray(f.requirements.items) && f.requirements.items.every(r => r && string(r.id) && names(r.tests) && r.tests.length > 0);
+}
+function disclosure(cell, text, hidden) {
+  const id = `checked-more-${++disclosures}`;
+  const button = element("button",text,"more"), panel = element("div",undefined,"more-list");
+  button.type = "button"; button.setAttribute("aria-expanded","false"); button.setAttribute("aria-controls",id);
+  panel.id = id; panel.hidden = true; panel.append(...hidden);
+  button.addEventListener("click",() => {
+    const open = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded",String(open)); panel.hidden = !open;
+  });
+  cell.append(button,panel);
+}
+function result(key, fact, cell) {
+  if (key === "gate") cell.append(element("p",fact.passed ? "Passed" : "Gate failed"));
+  else if (key === "tests") {
+    const items = fact.items, proven = items.every(t => t.base === "failed" && t.head === "passed");
+    if (!items.length) { cell.append(element("p","No new tests were found for this version.")); return; }
+    cell.append(element("p",proven ? "Failed on the base version · passed on the reviewed version" : "Not every new test failed on the base version and passed on the reviewed version"));
+    const line = t => element("p",proven ? t.file : `${t.file} · base: ${t.base} · reviewed: ${t.head}`);
+    cell.append(...items.slice(0,SHOWN).map(line));
+    if (items.length > SHOWN) disclosure(cell,`Show all ${items.length} checks`,items.slice(SHOWN).map(line));
+  } else if (key === "components") {
+    const items = fact.items.map(d => d === "." ? "(repository root)" : d);
+    cell.append(element("p",items.length ? items.slice(0,SHOWN).join(" · ") : "None"));
+    if (items.length > SHOWN) disclosure(cell,`Show ${items.length - SHOWN} more components`,[element("p",items.slice(SHOWN).join(" · "))]);
+  } else if (key === "ratio") {
+    cell.append(element("p",fact.production > 0 ? `${(fact.test / fact.production).toFixed(2)} test lines per code line (${fact.test} : ${fact.production})` : `No code lines added (${fact.test} test lines)`));
+  } else if (key === "dependencies") {
+    cell.append(element("p",fact.items.length ? fact.items.join(", ") : "None added"));
+  } else {
+    const items = fact.items, line = r => element("p",`${r.id} → ${r.tests.join(", ")}`);
+    if (!items.length) cell.append(element("p","None touched"));
+    else if (items.length <= 2 && items.reduce((n,r) => n + r.tests.length,0) <= SHOWN) cell.append(...items.map(line));
+    else {
+      cell.append(element("p",items.map(r => `${r.id} → ${r.tests.length} ${r.tests.length === 1 ? "check" : "checks"}`).join(" · ")));
+      disclosure(cell,"Show all proving checks",items.map(line));
+    }
+  }
+}
+function checkedSection(data, reviewed) {
+  const section = element("section",undefined,"panel checked"); section.id = "checked";
+  const meta = element("p",undefined,"meta");
+  meta.append(element("span","Script-checked","source"));
+  section.append(element("h2","Checked results"),meta);
+  const stamp = commit => { if (commit) meta.append(element("span",`Checked for reviewed version ${commit.slice(0,7)}`)); };
+  const box = (cls, ...lines) => { const div = element("div",undefined,cls); div.append(...lines); section.append(div); };
+  const c = data.checked;
+  if (c === undefined) {
+    stamp(reviewed?.commit); box("empty",element("strong","No checked results are available for this version."),element("p","Other evidence on this page is still available."));
+  } else if (!reviewed || !checkedValid(c)) {
+    stamp(reviewed?.commit); box("error",element("strong","Checked results couldn't be opened."),element("p","Other evidence on this page is still available."));
+  } else if (c.patch !== reviewed.patch) {
+    box("notice",element("strong","Checked results are hidden"),element("p","These results are for another version and can't be used here."),
+      element("p",`Reviewed version: ${reviewed.commit.slice(0,7)} · Results version: ${c.commit.slice(0,7)}`));
+  } else {
+    stamp(c.commit);
+    const table = element("table"), head = element("thead"), row = element("tr"), body = element("tbody");
+    for (const name of ["Checked fact","Result","Proof"]) { const th = element("th",name); th.scope = "col"; row.append(th); }
+    head.append(row); table.append(head,body);
+    for (const [key,name,label] of facts) {
+      const tr = element("tr"), th = element("th",name), cell = element("td"), link = element("td");
+      th.scope = "row"; result(key,c.facts[key],cell); link.append(proof({label, url:c.facts[key].proof}));
+      tr.append(th,cell,link); body.append(tr);
+    }
+    section.append(table);
+  }
+  return section;
 }
 function proof(link) {
   const a = element("a", link.label);
@@ -134,9 +220,10 @@ function setCurrent(id) {
     if (a.hash === `#${id}`) a.setAttribute("aria-current","location"); else a.removeAttribute("aria-current");
   });
 }
-function render(data) {
+function render(data, reviewed) {
   $("change-title").textContent = data.title;
   $("content").replaceChildren(); $("wide-links").replaceChildren(); $("menu-list").replaceChildren();
+  $("content").append(checkedSection(data,reviewed));
   for (const [id,title] of sections) for (const list of [$("wide-links"),$("menu-list")]) {
     const a = element("a",title); a.href = `#${id}`;
     a.addEventListener("click", event => {
@@ -171,11 +258,14 @@ function render(data) {
 async function load() {
   $("report").hidden = true; $("error").hidden = true; $("loading").hidden = false; closeMenu(false);
   try {
+    const version = fetch("/reviewed",{cache:"no-store"})
+      .then(r => r.ok ? r.json() : null)
+      .then(v => v && /^[0-9a-f]{40}$/.test(v.commit) && /^[0-9a-f]{40}$/.test(v.patch) ? v : null, () => null);
     const response = await fetch("/evidence",{cache:"no-store"});
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const raw = await response.text(), data = JSON.parse(raw);
     if (!valid(data)) throw new Error("invalid evidence");
-    render(data); snapshot = raw; $("notice").hidden = true; $("report").hidden = false; $("loading").hidden = true; guideHeight();
+    render(data, await version); snapshot = raw; $("notice").hidden = true; $("report").hidden = false; $("loading").hidden = true; guideHeight();
     if (location.hash && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView();
   } catch (error) {
     console.error("Evidence could not be read:",error);

@@ -318,7 +318,9 @@ yet: these settings do not currently pause a builder. `ship` merges reviewed gre
 Every producer and bugfix bead carries a committed `.cerebro/evidence/<bead-id>.json` alongside its
 change. The builder records its own account and copies the independent reviewer's judgments into
 it after review; the review packet leaves evidence out. The bugfixer's evidence also records the
-reproduction failing on the base commit. Open it with the [evidence page](evidence-page.md).
+reproduction failing on the base commit. Its checked results are written by `scripts/evidence-collect`
+at the reviewed code head, never typed, with their proof committed under `.cerebro/evidence/<bead-id>/`;
+the project must declare `test_file_command` for it. Open it with the [evidence page](evidence-page.md).
 
 ### The orchestrator
 

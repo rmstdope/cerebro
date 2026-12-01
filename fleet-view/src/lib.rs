@@ -78,6 +78,7 @@ pub mod labels;
 pub mod lifecycle;
 pub mod log;
 pub mod model;
+pub mod plan_review;
 pub mod probe;
 pub mod readers;
 pub mod session;

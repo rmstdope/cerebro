@@ -1782,6 +1782,12 @@ pub fn sorted_by_recency(beads: &[Bead]) -> Vec<&Bead> {
 /// A bead of type `epic` that reaches a section IS childless, by `model::partition_beads` - the
 /// test is not repeated here (cb-hzl).
 fn row_suffix(bead: &Bead, kind: SectionKind, now: DateTime<Utc>) -> Option<String> {
+    if bead.awaits_plan_review() {
+        return Some(PLAN_ROW_HINT.to_string());
+    }
+    if bead.plan_approved_unclaimed() {
+        return Some(PLAN_APPROVED_ROW.to_string());
+    }
     match kind {
         SectionKind::Paused => Some(paused_age(bead, now)),
         SectionKind::Open | SectionKind::Merged => {
@@ -1789,6 +1795,11 @@ fn row_suffix(bead: &Bead, kind: SectionKind, now: DateTime<Utc>) -> Option<Stri
         }
     }
 }
+
+/// What a work-list row waiting for plan review says (cb-zeih.7).
+pub const PLAN_ROW_HINT: &str = "Enter Open plan";
+/// What the row of an approved plan nobody has taken yet says.
+pub const PLAN_APPROVED_ROW: &str = "Plan approved — ready to build";
 
 pub fn paused_age(bead: &Bead, now: DateTime<Utc>) -> String {
     let age = crate::ui::elapsed(bead.paused_at(), now);
@@ -7740,6 +7751,32 @@ mod tests {
         let parked = suffix_of("cb-parked").expect("the paused row keeps a suffix");
         assert_ne!(parked, "epic", "the age wins the Waiting-on-you column");
         assert!(!parked.is_empty());
+    }
+
+    /// A plan waiting for review says how to open it; an approved one nobody has taken yet says
+    /// it is ready to build (cb-zeih.7).
+    #[test]
+    fn a_plan_row_says_it_opens_or_that_it_is_approved() {
+        let mut waiting = test_bead("cb-wait", Some(2));
+        waiting.labels = vec!["ux:agreed".into(), "planned".into(), "plan:review".into()];
+        let mut approved = test_bead("cb-ok", Some(2));
+        approved.labels = vec!["ux:agreed".into(), "planned".into(), "plan:approved".into()];
+        let mut app = App::default();
+        app.finish_work_refresh(
+            Ok(WorkBuckets { paused: vec![waiting], planned: vec![approved], ..WorkBuckets::default() }),
+            at(0),
+        );
+        let body = work_body(&app, at(3600));
+        let suffix_of = |id: &str| {
+            body.iter()
+                .find_map(|l| match l {
+                    WorkBodyLine::Bead { bead, suffix, .. } if bead.id == id => Some(suffix.clone()),
+                    _ => None,
+                })
+                .expect("the row is drawn")
+        };
+        assert_eq!(suffix_of("cb-wait").as_deref(), Some("Enter Open plan"));
+        assert_eq!(suffix_of("cb-ok").as_deref(), Some("Plan approved — ready to build"));
     }
 
     /// The cb-lz5 queue sits between `Being planned` and `Unplanned`, and behaves like every

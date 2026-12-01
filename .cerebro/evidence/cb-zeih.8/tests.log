@@ -1,6 +1,6 @@
 == tests/assign-bead.sh
 $ bash tests/run-file tests/assign-bead.sh
--- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 0
+-- base 634ddf5f8ac7e05cadce58f93424096beed79c70 with this change's test files: exit 0
 ok - claims as the agent and writes the handover before pushing
 ok - a producer claims its UX-agreed bead and receives a handover
 ok - a bead not in assignable-beads is exit 3 and claims nothing
@@ -38,7 +38,7 @@ ok - a stray directory at the path is refused before the claim
 ok - a bead already the producer's gets its missing tree
 ok - a planning role gets no tree
 tests/assign-bead.sh: all assertions passed
--- reviewed ec7b9d50b7ee9ae48f2ef198fdd19cb19029b44b: exit 0
+-- reviewed be3ec52e29974b86b54a0d4ea8924581602e4eaa: exit 0
 ok - claims as the agent and writes the handover before pushing
 ok - a producer claims its UX-agreed bead and receives a handover
 ok - a bead not in assignable-beads is exit 3 and claims nothing
@@ -78,7 +78,7 @@ ok - a planning role gets no tree
 tests/assign-bead.sh: all assertions passed
 == tests/assignable-beads.sh
 $ bash tests/run-file tests/assignable-beads.sh
--- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 1
+-- base 634ddf5f8ac7e05cadce58f93424096beed79c70 with this change's test files: exit 1
 ok - prints the ready UX-agreed beads sorted by priority then id
 ok - an assigned UX-agreed bead is never assignable (bd ready --unassigned)
 ok - a planned bead a producer left behind is assignable, rework or orphan
@@ -102,7 +102,7 @@ FAIL: under plan_review epics an unplanned epic is offered and its children held
     "updated_at": null
   }
 ]
--- reviewed ec7b9d50b7ee9ae48f2ef198fdd19cb19029b44b: exit 0
+-- reviewed be3ec52e29974b86b54a0d4ea8924581602e4eaa: exit 0
 project-conf: plan_review unset, and no default
 ok - prints the ready UX-agreed beads sorted by priority then id
 ok - an assigned UX-agreed bead is never assignable (bd ready --unassigned)
@@ -130,7 +130,7 @@ ok - a bd failure is exit 1 with nothing on stdout
 tests/assignable-beads.sh: all assertions passed
 == tests/label-routes.sh
 $ bash tests/run-file tests/label-routes.sh
--- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 1
+-- base 634ddf5f8ac7e05cadce58f93424096beed79c70 with this change's test files: exit 1
 ok - producer-park ux: an agreed or an invisible bead goes to the UX queue alone
 ok - producer-park scope: the bead waits for the navigator, and goes back to a producer when unparked
 ok - reopen-failed plan: an agreed or an invisible bead goes to the UX queue alone
@@ -144,13 +144,14 @@ ok - park_for_merge by hand: the navigator's, plan kept, then a producer's when 
 ok - hand_to_verifier by hand: the verifier's alone, and off her list once she records a verdict
 ok - agree_experience by hand: a bead the UX stage records goes to the producer queue alone
 ok - hand_to_ship, return_from_ship, park_from_ship: no queue while shipping, then the builder's or the navigator's
+ok - await_impl_review, approve_impl, send_back_impl: ship's while waiting, the builder's when sent back
 ok - hand_drawing_to_ship: no queue until merged; recorded, the producer's alone
 ok - park_drawing: the navigator's; unparked unmerged, the UX queue's
 ok - a newer UX decision cancels a pending drawing
 ok - await_plan_review and approve_plan: the navigator's, then the builder's alone
 ok - a bead sent back to UX loses its plan approval
 FAIL: a parked epic plan or its child is offered by [] [producer]
--- reviewed ec7b9d50b7ee9ae48f2ef198fdd19cb19029b44b: exit 0
+-- reviewed be3ec52e29974b86b54a0d4ea8924581602e4eaa: exit 0
 project-conf: plan_review unset, and no default
 project-conf: plan_review unset, and no default
 ok - producer-park ux: an agreed or an invisible bead goes to the UX queue alone
@@ -202,6 +203,11 @@ project-conf: plan_review unset, and no default
 project-conf: plan_review unset, and no default
 project-conf: plan_review unset, and no default
 ok - hand_to_ship, return_from_ship, park_from_ship: no queue while shipping, then the builder's or the navigator's
+project-conf: plan_review unset, and no default
+project-conf: plan_review unset, and no default
+project-conf: plan_review unset, and no default
+project-conf: plan_review unset, and no default
+ok - await_impl_review, approve_impl, send_back_impl: ship's while waiting, the builder's when sent back
 project-conf: plan_review unset, and no default
 project-conf: plan_review unset, and no default
 project-conf: plan_review unset, and no default
@@ -239,7 +245,7 @@ ok - route_flags_for refuses a transition it does not name
 tests/label-routes.sh: all assertions passed
 == tests/plan-review.sh
 $ bash tests/run-file tests/plan-review.sh
--- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 1
+-- base 634ddf5f8ac7e05cadce58f93424096beed79c70 with this change's test files: exit 1
 ok - check: build when no review is due or this wording was approved; review otherwise; no answer on a failed read
 ok - park: plan:review on, claim released and dated; refused under another claim or with no plan
 ok - approve: plan:approved and the hash of the approved wording
@@ -247,7 +253,7 @@ ok - approve: 4 and nothing written on a changed plan; 1 when not waiting or the
 ok - amend: the new wording is written and approved; refused on a changed or blank plan
 usage: plan-review check <id> | park <Name> <id> | approve <id> --shown <file> [--design-file <file>]
 FAIL: epics failed
--- reviewed ec7b9d50b7ee9ae48f2ef198fdd19cb19029b44b: exit 0
+-- reviewed be3ec52e29974b86b54a0d4ea8924581602e4eaa: exit 0
 ok - check: build when no review is due or this wording was approved; review otherwise; no answer on a failed read
 ok - park: plan:review on, claim released and dated; refused under another claim or with no plan
 ok - approve: plan:approved and the hash of the approved wording
@@ -263,7 +269,7 @@ ok - usage errors exit 2
 tests/plan-review.sh: all assertions passed
 == web-console/tests/plans.rs
 $ bash tests/run-file web-console/tests/plans.rs
--- base 6b2942b9a3ee3a56643bfedd01ca496456aa4b02 with this change's test files: exit 101
+-- base 634ddf5f8ac7e05cadce58f93424096beed79c70 with this change's test files: exit 101
    Compiling proc-macro2 v1.0.107
    Compiling quote v1.0.47
    Compiling unicode-ident v1.0.24
@@ -276,115 +282,115 @@ $ bash tests/run-file web-console/tests/plans.rs
    Compiling unicode-segmentation v1.13.3
    Compiling bytes v1.12.1
    Compiling futures-core v0.3.34
-   Compiling foldhash v0.2.0
-   Compiling allocator-api2 v0.2.21
    Compiling equivalent v1.0.2
    Compiling rustversion v1.0.23
-   Compiling thiserror v2.0.20
-   Compiling ryu v1.0.23
-   Compiling strsim v0.11.1
-   Compiling serde_core v1.0.229
-   Compiling ident_case v1.0.1
+   Compiling foldhash v0.2.0
+   Compiling allocator-api2 v0.2.21
    Compiling smallvec v1.15.2
-   Compiling either v1.18.0
+   Compiling thiserror v2.0.20
+   Compiling strsim v0.11.1
+   Compiling ident_case v1.0.1
+   Compiling ryu v1.0.23
+   Compiling serde_core v1.0.229
    Compiling unicode-width v0.2.2
    Compiling heck v0.5.0
+   Compiling either v1.18.0
    Compiling signal-hook v0.3.18
    Compiling rustix v1.1.4
-   Compiling hashbrown v0.16.1
-   Compiling hashbrown v0.17.1
    Compiling static_assertions v1.1.0
    Compiling parking_lot_core v0.9.12
+   Compiling hashbrown v0.17.1
+   Compiling hashbrown v0.16.1
    Compiling instability v0.3.13
-   Compiling itertools v0.14.0
    Compiling http v1.5.0
+   Compiling itertools v0.14.0
    Compiling convert_case v0.10.0
    Compiling once_cell v1.21.4
    Compiling critical-section v1.2.0
    Compiling scopeguard v1.2.0
-   Compiling serde v1.0.229
    Compiling indoc v2.0.7
-   Compiling lock_api v0.4.14
-   Compiling autocfg v1.5.1
+   Compiling serde v1.0.229
    Compiling litrs v1.0.0
-   Compiling zmij v1.0.23
+   Compiling autocfg v1.5.1
+   Compiling httparse v1.10.1
+   Compiling lock_api v0.4.14
    Compiling thiserror v1.0.69
-   Compiling lru v0.18.3
    Compiling powerfmt v0.2.0
-   Compiling tower-service v0.3.3
    Compiling num-conv v0.2.2
+   Compiling lru v0.18.3
+   Compiling zmij v1.0.23
+   Compiling tower-service v0.3.3
    Compiling cfg_aliases v0.1.1
    Compiling http-body v1.1.0
-   Compiling memchr v2.8.3
    Compiling time-core v0.1.9
-   Compiling httparse v1.10.1
    Compiling deranged v0.5.8
-   Compiling num-traits v0.2.19
+   Compiling memchr v2.8.3
    Compiling nix v0.28.0
+   Compiling document-features v0.2.12
+   Compiling num-traits v0.2.19
    Compiling tracing-core v0.1.36
+   Compiling line-clipping v0.3.8
+   Compiling mime v0.3.17
+   Compiling base64 v0.22.1
+   Compiling unicode-truncate v2.0.1
+   Compiling unicase v2.9.0
+   Compiling futures-task v0.3.34
+   Compiling castaway v0.2.4
+   Compiling percent-encoding v2.3.2
+   Compiling httpdate v1.0.3
+   Compiling slab v0.4.12
+   Compiling anyhow v1.0.104
+   Compiling serde_json v1.0.151
+   Compiling tower-layer v0.3.3
+   Compiling tracing v0.1.44
    Compiling mio v1.2.2
    Compiling errno v0.3.14
    Compiling socket2 v0.6.5
    Compiling num_threads v0.1.7
-   Compiling document-features v0.2.12
-   Compiling castaway v0.2.4
-   Compiling line-clipping v0.3.8
-   Compiling signal-hook-registry v1.4.8
-   Compiling unicode-truncate v2.0.1
-   Compiling futures-task v0.3.34
-   Compiling base64 v0.22.1
-   Compiling percent-encoding v2.3.2
-   Compiling parking_lot v0.12.5
-   Compiling unicase v2.9.0
-   Compiling httpdate v1.0.3
-   Compiling slab v0.4.12
-   Compiling serde_json v1.0.151
-   Compiling compact_str v0.9.1
-   Compiling tower-layer v0.3.3
-   Compiling time v0.3.55
-   Compiling anyhow v1.0.104
-   Compiling mime v0.3.17
    Compiling futures-util v0.3.34
-   Compiling tracing v0.1.44
    Compiling mime_guess v2.0.5
+   Compiling compact_str v0.9.1
+   Compiling http-body-util v0.1.5
    Compiling syn v3.0.5
    Compiling syn v2.0.119
-   Compiling signal-hook-mio v0.2.5
-   Compiling http-body-util v0.1.5
    Compiling futures-channel v0.3.34
    Compiling arrayvec v0.7.8
    Compiling sync_wrapper v1.0.2
-   Compiling atomic-waker v1.1.2
    Compiling core-foundation-sys v0.8.7
+   Compiling time v0.3.55
+   Compiling signal-hook-registry v1.4.8
+   Compiling atomic-waker v1.1.2
+   Compiling parking_lot v0.12.5
+   Compiling iana-time-zone v0.1.65
+   Compiling vte v0.15.0
    Compiling form_urlencoded v1.2.2
    Compiling serial2 v0.2.38
    Compiling shell-words v1.1.1
    Compiling downcast-rs v1.2.1
    Compiling futures-sink v0.3.34
+   Compiling vt100 v0.16.2
+   Compiling axum-core v0.5.6
    Compiling serde_path_to_error v0.1.20
    Compiling wait-timeout v0.2.1
-   Compiling getrandom v0.4.3
-   Compiling vte v0.15.0
-   Compiling iana-time-zone v0.1.65
    Compiling matchit v0.8.4
    Compiling http-range-header v0.4.2
-   Compiling axum-core v0.5.6
+   Compiling getrandom v0.4.3
+   Compiling signal-hook-mio v0.2.5
    Compiling fastrand v2.5.0
-   Compiling vt100 v0.16.2
    Compiling strum_macros v0.28.0
    Compiling derive_more-impl v2.1.1
    Compiling thiserror-impl v1.0.69
+   Compiling darling_core v0.24.1
    Compiling tempfile v3.27.0
    Compiling derive_more v2.1.1
-   Compiling darling_core v0.24.1
-   Compiling crossterm v0.29.0
    Compiling thiserror-impl v2.0.20
    Compiling tokio-macros v2.7.2
    Compiling serde_derive v1.0.229
-   Compiling strum v0.28.0
-   Compiling filedescriptor v0.8.3
-   Compiling portable-pty v0.9.0
+   Compiling crossterm v0.29.0
    Compiling tokio v1.53.1
+   Compiling filedescriptor v0.8.3
+   Compiling strum v0.28.0
+   Compiling portable-pty v0.9.0
    Compiling darling_macro v0.24.1
    Compiling darling v0.24.1
    Compiling kasuari v0.4.12
@@ -396,68 +402,68 @@ $ bash tests/run-file web-console/tests/plans.rs
    Compiling hyper v1.11.1
    Compiling tokio-util v0.7.19
    Compiling tower v0.5.3
-   Compiling ratatui-macros v0.7.2
    Compiling tower-http v0.6.11
+   Compiling ratatui-macros v0.7.2
    Compiling ratatui v0.30.2
    Compiling hyper-util v0.1.20
-   Compiling cerebro-tui v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-6v70ip45/base/fleet-view)
+   Compiling cerebro-tui v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-zra9mzx1/base/fleet-view)
    Compiling axum v0.8.9
-   Compiling cerebro-web v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-6v70ip45/base/web-console)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.31s
+   Compiling cerebro-web v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-zra9mzx1/base/web-console)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.94s
      Running tests/plans.rs (target/debug/deps/plans-09b722fc851fcf4b)
 
 running 6 tests
-test critical_choices_approval_and_send_back_run_plan_review ... FAILED
 test the_plans_waiting_are_what_plan_review_lists ... FAILED
-test only_this_console_may_decide_a_plan_and_only_about_plain_names ... FAILED
 test a_list_that_cannot_be_read_is_a_failure_never_an_empty_list ... FAILED
 test a_changed_plan_is_a_conflict_a_blank_note_a_bad_request_and_a_refusal_a_failure ... FAILED
 test one_plan_is_what_plan_review_reads_and_a_failure_says_why ... FAILED
+test critical_choices_approval_and_send_back_run_plan_review ... FAILED
+test only_this_console_may_decide_a_plan_and_only_about_plain_names ... FAILED
 
 failures:
 
----- critical_choices_approval_and_send_back_run_plan_review stdout ----
-
-thread 'critical_choices_approval_and_send_back_run_plan_review' (240627443) panicked at web-console/tests/plans.rs:153:5:
-assertion `left == right` failed
-  left: (404, Null)
- right: (200, Bool(true))
-
 ---- the_plans_waiting_are_what_plan_review_lists stdout ----
 
-thread 'the_plans_waiting_are_what_plan_review_lists' (240627446) panicked at web-console/tests/plans.rs:117:5:
+thread 'the_plans_waiting_are_what_plan_review_lists' (242223457) panicked at web-console/tests/plans.rs:117:5:
 assertion `left == right` failed
   left: 404
  right: 200
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- only_this_console_may_decide_a_plan_and_only_about_plain_names stdout ----
-
-thread 'only_this_console_may_decide_a_plan_and_only_about_plain_names' (240627445) panicked at web-console/tests/plans.rs:206:9:
-assertion `left == right` failed: /api/plans/cb-e/approve {"hash":"abc"} []
-  left: 404
- right: 403
 
 ---- a_list_that_cannot_be_read_is_a_failure_never_an_empty_list stdout ----
 
-thread 'a_list_that_cannot_be_read_is_a_failure_never_an_empty_list' (240627442) panicked at web-console/tests/plans.rs:128:9:
+thread 'a_list_that_cannot_be_read_is_a_failure_never_an_empty_list' (242223452) panicked at web-console/tests/plans.rs:128:9:
 assertion `left == right` failed: Err(1)
   left: 404
  right: 502
 
 ---- a_changed_plan_is_a_conflict_a_blank_note_a_bad_request_and_a_refusal_a_failure stdout ----
 
-thread 'a_changed_plan_is_a_conflict_a_blank_note_a_bad_request_and_a_refusal_a_failure' (240627441) panicked at web-console/tests/plans.rs:189:9:
+thread 'a_changed_plan_is_a_conflict_a_blank_note_a_bad_request_and_a_refusal_a_failure' (242223451) panicked at web-console/tests/plans.rs:189:9:
 assertion `left == right` failed: critical Err(4)
   left: 404
  right: 409
 
 ---- one_plan_is_what_plan_review_reads_and_a_failure_says_why stdout ----
 
-thread 'one_plan_is_what_plan_review_reads_and_a_failure_says_why' (240627444) panicked at web-console/tests/plans.rs:139:5:
+thread 'one_plan_is_what_plan_review_reads_and_a_failure_says_why' (242223455) panicked at web-console/tests/plans.rs:139:5:
 assertion `left == right` failed
   left: 404
  right: 200
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- critical_choices_approval_and_send_back_run_plan_review stdout ----
+
+thread 'critical_choices_approval_and_send_back_run_plan_review' (242223454) panicked at web-console/tests/plans.rs:153:5:
+assertion `left == right` failed
+  left: (404, Null)
+ right: (200, Bool(true))
+
+---- only_this_console_may_decide_a_plan_and_only_about_plain_names stdout ----
+
+thread 'only_this_console_may_decide_a_plan_and_only_about_plain_names' (242223456) panicked at web-console/tests/plans.rs:206:9:
+assertion `left == right` failed: /api/plans/cb-e/approve {"hash":"abc"} []
+  left: 404
+ right: 403
 
 
 failures:
@@ -471,7 +477,7 @@ failures:
 test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p cerebro-web --test plans`
--- reviewed ec7b9d50b7ee9ae48f2ef198fdd19cb19029b44b: exit 0
+-- reviewed be3ec52e29974b86b54a0d4ea8924581602e4eaa: exit 0
    Compiling proc-macro2 v1.0.107
    Compiling quote v1.0.47
    Compiling unicode-ident v1.0.24
@@ -480,138 +486,138 @@ error: test failed, to rerun pass `-p cerebro-web --test plans`
    Compiling log v0.4.34
    Compiling cfg-if v1.0.4
    Compiling bitflags v2.13.1
+   Compiling unicode-segmentation v1.13.3
    Compiling bytes v1.12.1
    Compiling pin-project-lite v0.2.17
-   Compiling unicode-segmentation v1.13.3
+   Compiling rustversion v1.0.23
    Compiling foldhash v0.2.0
    Compiling allocator-api2 v0.2.21
    Compiling equivalent v1.0.2
    Compiling futures-core v0.3.34
-   Compiling rustversion v1.0.23
-   Compiling ryu v1.0.23
    Compiling strsim v0.11.1
-   Compiling serde_core v1.0.229
-   Compiling ident_case v1.0.1
    Compiling smallvec v1.15.2
    Compiling thiserror v2.0.20
+   Compiling serde_core v1.0.229
+   Compiling ident_case v1.0.1
+   Compiling ryu v1.0.23
+   Compiling heck v0.5.0
    Compiling either v1.18.0
    Compiling unicode-width v0.2.2
-   Compiling heck v0.5.0
+   Compiling instability v0.3.13
    Compiling signal-hook v0.3.18
    Compiling rustix v1.1.4
-   Compiling static_assertions v1.1.0
    Compiling hashbrown v0.16.1
    Compiling hashbrown v0.17.1
-   Compiling instability v0.3.13
    Compiling parking_lot_core v0.9.12
+   Compiling static_assertions v1.1.0
    Compiling convert_case v0.10.0
-   Compiling critical-section v1.2.0
    Compiling itertools v0.14.0
    Compiling http v1.5.0
-   Compiling serde v1.0.229
-   Compiling indoc v2.0.7
    Compiling scopeguard v1.2.0
+   Compiling indoc v2.0.7
    Compiling once_cell v1.21.4
+   Compiling serde v1.0.229
+   Compiling critical-section v1.2.0
    Compiling lock_api v0.4.14
+   Compiling time-core v0.1.9
    Compiling autocfg v1.5.1
-   Compiling memchr v2.8.3
+   Compiling httparse v1.10.1
+   Compiling deranged v0.5.8
+   Compiling tower-service v0.3.3
    Compiling lru v0.18.3
+   Compiling memchr v2.8.3
+   Compiling zmij v1.0.23
+   Compiling http-body v1.1.0
    Compiling litrs v1.0.0
    Compiling thiserror v1.0.69
    Compiling powerfmt v0.2.0
    Compiling num-conv v0.2.2
-   Compiling zmij v1.0.23
-   Compiling httparse v1.10.1
-   Compiling http-body v1.1.0
-   Compiling castaway v0.2.4
    Compiling cfg_aliases v0.1.1
-   Compiling unicode-truncate v2.0.1
-   Compiling time-core v0.1.9
-   Compiling deranged v0.5.8
-   Compiling tower-service v0.3.3
-   Compiling nix v0.28.0
    Compiling num-traits v0.2.19
+   Compiling unicode-truncate v2.0.1
    Compiling tracing-core v0.1.36
    Compiling line-clipping v0.3.8
-   Compiling compact_str v0.9.1
+   Compiling anyhow v1.0.104
+   Compiling nix v0.28.0
    Compiling base64 v0.22.1
-   Compiling serde_json v1.0.151
-   Compiling unicase v2.9.0
-   Compiling httpdate v1.0.3
-   Compiling slab v0.4.12
-   Compiling tower-layer v0.3.3
-   Compiling document-features v0.2.12
-   Compiling mime v0.3.17
    Compiling futures-task v0.3.34
    Compiling percent-encoding v2.3.2
-   Compiling anyhow v1.0.104
+   Compiling serde_json v1.0.151
+   Compiling document-features v0.2.12
+   Compiling unicase v2.9.0
+   Compiling castaway v0.2.4
+   Compiling slab v0.4.12
+   Compiling httpdate v1.0.3
+   Compiling tower-layer v0.3.3
+   Compiling mime v0.3.17
+   Compiling mime_guess v2.0.5
+   Compiling futures-util v0.3.34
+   Compiling tracing v0.1.44
+   Compiling http-body-util v0.1.5
+   Compiling futures-channel v0.3.34
+   Compiling sync_wrapper v1.0.2
    Compiling mio v1.2.2
    Compiling errno v0.3.14
    Compiling socket2 v0.6.5
+   Compiling compact_str v0.9.1
    Compiling num_threads v0.1.7
-   Compiling mime_guess v2.0.5
-   Compiling tracing v0.1.44
-   Compiling futures-util v0.3.34
-   Compiling signal-hook-registry v1.4.8
-   Compiling http-body-util v0.1.5
-   Compiling futures-channel v0.3.34
    Compiling arrayvec v0.7.8
    Compiling atomic-waker v1.1.2
+   Compiling time v0.3.55
+   Compiling signal-hook-registry v1.4.8
    Compiling core-foundation-sys v0.8.7
    Compiling syn v3.0.5
    Compiling syn v2.0.119
    Compiling parking_lot v0.12.5
-   Compiling time v0.3.55
-   Compiling sync_wrapper v1.0.2
-   Compiling iana-time-zone v0.1.65
    Compiling vte v0.15.0
-   Compiling form_urlencoded v1.2.2
    Compiling serial2 v0.2.38
-   Compiling downcast-rs v1.2.1
+   Compiling iana-time-zone v0.1.65
+   Compiling form_urlencoded v1.2.2
    Compiling futures-sink v0.3.34
+   Compiling downcast-rs v1.2.1
    Compiling shell-words v1.1.1
-   Compiling signal-hook-mio v0.2.5
-   Compiling vt100 v0.16.2
-   Compiling axum-core v0.5.6
    Compiling serde_path_to_error v0.1.20
+   Compiling axum-core v0.5.6
    Compiling wait-timeout v0.2.1
-   Compiling getrandom v0.4.3
-   Compiling matchit v0.8.4
    Compiling http-range-header v0.4.2
+   Compiling getrandom v0.4.3
+   Compiling vt100 v0.16.2
+   Compiling matchit v0.8.4
    Compiling fastrand v2.5.0
+   Compiling signal-hook-mio v0.2.5
+   Compiling tempfile v3.27.0
    Compiling strum_macros v0.28.0
    Compiling derive_more-impl v2.1.1
    Compiling thiserror-impl v1.0.69
-   Compiling tempfile v3.27.0
-   Compiling derive_more v2.1.1
    Compiling darling_core v0.24.1
-   Compiling crossterm v0.29.0
-   Compiling strum v0.28.0
    Compiling thiserror-impl v2.0.20
    Compiling tokio-macros v2.7.2
    Compiling serde_derive v1.0.229
-   Compiling filedescriptor v0.8.3
-   Compiling portable-pty v0.9.0
    Compiling tokio v1.53.1
+   Compiling derive_more v2.1.1
+   Compiling crossterm v0.29.0
+   Compiling strum v0.28.0
+   Compiling filedescriptor v0.8.3
    Compiling darling_macro v0.24.1
    Compiling kasuari v0.4.12
-   Compiling darling v0.24.1
+   Compiling portable-pty v0.9.0
    Compiling ratatui-core v0.1.2
+   Compiling darling v0.24.1
    Compiling serde_urlencoded v0.7.1
    Compiling chrono v0.4.45
    Compiling ratatui-widgets v0.3.2
    Compiling ratatui-crossterm v0.1.2
-   Compiling ratatui-macros v0.7.2
    Compiling hyper v1.11.1
    Compiling tokio-util v0.7.19
    Compiling tower v0.5.3
-   Compiling ratatui v0.30.2
    Compiling tower-http v0.6.11
-   Compiling cerebro-tui v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-6v70ip45/head/fleet-view)
+   Compiling ratatui-macros v0.7.2
+   Compiling ratatui v0.30.2
    Compiling hyper-util v0.1.20
+   Compiling cerebro-tui v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-zra9mzx1/head/fleet-view)
    Compiling axum v0.8.9
-   Compiling cerebro-web v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-6v70ip45/head/web-console)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.28s
+   Compiling cerebro-web v0.1.0 (/private/var/folders/_3/kmm5nl5n70g6fkdx3qp8t7tw0000gn/T/evidence-collect-zra9mzx1/head/web-console)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.72s
      Running tests/plans.rs (target/debug/deps/plans-09b722fc851fcf4b)
 
 running 6 tests

@@ -90,6 +90,14 @@
           "label": "Open the cold-read review ↗",
           "url": "https://github.com/rmstdope/cerebro/pull/647#issuecomment-7315472459"
         }
+      },
+      {
+        "text": "The collector's gate run at a57804d was red on one suite, tests/web-console.sh ('start again: the view refused it: Forge is running outside this view'), a kill-then-restart race in a suite this bead does not touch. The same suite passed 3 of 3 runs alone at that head, and the full gate passed at be3ec52 (same code) just before; recorded as a flake, not re-collected.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #647 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/647"
+        }
       }
     ],
     "assumptions": [
@@ -104,7 +112,7 @@
     ],
     "acceptance": [
       {
-        "text": "plans.spec.ts (12 tests) covers the list, empty and failed list, loading, sections and their empty states, critical save and its failure, unsaved-leave and unsaved-approve, approve confirmation and success focus, plan-changed blocking, request-changes with required note and failure, narrow layout and keyboard reach. Full gate green at 2810609.",
+        "text": "plans.spec.ts (12 tests) covers the list, empty and failed list, loading, sections and their empty states, critical save and its failure, unsaved-leave and unsaved-approve, approve confirmation and success focus, plan-changed blocking, request-changes with required note and failure, narrow layout and keyboard reach. Full gate green at 2810609 and, after the rebase onto main, at be3ec52.",
         "source": "producer",
         "link": {
           "label": "Open pull request #647 ↗",
@@ -173,12 +181,12 @@
   },
   "checked": {
     "version": 1,
-    "commit": "ec7b9d50b7ee9ae48f2ef198fdd19cb19029b44b",
-    "patch": "28ac715c608b30696e2658e0834e3ab3ae951b3e",
-    "base": "6b2942b9a3ee3a56643bfedd01ca496456aa4b02",
+    "commit": "a57804decbfcd1f619566d15e72dce67d4b828d1",
+    "patch": "0aefe6bd8016a527a54f0775c8744065b4765c57",
+    "base": "634ddf5f8ac7e05cadce58f93424096beed79c70",
     "facts": {
       "gate": {
-        "passed": true,
+        "passed": false,
         "proof": "proof/gate.log"
       },
       "tests": {

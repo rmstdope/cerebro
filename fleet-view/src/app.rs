@@ -2509,10 +2509,12 @@ impl App {
         if self.quit_refusal.is_some() || self.confirm.is_some() {
             return AppAction::None;
         }
-        // The plan review page covers the screen: the wheel scrolls it, and nothing reaches the
-        // work list beneath, whose selected row the page returns to.
-        if self.plan_review.is_some() {
+        // The plan review page covers the screen: the wheel scrolls the plan (never the
+        // amendment's cursor), and nothing reaches the work list beneath, whose selected row the
+        // page returns to.
+        if let Some(review) = self.plan_review.as_ref() {
             let code = match event.kind {
+                _ if review.editor.is_some() => return AppAction::None,
                 MouseEventKind::ScrollUp => KeyCode::Up,
                 MouseEventKind::ScrollDown => KeyCode::Down,
                 _ => return AppAction::None,
@@ -8016,6 +8018,21 @@ mod tests {
         }
         assert!(app.plan_review.is_some());
         assert_eq!((app.work_cursor.clone(), app.focus), (cursor, focus));
+
+        app.finish_plan_read("cb-wait", Ok(plan_fields("1\n2\n3\n4\n5\n6")));
+        let review = app.plan_review.as_mut().expect("the page is open");
+        review.note_geometry(6, 2);
+        app.on_mouse(wheel(false, 30, 30), no_metrics(), None, at(0));
+        assert_eq!(app.plan_review.as_ref().map(|r| r.scroll), Some(1), "the wheel scrolls the plan");
+
+        app.on_plan_review_key(key(KeyCode::Char('m')));
+        let cursor_before = app.plan_review.as_ref().and_then(|r| r.editor.clone());
+        app.on_mouse(wheel(false, 30, 30), no_metrics(), None, at(0));
+        assert_eq!(
+            app.plan_review.as_ref().and_then(|r| r.editor.clone()),
+            cursor_before,
+            "the wheel never moves the amendment's cursor"
+        );
     }
 
     /// The cb-lz5 queue sits between `Being planned` and `Unplanned`, and behaves like every

@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Collect the facts a machine can check into a bead's evidence (cb-zeih.4).
+
+    evidence-collect <bead-id>
+
+The builder runs this at the reviewed code head, after writing .cerebro/evidence/<id>.json and
+before committing it. It replaces that file's top-level "checked" block and writes each fact's
+proof to .cerebro/evidence/<id>/, and evidence-page serves the proof at /proof/<file>:
+
+    gate          gate_fast, run here at HEAD                             gate.log
+    tests         each test file the change adds or modifies, run with    tests.log
+                  test_file_command on the base (with the change's test
+                  files laid over it) and on HEAD, each in a fresh export.
+                  Exit 125 on HEAD means "not a test file" and leaves it out.
+    components    the directories of the changed files ("." = the root)   components.txt
+    ratio         non-blank added lines in test_code_paths and in         ratio.txt
+                  production_code_paths (a test path wins)
+    dependencies  names new in a changed Cargo.toml or package.json       dependencies.txt
+    requirements  .cerebro/requirements.md items whose "Proven by:" line  requirements.txt
+                  names a changed test file
+
+The version comes from evidence-version, which evidence-page also asks. The page shows these
+results only for the same change.
+
+exit 0 written; 1 a command failed; 2 usage, a dirty tree, no change, or no evidence file to add
+to; 3 a key undeclared in project.conf, named on stderr (like app-paths, this never guesses).
+"""
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+KEEP_LINES = 400
+RUN_SECONDS = 1800
+NOT_A_TEST = 125
+EXCLUDE = [":/", ":(exclude).cerebro/evidence", ":(exclude)docs/retrospectives"]
+SCRIPTS = Path(os.path.abspath(__file__)).parent
+
+
+class Refused(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def run(args, cwd=None, check=True, **kwargs):
+    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, **kwargs)
+    if check and result.returncode != 0:
+        raise Refused(1, f"{' '.join(map(str, args))}: {result.stderr.strip()}")
+    return result
+
+
+def git(root, *args, **kwargs):
+    return run(["git", "-C", str(root), *args], **kwargs).stdout
+
+
+def tail(text):
+    lines = text.splitlines()
+    kept = lines[-KEEP_LINES:]
+    head = [f"... {len(lines) - len(kept)} earlier lines not kept"] if len(lines) > len(kept) else []
+    return "\n".join(head + kept) + "\n"
+
+
+def declared(key):
+    value = run([SCRIPTS / "project-conf", key]).stdout.strip()
+    if not value:
+        raise Refused(3, f"evidence-collect: {key} is not declared in .cerebro/project.conf")
+    return value
+
+
+def shell(command, cwd):
+    try:
+        result = subprocess.run(["bash", "-c", command], cwd=cwd, capture_output=True, text=True,
+                                timeout=RUN_SECONDS, errors="replace")
+        return result.returncode, result.stdout + result.stderr
+    except subprocess.TimeoutExpired as expired:
+        out = (expired.stdout or b"").decode(errors="replace") if isinstance(expired.stdout, bytes) else (expired.stdout or "")
+        return 124, out + f"\n(stopped after {RUN_SECONDS}s)\n"
+
+
+def export(root, rev, dest):
+    """The tree at <rev>, with each submodule at its pinned commit, outside any worktree."""
+    archive = subprocess.run(["git", "-C", str(root), "archive", rev], capture_output=True, check=True)
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True)
+    for line in git(root, "ls-tree", "-r", "-z", rev).split("\0"):
+        if not line.startswith("160000 commit "):
+            continue
+        meta, path = line.split("\t", 1)
+        sha = meta.split()[2]
+        try:
+            sub = subprocess.run(["git", "-C", str(root / path), "archive", sha], capture_output=True, check=True)
+        except subprocess.CalledProcessError:
+            raise Refused(1, f"evidence-collect: submodule {path} has no commit {sha} to export")
+        (dest / path).mkdir(parents=True, exist_ok=True)
+        subprocess.run(["tar", "-x", "-C", str(dest / path)], input=sub.stdout, check=True)
+
+
+def changes(root, base, head):
+    """[(status, path)] of base..head, without renames, evidence and retrospectives excluded."""
+    out = git(root, "diff", "--no-renames", "--name-status", "-z", base, head, "--", *EXCLUDE)
+    parts = [p for p in out.split("\0") if p]
+    return list(zip(parts[0::2], parts[1::2]))
+
+
+def show(root, rev, path):
+    result = run(["git", "-C", str(root), "show", f"{rev}:{path}"], check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def added_lines(root, base, head, path):
+    out = git(root, "diff", "--no-ext-diff", "--no-color", "-U0", base, head, "--", path)
+    return sum(1 for line in out.splitlines()
+               if line.startswith("+") and not line.startswith("+++") and line[1:].strip())
+
+
+def cargo_dependencies(text):
+    if text is None:
+        return set()
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return set()
+    names = set()
+
+    def tables(scope):
+        for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+            if isinstance(scope.get(key), dict):
+                names.update(scope[key])
+
+    tables(data)
+    if isinstance(data.get("workspace"), dict):
+        tables(data["workspace"])
+    for target in (data.get("target") or {}).values():
+        if isinstance(target, dict):
+            tables(target)
+    return names
+
+
+def npm_dependencies(text):
+    if text is None:
+        return set()
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return set()
+    names = set()
+    for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        if isinstance(data.get(key), dict):
+            names.update(data[key])
+    return names
+
+
+def requirements(text, touched):
+    found, current = [], None
+    for line in (text or "").splitlines():
+        item = re.match(r"([A-Z][A-Z0-9]*-[0-9]+|R[0-9]+)\s", line)
+        if item:
+            current = item.group(1)
+            continue
+        proven = re.match(r"\s+Proven by:\s*(.*)$", line)
+        if proven and current:
+            tests = [t.strip() for t in proven.group(1).split(",") if t.strip()]
+            if any(t in touched for t in tests):
+                found.append({"id": current, "tests": tests})
+            current = None
+    return found
+
+
+def collect(bead):
+    root = Path(run([SCRIPTS / "consumer-root"]).stdout.strip())
+    evidence = root / ".cerebro" / "evidence" / f"{bead}.json"
+    gate_fast = declared("gate_fast")
+    test_command = declared("test_file_command")
+    test_paths = re.compile(declared("test_code_paths"))
+    production_paths = re.compile(declared("production_code_paths"))
+
+    if git(root, "status", "--porcelain", "--", *EXCLUDE).strip():
+        raise Refused(2, "evidence-collect: the tree has uncommitted changes; collect at a committed head")
+    try:
+        data = json.loads(evidence.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise Refused(2, f"evidence-collect: write {evidence} first ({error})")
+    if not isinstance(data, dict):
+        raise Refused(2, f"evidence-collect: {evidence} is not a JSON object")
+
+    version = run([SCRIPTS / "evidence-version", bead])
+    commit, patch = version.stdout.split()
+    default = run([SCRIPTS / "default-branch"]).stdout.strip()
+    upstream = f"origin/{default}"
+    if run(["git", "-C", str(root), "rev-parse", "-q", "--verify", upstream], check=False).returncode:
+        upstream = default
+    base = git(root, "merge-base", "HEAD", upstream).strip()
+    head = git(root, "rev-parse", "HEAD").strip()
+    changed = changes(root, base, head)
+    if not changed:
+        raise Refused(2, "evidence-collect: no change against the base")
+
+    proof = root / ".cerebro" / "evidence" / bead
+    shutil.rmtree(proof, ignore_errors=True)
+    proof.mkdir(parents=True)
+
+    def write(name, text):
+        (proof / name).write_text(text, encoding="utf-8")
+        return f"proof/{name}"
+
+    status, out = shell(gate_fast, root)
+    gate = {"passed": status == 0,
+            "proof": write("gate.log", f"$ {gate_fast}\nat {head}\nexit {status}\n\n" + tail(out))}
+
+    test_files = [(s, p) for s, p in changed if test_paths.search(p)]
+    touched = {p for s, p in test_files if s != "D"}
+    items, log = [], []
+    with tempfile.TemporaryDirectory(prefix="evidence-collect-") as scratch:
+        base_tree, head_tree = Path(scratch, "base"), Path(scratch, "head")
+        base_tree.mkdir()
+        head_tree.mkdir()
+        export(root, base, base_tree)
+        export(root, head, head_tree)
+        for s, p in test_files:
+            target = base_tree / p
+            if s == "D":
+                target.unlink(missing_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_symlink() or target.exists():
+                    target.unlink()
+                shutil.copy2(head_tree / p, target, follow_symlinks=False)
+        for p in sorted(touched):
+            command = test_command.replace("{}", shlex.quote(p))
+            head_status, head_out = shell(command, head_tree)
+            if head_status == NOT_A_TEST:
+                log.append(f"== {p}: not a test file (exit {NOT_A_TEST}), left out\n")
+                continue
+            base_status, base_out = shell(command, base_tree)
+            word = lambda code: "passed" if code == 0 else "failed"
+            items.append({"file": p, "base": word(base_status), "head": word(head_status)})
+            log.append(f"== {p}\n$ {command}\n-- base {base} with this change's test files: exit {base_status}\n"
+                       + tail(base_out) + f"-- reviewed {head}: exit {head_status}\n" + tail(head_out))
+    tests = {"items": items, "proof": write("tests.log", "".join(log) or "No changed test files.\n")}
+
+    dirs = sorted({str(Path(p).parent) for _, p in changed})
+    components = {"items": dirs, "proof": write(
+        "components.txt", "".join(f"{s}\t{p}\n" for s, p in changed))}
+
+    counts = {"test": 0, "production": 0}
+    lines = []
+    for s, p in changed:
+        kind = "test" if test_paths.search(p) else "production" if production_paths.search(p) else None
+        if kind and s != "D":
+            n = added_lines(root, base, head, p)
+            counts[kind] += n
+            lines.append(f"{kind}\t{n}\t{p}\n")
+    ratio = {**counts, "proof": write(
+        "ratio.txt", "".join(lines) + f"total\ttest {counts['test']}\tproduction {counts['production']}\n")}
+
+    added, notes = set(), []
+    for s, p in changed:
+        name = Path(p).name
+        reader = cargo_dependencies if name == "Cargo.toml" else npm_dependencies if name == "package.json" else None
+        if reader and s != "D":
+            new = reader(show(root, head, p)) - reader(show(root, base, p))
+            added |= new
+            notes.append(f"{p}: {', '.join(sorted(new)) or 'none added'}\n")
+    dependencies = {"items": sorted(added), "proof": write(
+        "dependencies.txt", "".join(notes) or "No Cargo.toml or package.json changed.\n")}
+
+    listed = show(root, head, ".cerebro/requirements.md")
+    found = requirements(listed, touched)
+    requirement = {"items": found, "proof": write("requirements.txt", (
+        "".join(f"{r['id']}: {', '.join(r['tests'])}\n" for r in found) or "No requirement names a changed test file.\n")
+        if listed is not None else "This project has no .cerebro/requirements.md.\n")}
+
+    data["checked"] = {"version": 1, "commit": commit, "patch": patch, "base": base, "facts": {
+        "gate": gate, "tests": tests, "components": components, "ratio": ratio,
+        "dependencies": dependencies, "requirements": requirement}}
+    evidence.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"evidence-collect: {evidence.relative_to(root)} checked at {commit[:7]}, gate "
+          + ("passed" if gate["passed"] else "failed"))
+
+
+def main():
+    if len(sys.argv) != 2 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", sys.argv[1]) or ".." in sys.argv[1]:
+        print("usage: evidence-collect <bead-id>", file=sys.stderr)
+        return 2
+    try:
+        collect(sys.argv[1])
+    except Refused as refusal:
+        print(refusal, file=sys.stderr)
+        return refusal.status
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# The version a bead's evidence speaks for (cb-zeih.4):
+#
+#     evidence-version <bead-id>
+#
+#     <commit> <patch-id>
+#
+# <commit> is the reviewed code head and <patch-id> is `git patch-id --stable` of the change it
+# carries. The checked results that evidence-collect writes record both, and evidence-page shows
+# them only when its own answer has the same patch. Commits that touch nothing outside
+# `.cerebro/evidence/' and `docs/retrospectives/' are ignored, because the builder commits the
+# evidence and the retrospective after the review.
+#
+#   On a branch    <commit> is the newest commit on HEAD that touches code. The change is
+#                  merge-base(<commit>, origin/<default>)..<commit>, so a catch-up merge of the
+#                  default branch keeps the patch.
+#   Merged         when that commit is already on origin/<default>, the bead's squash commit is
+#                  read instead. That is the newest commit touching `.cerebro/evidence/<id>.json',
+#                  walked back to the newest commit that touches code, and the change is that
+#                  commit against its first parent. A merge strategy other than squash gives
+#                  another patch, and the page then hides the results.
+#
+# exit 0 printed; 1 no change to name, or git failed; 2 usage.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
+[[ $# -eq 1 && "$1" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$1" != *..* ]] || {
+  echo "usage: evidence-version <bead-id>" >&2
+  exit 2
+}
+bead="$1"
+root="$("$here/consumer-root")"
+default="$("$here/default-branch" 2>/dev/null)"
+upstream="origin/$default"
+git -C "$root" rev-parse -q --verify "$upstream^{commit}" >/dev/null || upstream="$default"
+
+code=(-- ':/' ':(exclude).cerebro/evidence' ':(exclude)docs/retrospectives')
+evidence=".cerebro/evidence/$bead.json"
+
+commit="$(git -C "$root" log -1 --format=%H HEAD "${code[@]}")"
+if [[ -z "$commit" ]]; then
+  echo "evidence-version: HEAD has no code commit" >&2
+  exit 1
+fi
+if git -C "$root" merge-base --is-ancestor "$commit" "$upstream" 2>/dev/null; then
+  if [[ -n "$(git -C "$root" status --porcelain -- "$evidence")" ]]; then
+    last="HEAD"
+  else
+    last="$(git -C "$root" log -1 --format=%H HEAD -- "$evidence")"
+    [[ -n "$last" ]] || last="HEAD"
+  fi
+  commit="$(git -C "$root" log -1 --format=%H "$last" "${code[@]}")"
+  from="$(git -C "$root" rev-parse -q --verify "$commit^" || true)"
+  if [[ -z "$from" ]]; then
+    echo "evidence-version: $commit has no parent to compare with" >&2
+    exit 1
+  fi
+else
+  from="$(git -C "$root" merge-base "$commit" "$upstream")"
+fi
+
+patch="$(git -C "$root" diff --no-ext-diff --no-color --binary "$from" "$commit" "${code[@]}" |
+  git -C "$root" patch-id --stable)"
+patch="${patch%% *}"
+if [[ -z "$patch" ]]; then
+  echo "evidence-version: $commit changes no code against $from" >&2
+  exit 1
+fi
+printf '%s %s\n' "$commit" "$patch"

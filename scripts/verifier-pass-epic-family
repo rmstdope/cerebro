@@ -6,7 +6,9 @@
 #
 # It ensures every bead in the family (the epic and every descendant, as `bd children` reports
 # them with events dropped, through epic-family.sh) is closed and marked verification=passed at the
-# sha that was verified.
+# sha that was verified. An open epic labelled `epic:review` is the one exception to the close: its
+# children closed and it waits on the navigator's review of its rolled-up evidence (cb-zeih.9), and
+# only that review closes it. Its verdict is still recorded.
 #
 #   exit 0  family updated and pushed
 #   exit 1  a bd call failed; the family may be partially updated
@@ -114,7 +116,11 @@ while IFS= read -r row; do
   id="$(jq -r '.id' <<<"$row")"
   status="$(jq -r '.status // empty' <<<"$row")"
 
-  if [[ "$status" != "closed" ]]; then
+  under_review="$(jq -r --arg id "$id" --arg label "$epic_review_label" '
+    [.[] | select(.id == $id) | (.labels // []) | index($label) != null][0] // false
+  ' <<<"$all_beads")"
+
+  if [[ "$status" != "closed" && "$under_review" != "true" ]]; then
     bd -C "$root" close "$id" --reason "Closed as part of epic verification sweep for $epic_id at $short" \
       || die_step "bd close" "$id"
   fi

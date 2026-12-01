@@ -603,6 +603,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &App, now: DateTime<Utc>) {
         );
         return;
     }
+    if let Some(review) = &app.plan_review {
+        draw_plan_review(frame, area, review);
+        return;
+    }
     if app.decisions.open {
         let header = Rect { height: 1, ..area };
         let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
@@ -2560,6 +2564,226 @@ fn decisions_detail_lines(app: &App, now: DateTime<Utc>) -> Vec<Line<'static>> {
     lines
 }
 
+/// The plan review page's regions (cb-zeih.7): the heading, the bordered document, the lines
+/// said above the actions, and the action bar, which stays on the last row however long the plan.
+struct PlanRects {
+    header: Rect,
+    document: Rect,
+    banner: Rect,
+    actions: Rect,
+}
+
+fn plan_rects(area: Rect, review: &crate::plan_review::PlanReview) -> PlanRects {
+    let banner_lines = 2 * u16::from(review.changed) + u16::from(review.error.is_some());
+    let header = Rect { height: area.height.min(1), ..area };
+    let actions = Rect { y: area.bottom().saturating_sub(1), height: area.height.min(1), ..area };
+    let middle = area.height.saturating_sub(2);
+    let banner_height = banner_lines.min(middle);
+    let document = Rect { y: area.y + 1, height: middle - banner_height, ..area };
+    let banner = Rect { y: document.bottom(), height: banner_height, ..area };
+    PlanRects { header, document, banner, actions }
+}
+
+/// The document's own lines at WIDTH cells: the plan as written, wrapped and never rewritten, or
+/// the state's two sentences.
+fn plan_document_lines(review: &crate::plan_review::PlanReview, width: usize) -> Vec<Line<'static>> {
+    use crate::plan_review::{self as plan, PlanBody};
+    let state = |title: &str, body: &str| {
+        vec![
+            Line::from(Span::styled(title.to_string(), Style::default().add_modifier(Modifier::BOLD))),
+            Line::from(""),
+            Line::from(Span::styled(body.to_string(), dim())),
+        ]
+    };
+    match &review.body {
+        PlanBody::Loading => state(plan::LOADING_TITLE, plan::LOADING_BODY),
+        PlanBody::Empty => state(plan::EMPTY_TITLE, plan::EMPTY_BODY),
+        PlanBody::Failed => state(plan::FAILED_TITLE, plan::FAILED_BODY),
+        PlanBody::Ready(text) => text
+            .split('\n')
+            .flat_map(|line| {
+                let heading = line.starts_with('#');
+                crate::app::wrap_cells(line, width).into_iter().map(move |row| {
+                    if heading {
+                        Line::from(Span::styled(row, Style::default().add_modifier(Modifier::BOLD)))
+                    } else {
+                        Line::from(row)
+                    }
+                })
+            })
+            .collect(),
+    }
+}
+
+/// The open plan's document height and viewport, from the frame just drawn, for
+/// `PlanReview::note_geometry`. `None` with no page open.
+pub fn plan_review_metrics(app: &App, area: Rect) -> Option<(usize, usize)> {
+    let review = app.plan_review.as_ref()?;
+    let inner = plan_rects(area, review).document.inner(ratatui::layout::Margin::new(1, 1));
+    let lines = plan_document_lines(review, usize::from(inner.width)).len();
+    Some((lines, usize::from(inner.height)))
+}
+
+fn draw_plan_review(frame: &mut Frame<'_>, area: Rect, review: &crate::plan_review::PlanReview) {
+    use crate::plan_review::{self as plan, EditorFocus, PageFocus, PlanBody};
+    let rects = plan_rects(area, review);
+    let mut heading = vec![Span::styled(
+        plan::HEADING.to_string(),
+        Style::default().add_modifier(Modifier::BOLD),
+    )];
+    heading.push(Span::styled(format!("  {} · {}", review.id, review.title), dim()));
+    frame.render_widget(Paragraph::new(Line::from(heading)), rects.header);
+
+    let block = |title: &str, focused: bool| {
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(if focused { BorderType::Thick } else { BorderType::Plain })
+            .border_style(if focused { Style::default().fg(BLUE) } else { dim() })
+            .title(Line::from(Span::styled(format!(" {title} "), plain_title_style(focused))))
+    };
+    let button = |label: &str, focused: bool| {
+        let style = if focused {
+            Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD)
+        } else {
+            Style::default().fg(BLUE)
+        };
+        Span::styled(format!(" {label} "), style)
+    };
+    let bar = |spans: Vec<Span<'static>>| {
+        let mut line = Vec::new();
+        for (n, span) in spans.into_iter().enumerate() {
+            if n > 0 {
+                line.push(Span::raw("  "));
+            }
+            line.push(span);
+        }
+        let paragraph = Paragraph::new(Line::from(line));
+        if review.saving { paragraph.style(dim()) } else { paragraph }
+    };
+
+    if let Some(editor) = &review.editor {
+        let inner = rects.document.inner(ratatui::layout::Margin::new(1, 1));
+        let (rows, (row, col)) =
+            plan::editor_rows(&editor.text, editor.cursor, usize::from(inner.width));
+        let skip = row.saturating_sub(usize::from(inner.height).saturating_sub(1));
+        let typing = editor.focus == EditorFocus::Text && review.dialog.is_none();
+        let lines: Vec<Line<'static>> = rows
+            .into_iter()
+            .enumerate()
+            .skip(skip)
+            .take(usize::from(inner.height))
+            .map(|(n, text)| {
+                if !(typing && n == row) {
+                    return Line::from(text);
+                }
+                // The cursor is a reversed cell, drawn rather than placed, so the frame stays pure.
+                let split = text.char_indices().scan(0usize, |cells, (i, ch)| {
+                    let at = *cells;
+                    *cells += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+                    Some((i, at))
+                }).find(|(_, at)| *at >= col).map_or(text.len(), |(i, _)| i);
+                let (before, rest) = text.split_at(split);
+                let mut chars = rest.chars();
+                let under = chars.next().map_or(" ".to_string(), String::from);
+                Line::from(vec![
+                    Span::raw(before.to_string()),
+                    Span::styled(under, Style::default().add_modifier(Modifier::REVERSED)),
+                    Span::raw(chars.as_str().to_string()),
+                ])
+            })
+            .collect();
+        frame.render_widget(
+            Paragraph::new(lines).block(block(plan::AMEND_TITLE, typing)),
+            rects.document,
+        );
+        frame.render_widget(
+            bar(vec![
+                button(plan::CANCEL, editor.focus == EditorFocus::Cancel),
+                button(plan::SAVE_AMENDMENT, editor.focus == EditorFocus::Save),
+            ]),
+            rects.actions,
+        );
+    } else {
+        let inner_width = rects.document.width.saturating_sub(2);
+        let lines = plan_document_lines(review, usize::from(inner_width));
+        let scroll = review.scroll.min(usize::from(u16::MAX)) as u16;
+        frame.render_widget(
+            Paragraph::new(lines)
+                .scroll((scroll, 0))
+                .block(block(&review.title, review.focus == PageFocus::Document)),
+            rects.document,
+        );
+        let label = |control: PageFocus| match control {
+            PageFocus::Approve => plan::ACTION_APPROVE,
+            PageFocus::Amend => plan::ACTION_AMEND,
+            PageFocus::Reload => plan::RELOAD_PLAN,
+            PageFocus::TryAgain => plan::ACTION_RETRY,
+            PageFocus::Return if review.changed || review.body == PlanBody::Empty => {
+                plan::RETURN_TO_LIST
+            }
+            PageFocus::Return | PageFocus::Document => plan::ACTION_RETURN,
+        };
+        let spans = review
+            .controls()
+            .into_iter()
+            .map(|control| button(label(control), review.focus == control))
+            .collect();
+        frame.render_widget(bar(spans), rects.actions);
+    }
+
+    let mut said = Vec::new();
+    if review.changed {
+        said.push(Line::from(Span::styled(
+            plan::CHANGED_TITLE.to_string(),
+            Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
+        )));
+        said.push(Line::from(Span::styled(plan::CHANGED_BODY.to_string(), Style::default().fg(GOLD))));
+    }
+    if let Some(error) = &review.error {
+        said.push(Line::from(Span::styled(
+            format!("{}: {error}", plan::SAVE_FAILED),
+            Style::default().fg(RED),
+        )));
+    }
+    frame.render_widget(Paragraph::new(said), rects.banner);
+
+    if let Some(dialog) = review.dialog {
+        let (title, body, keep, act, acting) = match dialog {
+            plan::Dialog::Approve { confirm } => {
+                (plan::CONFIRM_TITLE, plan::CONFIRM_BODY, plan::KEEP_REVIEWING, plan::APPROVE_PLAN, confirm)
+            }
+            plan::Dialog::Leave { discard } => {
+                (plan::LEAVE_TITLE, plan::LEAVE_BODY, plan::KEEP_EDITING, plan::DISCARD_CHANGES, discard)
+            }
+        };
+        let width = area.width.saturating_sub(4).min(60);
+        let height = area.height.min(7);
+        let rect = Rect {
+            x: area.x + (area.width - width) / 2,
+            y: area.y + (area.height - height) / 2,
+            width,
+            height,
+        };
+        let lines = vec![
+            Line::from(Span::styled(title.to_string(), Style::default().add_modifier(Modifier::BOLD))),
+            Line::from(""),
+            Line::from(body.to_string()),
+            Line::from(""),
+            Line::from(vec![button(keep, !acting), Span::raw("  "), button(act, acting)]),
+        ];
+        frame.render_widget(ratatui::widgets::Clear, rect);
+        frame.render_widget(
+            Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }).block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Thick)
+                    .border_style(Style::default().fg(BLUE)),
+            ),
+            rect,
+        );
+    }
+}
+
 fn draw_decisions(frame: &mut Frame<'_>, body: Rect, app: &App, now: DateTime<Utc>) {
     use crate::team_decisions::ViewFocus;
     use ratatui::widgets::Wrap;
@@ -2660,6 +2884,116 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw(frame, app, now())).unwrap();
         terminal.backend().buffer().clone()
+    }
+
+    fn plan_page(body: crate::plan_review::PlanBody) -> App {
+        let mut review = crate::plan_review::PlanReview::open("cb-wait", "Plan approvals");
+        review.body = body;
+        let mut app = App::default();
+        app.plan_review = Some(review);
+        app
+    }
+
+    fn ready_page(text: &str) -> App {
+        plan_page(crate::plan_review::PlanBody::Ready(text.into()))
+    }
+
+    fn page_key(app: &mut App, code: crossterm::event::KeyCode) {
+        app.plan_review.as_mut().unwrap().on_key(crossterm::event::KeyEvent::from(code));
+    }
+
+    #[test]
+    fn the_plan_page_shows_the_whole_plan_as_written_under_its_heading() {
+        let plan = "## Context\nWhy it exists.\n\n## Increments\n1. First, with a `test`.";
+        let screen = lines(&render(&ready_page(plan), 80, 20)).join("\n");
+        assert!(screen.lines().next().unwrap().starts_with("Plan review  cb-wait · Plan approvals"));
+        for line in plan.lines().filter(|l| !l.is_empty()) {
+            assert!(screen.contains(line), "{line:?} drawn as written:\n{screen}");
+        }
+        let actions = screen.lines().last().unwrap();
+        for word in ["A Approve", "M Amend", "Esc Return to work list"] {
+            assert!(actions.contains(word), "{word:?} in the action bar: {actions:?}");
+        }
+        assert!(!screen.contains("Fleet"), "the page is the whole screen");
+    }
+
+    #[test]
+    fn a_long_plan_scrolls_while_its_actions_stay_on_the_last_row() {
+        let plan: String = (1..=60).map(|n| format!("line {n}\n")).collect();
+        let mut app = ready_page(plan.trim_end());
+        let area = Rect::new(0, 0, 60, 16);
+        let (content, viewport) = plan_review_metrics(&app, area).unwrap();
+        assert_eq!((content, viewport), (60, 12));
+        page_key(&mut app, crossterm::event::KeyCode::End);
+        app.plan_review.as_mut().unwrap().note_geometry(content, viewport);
+        let screen = lines(&render(&app, 60, 16));
+        assert!(screen.join("\n").contains("line 60"), "scrolled to the end");
+        assert!(!screen.join("\n").contains("line 48 "), "and the top scrolled away");
+        assert!(screen[15].contains("A Approve"), "the actions are still the last row");
+    }
+
+    #[test]
+    fn each_state_says_its_own_words_and_offers_its_own_actions() {
+        use crate::plan_review::PlanBody;
+        let cases = [
+            (PlanBody::Loading, ["Loading plan…", "The plan will appear here when it is ready."], "Esc Return to work list"),
+            (PlanBody::Empty, ["No plan to review yet", "Your work is still here. Return to the work list and check again later."], "Return to work list"),
+            (PlanBody::Failed, ["Couldn't open this plan", "Your work is still here. Try again, or return to the work list."], "R Try again"),
+        ];
+        for (body, words, action) in cases {
+            let screen = lines(&render(&plan_page(body.clone()), 100, 14));
+            let text = screen.join("\n");
+            for word in words {
+                assert!(text.contains(word), "{body:?}: {word:?}\n{text}");
+            }
+            assert!(screen[13].contains(action), "{body:?}: {action:?} in {:?}", screen[13]);
+            assert!(!screen[13].contains("A Approve"), "{body:?} cannot be approved");
+        }
+    }
+
+    #[test]
+    fn a_changed_plan_says_so_and_offers_only_reload_and_return() {
+        let mut app = ready_page("plan");
+        app.plan_review.as_mut().unwrap().on_recheck(Ok(Some("other".into())));
+        let screen = lines(&render(&app, 80, 14));
+        let text = screen.join("\n");
+        assert!(text.contains("This plan changed while you were reading."));
+        assert!(text.contains("Reload it before approving or amending."));
+        assert!(screen[13].contains("Reload plan") && screen[13].contains("Return to work list"));
+        assert!(!screen[13].contains("A Approve") && !screen[13].contains("M Amend"));
+    }
+
+    #[test]
+    fn the_approval_confirmation_and_a_failed_save_are_drawn_over_the_page() {
+        let mut app = ready_page("plan");
+        page_key(&mut app, crossterm::event::KeyCode::Char('a'));
+        let text = lines(&render(&app, 80, 20)).join("\n");
+        for word in ["Approve this plan?", "Whoever builds it can begin with these details.", "Keep reviewing", "Approve plan"] {
+            assert!(text.contains(word), "{word:?}\n{text}");
+        }
+        page_key(&mut app, crossterm::event::KeyCode::Esc);
+        app.plan_review.as_mut().unwrap().error = Some("bd refused".into());
+        let text = lines(&render(&app, 80, 20)).join("\n");
+        assert!(text.contains("Couldn't save the plan decision: bd refused"));
+        assert!(!text.contains("Approve this plan?"), "Esc closed the confirmation");
+    }
+
+    #[test]
+    fn the_amendment_is_edited_in_place_and_leaving_with_edits_asks_first() {
+        use crossterm::event::KeyCode;
+        let mut app = ready_page("## Context\nWhy.");
+        page_key(&mut app, KeyCode::Char('m'));
+        page_key(&mut app, KeyCode::Char('X'));
+        let screen = lines(&render(&app, 60, 12));
+        let text = screen.join("\n");
+        assert!(text.contains("Amend plan"));
+        assert!(text.contains("X## Context"), "the typed text is there:\n{text}");
+        assert!(screen[11].contains("Cancel") && screen[11].contains("Save amendment"));
+        page_key(&mut app, KeyCode::Esc);
+        let text = lines(&render(&app, 60, 12)).join("\n");
+        for word in ["Leave without saving?", "Your changes will be lost.", "Keep editing", "Discard changes"] {
+            assert!(text.contains(word), "{word:?}\n{text}");
+        }
     }
 
     fn mouse_press(column: u16, row: u16) -> MouseEvent {

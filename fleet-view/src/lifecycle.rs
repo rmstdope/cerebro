@@ -1010,6 +1010,50 @@ pub fn give_bead(
     }
 }
 
+/// `plan-review approve` reads the board, may write the design, writes the labels and pushes.
+const PLAN_DECISION_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Approve bead ID's plan as SHOWN to the navigator, replaced first by AMENDED when there is one,
+/// through `<scripts_dir>/plan-review approve` in the shared root (cb-zeih.7). The two texts go to
+/// the script as files under `.cerebro/state/plan-review/`, removed once it answers: a
+/// `CommandRunner` has no stdin, and a plan is too long for an argument.
+pub fn decide_plan(
+    paths: &ReaderPaths,
+    commands: &dyn CommandRunner,
+    id: &str,
+    shown: &str,
+    amended: Option<&str>,
+) -> crate::plan_review::PlanOutcome {
+    use crate::plan_review::PlanOutcome;
+    let dir = state_dir(paths).join("plan-review");
+    // The pid keeps two views on one checkout from staging over each other.
+    let pid = std::process::id();
+    let shown_file = dir.join(format!("{id}.{pid}.shown"));
+    let design_file = dir.join(format!("{id}.{pid}.design"));
+    let written = std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&shown_file, shown))
+        .and_then(|()| amended.map_or(Ok(()), |text| std::fs::write(&design_file, text)));
+    if let Err(error) = written {
+        return PlanOutcome::Failed { message: format!("could not stage the plan: {error}") };
+    }
+    let program = paths.scripts_dir.join("plan-review");
+    let shown_arg = shown_file.to_string_lossy().into_owned();
+    let design_arg = design_file.to_string_lossy().into_owned();
+    let mut args = vec!["approve", id, "--shown", shown_arg.as_str()];
+    if amended.is_some() {
+        args.extend(["--design-file", design_arg.as_str()]);
+    }
+    let answer = commands.run(&program, &args, Some(&paths.shared_root), PLAN_DECISION_TIMEOUT);
+    let _ = std::fs::remove_file(&shown_file);
+    let _ = std::fs::remove_file(&design_file);
+    match answer {
+        Ok(_) if amended.is_some() => PlanOutcome::Amended,
+        Ok(_) => PlanOutcome::Approved,
+        Err(ReadError::Exit { status: Some(4), .. }) => PlanOutcome::Changed,
+        Err(error) => PlanOutcome::Failed { message: error.to_string() },
+    }
+}
+
 /// Is a handover this view did not record a bead to give back? Pure.
 pub fn orphaned_handover(
     hosted_live: bool,
@@ -1876,6 +1920,50 @@ mod tests {
             give_bead(&paths, &failing, "Rogue", "cb-44b"),
             GiveOutcome::Failed { text: "bd would not give cb-44b to Rogue".into() }
         );
+    }
+
+    #[test]
+    fn decide_plan_hands_the_script_the_shown_and_amended_texts_and_reads_its_status() {
+        use crate::plan_review::PlanOutcome;
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let staged = dir.path().join(".cerebro/state/plan-review");
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let saw = seen.clone();
+        let fake = FakeCommands::new(move |call| {
+            for pair in call.args.windows(2) {
+                if pair[0] == "--shown" || pair[0] == "--design-file" {
+                    saw.lock().unwrap().push(std::fs::read_to_string(&pair[1]).unwrap());
+                }
+            }
+            Ok(b"approved\n".to_vec())
+        });
+        assert_eq!(decide_plan(&paths, &fake, "cb-x", "old plan", None), PlanOutcome::Approved);
+        assert_eq!(decide_plan(&paths, &fake, "cb-x", "old plan", Some("new plan")), PlanOutcome::Amended);
+        assert_eq!(*seen.lock().unwrap(), ["old plan", "old plan", "new plan"]);
+        let calls = fake.calls();
+        assert_eq!(calls[0].program, paths.scripts_dir.join("plan-review"));
+        assert_eq!(calls[0].args[..3], ["approve", "cb-x", "--shown"]);
+        assert_eq!(calls[0].args.len(), 4, "no --design-file on a plain approval");
+        assert_eq!(calls[1].args[4], "--design-file");
+        assert_eq!(calls[0].cwd.as_deref(), Some(paths.shared_root.as_path()));
+        assert_eq!(std::fs::read_dir(&staged).unwrap().count(), 0, "the staged texts are removed");
+
+        let changed = FakeCommands::failing(|| ReadError::Exit {
+            source: "plan-review".into(),
+            status: Some(4),
+            stderr: "changed".into(),
+        });
+        assert_eq!(decide_plan(&paths, &changed, "cb-x", "p", None), PlanOutcome::Changed);
+        let refused = FakeCommands::failing(|| ReadError::Exit {
+            source: "plan-review".into(),
+            status: Some(1),
+            stderr: "bd refused".into(),
+        });
+        assert!(matches!(
+            decide_plan(&paths, &refused, "cb-x", "p", None),
+            PlanOutcome::Failed { message } if message.contains("bd refused")
+        ));
     }
 
     #[test]

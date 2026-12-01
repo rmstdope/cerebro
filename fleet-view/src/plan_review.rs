@@ -36,6 +36,11 @@ pub const TRY_AGAIN: &str = "Try again";
 pub const CHANGED_TITLE: &str = "This plan changed while you were reading.";
 pub const CHANGED_BODY: &str = "Reload it before approving or amending.";
 pub const RELOAD_PLAN: &str = "Reload plan";
+/// Said on the page, above its actions, when a decision could not be written.
+pub const SAVE_FAILED: &str = "Couldn't save the plan decision";
+
+/// How often the open plan is re-read, to notice a change made elsewhere.
+pub const RECHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// What the page has to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -456,6 +461,43 @@ impl PlanReview {
     }
 }
 
+/// The amendment's text broken into rows of at most WIDTH cells, every character kept (a plan's
+/// indentation and blank lines included), and the cursor's (row, column) among them.
+pub fn editor_rows(text: &str, cursor: usize, width: usize) -> (Vec<String>, (usize, usize)) {
+    use unicode_width::UnicodeWidthChar;
+    let width = width.max(1);
+    let mut rows = vec![String::new()];
+    let mut used = 0usize;
+    let mut at = (0, 0);
+    for (offset, ch) in text.char_indices() {
+        if offset == cursor {
+            at = (rows.len() - 1, used);
+        }
+        if ch == '\n' {
+            rows.push(String::new());
+            used = 0;
+            continue;
+        }
+        let cells = ch.width().unwrap_or(0);
+        if used + cells > width {
+            rows.push(String::new());
+            used = 0;
+            if offset == cursor {
+                at = (rows.len() - 1, 0);
+            }
+        }
+        rows.last_mut().expect("never empty").push(ch);
+        used += cells;
+    }
+    if cursor >= text.len() {
+        at = if used >= width { (rows.len(), 0) } else { (rows.len() - 1, used) };
+        if at.0 == rows.len() {
+            rows.push(String::new());
+        }
+    }
+    (rows, at)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,6 +518,16 @@ mod tests {
         for c in text.chars() {
             review.on_key(key(KeyCode::Char(c)));
         }
+    }
+
+    #[test]
+    fn the_amendment_keeps_every_character_and_finds_its_cursor() {
+        let (rows, at) = editor_rows("ab\n  cdef", 6, 3);
+        assert_eq!(rows, ["ab", "  c", "def"]);
+        assert_eq!(at, (2, 0), "the cursor before `d` sits on the wrapped row");
+        assert_eq!(editor_rows("abc", 3, 3), (vec!["abc".into(), String::new()], (1, 0)));
+        assert_eq!(editor_rows("", 0, 3), (vec![String::new()], (0, 0)));
+        assert_eq!(editor_rows("a\n", 2, 3).1, (1, 0));
     }
 
     #[test]

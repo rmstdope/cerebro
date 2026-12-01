@@ -1151,7 +1151,7 @@ pub fn bead_title(bead: &Bead) -> String {
 /// `.wrap` and must not start (`src/ui.rs`): it renders the viewport slice, not the document,
 /// which is what makes a ten-thousand-line transcript free to draw - and what would make the
 /// `Rows n–m of total` cue count lines that were never drawn.
-fn wrap_cells(text: &str, width: usize) -> Vec<String> {
+pub(crate) fn wrap_cells(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     if text.is_empty() {
         return vec![String::new()];
@@ -1863,6 +1863,8 @@ pub enum AppAction {
     RefreshAll,
     /// Read the bead `App::bead_detail` now names. What `Enter` on a bead row asks for.
     ReadBead,
+    /// Read the plan on the open review page (cb-zeih.7); `App::begin_plan_read` names the bead.
+    ReadPlan,
     /// Send this board write to the write worker (cb-21g). `App` still starts no process: it says
     /// what is wanted and `dispatch` does it, off the drawing thread.
     Write(WriteRequest),
@@ -2140,6 +2142,11 @@ pub struct App {
     last_decisions_request: Option<Instant>,
     /// The Team decisions screen: open or not, and where its cursor is.
     pub decisions: crate::team_decisions::DecisionsView,
+    /// The plan review page (cb-zeih.7): open over the whole screen while it is `Some`.
+    pub plan_review: Option<crate::plan_review::PlanReview>,
+    /// A read of the open plan is in flight, and when the last one was asked for.
+    plan_reading: bool,
+    plan_read_at: Option<Instant>,
     /// What `scripts/fleet-health --json` last said, on its own five-minute cadence and its own
     /// in-flight slot — `history`'s shape exactly, and for its reasons. Its `scroll` is unused:
     /// the findings are drawn inside the Work pane and the pinned report inside the Session pane,
@@ -2277,6 +2284,9 @@ impl App {
             rule_queue: Pane::default(),
             last_decisions_request: None,
             decisions: Default::default(),
+            plan_review: None,
+            plan_reading: false,
+            plan_read_at: None,
             health: Pane::default(),
             last_health_request: None,
             last_ship_request: None,
@@ -2893,7 +2903,16 @@ impl App {
                     }
                     AppAction::None
                 }
-                Some(WorkCursor::Bead(id)) => self.toggle_bead_detail(&id, now),
+                Some(WorkCursor::Bead(id)) => {
+                    match self.selected_bead(now).filter(|bead| bead.awaits_plan_review()) {
+                        Some(bead) => {
+                            self.plan_review =
+                                Some(crate::plan_review::PlanReview::open(&bead.id, &bead.title));
+                            AppAction::ReadPlan
+                        }
+                        None => self.toggle_bead_detail(&id, now),
+                    }
+                }
                 // A finding, or nothing: does nothing and says nothing (the navigator's choice).
                 _ => AppAction::None,
             },
@@ -3380,6 +3399,68 @@ impl App {
         // A bead always opens at its top, whatever the pane was scrolled to before.
         self.session.scroll = 0;
         AppAction::ReadBead
+    }
+
+    /// A key while the plan review page is open (cb-zeih.7). Every key is the page's.
+    pub fn on_plan_review_key(&mut self, key: KeyEvent) -> AppAction {
+        let Some(review) = self.plan_review.as_mut() else {
+            return AppAction::None;
+        };
+        match review.on_key(key) {
+            crate::plan_review::PlanAction::None => AppAction::None,
+            crate::plan_review::PlanAction::Close => {
+                self.close_plan_review();
+                AppAction::None
+            }
+            crate::plan_review::PlanAction::Read => AppAction::ReadPlan,
+            crate::plan_review::PlanAction::Decide { amended } => {
+                let shown = review.shown().unwrap_or_default().to_string();
+                AppAction::Write(WriteRequest::Plan { id: review.id.clone(), shown, amended })
+            }
+        }
+    }
+
+    /// Leave the page. The work cursor never moved, so the row that opened it is still selected
+    /// wherever the board has since put it, and the Work pane has the focus it had.
+    fn close_plan_review(&mut self) {
+        self.plan_review = None;
+        self.plan_reading = false;
+        self.plan_read_at = None;
+    }
+
+    /// The bead whose plan to read now, or `None` with no page open or a read already in flight.
+    pub fn begin_plan_read(&mut self, now: Instant) -> Option<String> {
+        if self.plan_reading {
+            return None;
+        }
+        let id = self.plan_review.as_ref()?.id.clone();
+        self.plan_reading = true;
+        self.plan_read_at = Some(now);
+        Some(id)
+    }
+
+    /// Whether the open plan is due its re-read, which is how a change made elsewhere is noticed.
+    pub fn plan_recheck_due(&self, now: Instant) -> bool {
+        self.plan_review.as_ref().is_some_and(crate::plan_review::PlanReview::wants_recheck)
+            && !self.plan_reading
+            && self.plan_read_at.is_none_or(|at| {
+                now.duration_since(at) >= crate::plan_review::RECHECK_INTERVAL
+            })
+    }
+
+    /// A read of bead ID's plan. A page still loading takes it as the plan; a page showing one
+    /// takes it as a re-read. A read for a page since closed or moved on is dropped.
+    pub fn finish_plan_read(&mut self, id: &str, result: Result<BeadDetailFields, ReadError>) {
+        let Some(review) = self.plan_review.as_mut().filter(|review| review.id == id) else {
+            return;
+        };
+        self.plan_reading = false;
+        let result = result.map(|fields| fields.design).map_err(|error| error.to_string());
+        if review.body == crate::plan_review::PlanBody::Loading {
+            review.on_read(result);
+        } else {
+            review.on_recheck(result);
+        }
     }
 
     /// Land a finished `bd show`, or drop it.
@@ -3903,7 +3984,7 @@ impl App {
     pub fn begin_write(&mut self, request: &WriteRequest, bd: &std::path::Path) {
         self.writes_requested += 1;
         // A give-back has no provisional line: the agreed experience has none (cb-10d.1).
-        if !matches!(request, WriteRequest::Release { .. }) {
+        if !matches!(request, WriteRequest::Release { .. } | WriteRequest::Plan { .. }) {
             self.set_pending_notice(request.pending_text(bd));
         }
         if let WriteRequest::Priority { id, from, to, undo } = request {
@@ -3974,7 +4055,7 @@ impl App {
             WriteAnswer::Release {
                 outcome: crate::lifecycle::ReleaseOutcome::Returned { text }, ..
             } if text.is_empty()
-        );
+        ) || answer.text().is_empty() && matches!(&answer, WriteAnswer::Plan { .. });
         if answer.failed() && !matches!(answer, WriteAnswer::Release { .. }) {
             self.set_error_notice(answer.text().to_string());
         } else if newest && !silent {
@@ -4043,6 +4124,18 @@ impl App {
                 };
                 self.prune_given();
                 action
+            }
+            WriteAnswer::Plan { id, outcome } => {
+                let page = self.plan_review.as_mut().filter(|review| review.id == id);
+                let close = page.is_some_and(|review| review.on_decided(&outcome));
+                if close {
+                    self.close_plan_review();
+                }
+                match outcome {
+                    crate::plan_review::PlanOutcome::Approved
+                    | crate::plan_review::PlanOutcome::Amended => AppAction::RefreshWork,
+                    _ => AppAction::None,
+                }
             }
             WriteAnswer::Give { name, bead, outcome } => match outcome {
                 crate::lifecycle::GiveOutcome::Failed { .. } => AppAction::None,
@@ -4338,6 +4431,8 @@ pub enum WriteRequest {
     Release { name: String, bead: String, cause: crate::lifecycle::GiveBack },
     /// `scripts/assign-bead --given NAME BEAD` - the navigator's `a` key (cb-10d.5).
     Give { name: String, bead: String },
+    /// `scripts/plan-review approve ID` - the plan review page's decision (cb-zeih.7).
+    Plan { id: String, shown: String, amended: Option<String> },
 }
 
 /// How long a failed give-back waits before it is asked for again.
@@ -4375,6 +4470,8 @@ impl WriteRequest {
             // Never drawn: `begin_write` shows no provisional line for a give-back.
             WriteRequest::Release { .. } => String::new(),
             WriteRequest::Give { name, bead } => crate::give::pending(bead, name),
+            // Never drawn: the page itself says it is saving.
+            WriteRequest::Plan { .. } => String::new(),
         }
     }
 }
@@ -4401,6 +4498,7 @@ pub enum WriteAnswer {
         outcome: crate::lifecycle::ReleaseOutcome,
     },
     Give { name: String, bead: String, outcome: crate::lifecycle::GiveOutcome },
+    Plan { id: String, outcome: crate::plan_review::PlanOutcome },
 }
 
 impl WriteAnswer {
@@ -4431,6 +4529,12 @@ impl WriteAnswer {
                 | crate::lifecycle::GiveOutcome::Pushed { text }
                 | crate::lifecycle::GiveOutcome::Failed { text } => text,
             },
+            // The only decision the header speaks of; every other is said on the page or by the
+            // row it leaves behind.
+            WriteAnswer::Plan { outcome, .. } => match outcome {
+                crate::plan_review::PlanOutcome::Amended => crate::plan_review::AMENDMENT_SAVED,
+                _ => "",
+            },
         }
     }
 
@@ -4450,6 +4554,8 @@ impl WriteAnswer {
             WriteAnswer::Give { outcome, .. } => {
                 matches!(outcome, crate::lifecycle::GiveOutcome::Failed { .. })
             }
+            // Said on the page, which stays open for it, never in the header.
+            WriteAnswer::Plan { .. } => false,
         }
     }
 
@@ -4480,6 +4586,10 @@ impl WriteAnswer {
                 name: name.clone(),
                 bead: bead.clone(),
                 outcome: crate::lifecycle::GiveOutcome::Failed { text },
+            },
+            WriteRequest::Plan { id, .. } => WriteAnswer::Plan {
+                id: id.clone(),
+                outcome: crate::plan_review::PlanOutcome::Failed { message: text },
             },
         }
     }
@@ -4535,6 +4645,11 @@ pub fn run_write(
         WriteRequest::Give { name, bead } => {
             let outcome = crate::lifecycle::give_bead(paths, commands, &name, &bead);
             WriteAnswer::Give { name, bead, outcome }
+        }
+        WriteRequest::Plan { id, shown, amended } => {
+            let outcome =
+                crate::lifecycle::decide_plan(paths, commands, &id, &shown, amended.as_deref());
+            WriteAnswer::Plan { id, outcome }
         }
     }
 }
@@ -7777,6 +7892,105 @@ mod tests {
         };
         assert_eq!(suffix_of("cb-wait").as_deref(), Some("Enter Open plan"));
         assert_eq!(suffix_of("cb-ok").as_deref(), Some("Plan approved — ready to build"));
+    }
+
+    fn plan_review_app() -> App {
+        let mut waiting = test_bead("cb-wait", Some(2));
+        waiting.labels = vec!["ux:agreed".into(), "planned".into(), "plan:review".into()];
+        let mut app = App::default();
+        app.finish_work_refresh(
+            Ok(WorkBuckets { paused: vec![waiting], ..WorkBuckets::default() }),
+            at(0),
+        );
+        app.focus = PaneFocus::Work;
+        app.work_cursor = Some(WorkCursor::Bead("cb-wait".into()));
+        app
+    }
+
+    fn plan_fields(design: &str) -> BeadDetailFields {
+        BeadDetailFields { description: None, design: Some(design.into()) }
+    }
+
+    #[test]
+    fn enter_on_a_waiting_plan_opens_its_review_and_reads_it() {
+        let mut app = plan_review_app();
+        assert_eq!(app.on_key(key(KeyCode::Enter), 10, at(0)), AppAction::ReadPlan);
+        let review = app.plan_review.as_ref().expect("the page is open");
+        assert_eq!(review.id, "cb-wait");
+        assert_eq!(review.body, crate::plan_review::PlanBody::Loading);
+        assert!(app.bead_detail().is_none(), "the plan replaces the detail pin, not joins it");
+
+        let now = Instant::now();
+        assert_eq!(app.begin_plan_read(now).as_deref(), Some("cb-wait"));
+        assert_eq!(app.begin_plan_read(now), None, "one read at a time");
+        app.finish_plan_read("cb-other", Ok(plan_fields("nope")));
+        assert!(app.begin_plan_read(now).is_none(), "another bead's answer settles nothing");
+        app.finish_plan_read("cb-wait", Ok(plan_fields("## Context\nWhy.")));
+        assert_eq!(app.plan_review.as_ref().unwrap().shown(), Some("## Context\nWhy."));
+
+        assert!(!app.plan_recheck_due(now), "read a moment ago");
+        let later = now + crate::plan_review::RECHECK_INTERVAL;
+        assert!(app.plan_recheck_due(later));
+        assert_eq!(app.begin_plan_read(later).as_deref(), Some("cb-wait"));
+        app.finish_plan_read("cb-wait", Ok(plan_fields("## Context\nChanged.")));
+        let review = app.plan_review.as_ref().unwrap();
+        assert!(review.changed, "a re-read with other wording pauses the decision");
+        assert_eq!(review.shown(), Some("## Context\nWhy."), "the older text stays on screen");
+    }
+
+    #[test]
+    fn enter_on_any_other_bead_still_opens_its_detail() {
+        let mut app = plan_review_app();
+        app.work.content.value_mut().unwrap().paused[0].labels.retain(|l| l != "plan:review");
+        assert_eq!(app.on_key(key(KeyCode::Enter), 10, at(0)), AppAction::ReadBead);
+        assert!(app.plan_review.is_none());
+    }
+
+    #[test]
+    fn a_decision_is_one_write_and_its_answer_closes_the_page_on_the_same_row() {
+        use crate::plan_review::PlanOutcome;
+        let mut app = plan_review_app();
+        app.on_key(key(KeyCode::Enter), 10, at(0));
+        app.begin_plan_read(Instant::now());
+        app.finish_plan_read("cb-wait", Ok(plan_fields("plan")));
+        app.on_plan_review_key(key(KeyCode::Char('a')));
+        app.on_plan_review_key(key(KeyCode::Tab));
+        let action = app.on_plan_review_key(key(KeyCode::Enter));
+        let request = WriteRequest::Plan { id: "cb-wait".into(), shown: "plan".into(), amended: None };
+        assert_eq!(action, AppAction::Write(request.clone()));
+        app.begin_write(&request, std::path::Path::new("bd"));
+        assert!(app.notice.is_none(), "the page says it is saving; the header does not");
+
+        // Refused as changed: the page stays, paused.
+        let answer = |outcome| WriteAnswer::Plan { id: "cb-wait".into(), outcome };
+        assert_eq!(app.finish_write(answer(PlanOutcome::Changed)), AppAction::None);
+        assert!(app.plan_review.as_ref().is_some_and(|r| r.changed));
+
+        // A failure is said on the page, never in the header.
+        app.plan_review.as_mut().unwrap().saving = true;
+        app.begin_write(&request, std::path::Path::new("bd"));
+        app.finish_write(answer(PlanOutcome::Failed { message: "bd refused".into() }));
+        assert_eq!(app.plan_review.as_ref().unwrap().error.as_deref(), Some("bd refused"));
+        assert!(app.notice.is_none());
+
+        // An amendment closes it, says so, and leaves the cursor on the row it opened from.
+        app.begin_write(&request, std::path::Path::new("bd"));
+        assert_eq!(app.finish_write(answer(PlanOutcome::Amended)), AppAction::RefreshWork);
+        assert!(app.plan_review.is_none());
+        assert_eq!(app.notice.as_deref(), Some(crate::plan_review::AMENDMENT_SAVED));
+        assert_eq!(app.work_cursor, Some(WorkCursor::Bead("cb-wait".into())));
+        assert_eq!(app.focus, PaneFocus::Work);
+    }
+
+    #[test]
+    fn esc_on_the_page_returns_to_the_row_that_opened_it() {
+        let mut app = plan_review_app();
+        app.on_key(key(KeyCode::Enter), 10, at(0));
+        assert_eq!(app.on_plan_review_key(key(KeyCode::Esc)), AppAction::None);
+        assert!(app.plan_review.is_none());
+        assert_eq!(app.work_cursor, Some(WorkCursor::Bead("cb-wait".into())));
+        assert_eq!(app.focus, PaneFocus::Work);
+        assert!(!app.plan_recheck_due(Instant::now()), "nothing to re-read once it is closed");
     }
 
     /// The cb-lz5 queue sits between `Being planned` and `Unplanned`, and behaves like every

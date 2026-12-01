@@ -93,7 +93,7 @@ block, with each fact's proof under `.cerebro/evidence/<bead-id>/`:
 
 The server answers `/reviewed` with `{commit, patch}` from `scripts/evidence-version`, and serves
 `/proof/<name>.log|txt` from the bead's proof directory. The page shows the "Checked results"
-section above the other evidence. When the block's `patch` differs from the reviewed one, the
+section above the other evidence, stamped with the commit the scripts ran at. When the block's `patch` differs from the reviewed one, the
 results are hidden as another version's. Evidence-only and retrospective commits, a catch-up
 merge and the squash merge keep the patch, and a code commit changes it. A missing block reads as
 no checked results, and a malformed one, or no answer from `/reviewed`, reads as results that

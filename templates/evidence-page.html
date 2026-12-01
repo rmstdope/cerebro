@@ -87,7 +87,7 @@ function checkedValid(c) {
   const count = v => Number.isInteger(v) && v >= 0;
   if (!c || c.version !== 1 || !sha(c.commit) || !sha(c.patch) || !sha(c.base) || !c.facts || typeof c.facts !== "object") return false;
   const f = c.facts;
-  if (!facts.every(([key]) => f[key] && typeof f[key] === "object" && linkValid({label:"proof", url:f[key].proof}))) return false;
+  if (!facts.every(([key]) => f[key] && typeof f[key] === "object" && /^proof\/[a-z0-9-]+\.(log|txt)$/.test(f[key].proof))) return false;
   return typeof f.gate.passed === "boolean" &&
     Array.isArray(f.tests.items) && f.tests.items.every(t => t && string(t.file) && word(t.base) && word(t.head)) &&
     names(f.components.items) && count(f.ratio.test) && count(f.ratio.production) && names(f.dependencies.items) &&
@@ -136,18 +136,18 @@ function checkedSection(data, reviewed) {
   const meta = element("p",undefined,"meta");
   meta.append(element("span","Script-checked","source"));
   section.append(element("h2","Checked results"),meta);
-  const stamp = () => { if (reviewed) meta.append(element("span",`Checked for reviewed version ${reviewed.commit.slice(0,7)}`)); };
+  const stamp = commit => { if (commit) meta.append(element("span",`Checked for reviewed version ${commit.slice(0,7)}`)); };
   const box = (cls, ...lines) => { const div = element("div",undefined,cls); div.append(...lines); section.append(div); };
   const c = data.checked;
   if (c === undefined) {
-    stamp(); box("empty",element("strong","No checked results are available for this version."),element("p","Other evidence on this page is still available."));
+    stamp(reviewed?.commit); box("empty",element("strong","No checked results are available for this version."),element("p","Other evidence on this page is still available."));
   } else if (!reviewed || !checkedValid(c)) {
-    stamp(); box("error",element("strong","Checked results couldn't be opened."),element("p","Other evidence on this page is still available."));
+    stamp(reviewed?.commit); box("error",element("strong","Checked results couldn't be opened."),element("p","Other evidence on this page is still available."));
   } else if (c.patch !== reviewed.patch) {
     box("notice",element("strong","Checked results are hidden"),element("p","These results are for another version and can't be used here."),
       element("p",`Reviewed version: ${reviewed.commit.slice(0,7)} · Results version: ${c.commit.slice(0,7)}`));
   } else {
-    stamp();
+    stamp(c.commit);
     const table = element("table"), head = element("thead"), row = element("tr"), body = element("tbody");
     for (const name of ["Checked fact","Result","Proof"]) { const th = element("th",name); th.scope = "col"; row.append(th); }
     head.append(row); table.append(head,body);

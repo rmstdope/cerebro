@@ -258,7 +258,9 @@ components, the test:code ratio, the added dependencies and the requirements tou
 them as the file's `checked` block, with their proof under `.cerebro/evidence/<id>/`. Never edit
 that block or the proof. Exit 3 names an undeclared key (`test_file_command`, say), and the project
 must declare it, so tell the navigator; a failed gate or test is a recorded result, not an exit.
-Collect again after any later code change, then commit the file and its proof directory together
+The proof keeps the last 400 lines of each run's output and is committed, so a run that prints a
+secret puts it in git history: read the proof before you commit it. Collect again after any later
+code change, then commit the file and its proof directory together
 and push them before shipping.
 An evidence-only commit after the reviewed head does not itself need another code review; it does
 not make the earlier gate result apply to a new code head. If code also changes, obtain the

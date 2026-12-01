@@ -5,9 +5,10 @@
 #
 #     <commit> <patch-id>
 #
-# <commit> is the reviewed code head and <patch-id> is `git patch-id --stable` of the change it
-# carries. The checked results that evidence-collect writes record both, and evidence-page shows
-# them only when its own answer has the same patch. Commits that touch nothing outside
+# <commit> is the reviewed code head and <patch-id> is `git patch-id --verbatim` of the change it
+# carries. Verbatim implies --stable, and whitespace is kept because it can carry meaning, so a
+# change to whitespace alone is a new patch. The checked results that evidence-collect writes record
+# both, and evidence-page shows them only when its own answer has the same patch. Commits that touch nothing outside
 # `.cerebro/evidence/' and `docs/retrospectives/' are ignored, because the builder commits the
 # evidence and the retrospective after the review.
 #
@@ -61,7 +62,7 @@ else
 fi
 
 patch="$(git -C "$root" diff --no-ext-diff --no-color --binary "$from" "$commit" "${code[@]}" |
-  git -C "$root" patch-id --stable)"
+  git -C "$root" patch-id --verbatim)"
 patch="${patch%% *}"
 if [[ -z "$patch" ]]; then
   echo "evidence-version: $commit changes no code against $from" >&2

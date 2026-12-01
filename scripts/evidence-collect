@@ -31,6 +31,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -76,30 +77,36 @@ def declared(key):
 
 
 def shell(command, cwd):
+    """Its own process group, so a run stopped at the bound takes everything it started with it."""
+    child = subprocess.Popen(["bash", "-c", command], cwd=cwd, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
     try:
-        result = subprocess.run(["bash", "-c", command], cwd=cwd, capture_output=True, text=True,
-                                timeout=RUN_SECONDS, errors="replace")
-        return result.returncode, result.stdout + result.stderr
-    except subprocess.TimeoutExpired as expired:
-        out = (expired.stdout or b"").decode(errors="replace") if isinstance(expired.stdout, bytes) else (expired.stdout or "")
-        return 124, out + f"\n(stopped after {RUN_SECONDS}s)\n"
+        out, _ = child.communicate(timeout=RUN_SECONDS)
+        return child.returncode, out
+    except subprocess.TimeoutExpired:
+        os.killpg(child.pid, signal.SIGKILL)
+        out, _ = child.communicate()
+        return 124, (out or "") + f"\n(stopped after {RUN_SECONDS}s)\n"
+
+
+def unpack(source, rev, dest, what):
+    archive = subprocess.run(["git", "-C", str(source), "archive", rev], capture_output=True)
+    if archive.returncode != 0:
+        raise Refused(1, f"evidence-collect: {what} has no commit {rev} to export")
+    dest.mkdir(parents=True, exist_ok=True)
+    if subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, capture_output=True).returncode != 0:
+        raise Refused(1, f"evidence-collect: {what} at {rev} could not be unpacked into {dest}")
 
 
 def export(root, rev, dest):
     """The tree at <rev>, with each submodule at its pinned commit, outside any worktree."""
-    archive = subprocess.run(["git", "-C", str(root), "archive", rev], capture_output=True, check=True)
-    subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True)
+    unpack(root, rev, dest, "the repository")
     for line in git(root, "ls-tree", "-r", "-z", rev).split("\0"):
         if not line.startswith("160000 commit "):
             continue
         meta, path = line.split("\t", 1)
         sha = meta.split()[2]
-        try:
-            sub = subprocess.run(["git", "-C", str(root / path), "archive", sha], capture_output=True, check=True)
-        except subprocess.CalledProcessError:
-            raise Refused(1, f"evidence-collect: submodule {path} has no commit {sha} to export")
-        (dest / path).mkdir(parents=True, exist_ok=True)
-        subprocess.run(["tar", "-x", "-C", str(dest / path)], input=sub.stdout, check=True)
+        unpack(root / path, sha, dest / path, f"submodule {path}")
 
 
 def changes(root, base, head):

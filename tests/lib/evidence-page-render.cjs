@@ -192,7 +192,8 @@ async function checkedResults(browser, url, evidence) {
   assert.equal(await page.getByRole("heading", { name: "A change" }).count(), 1);
 
   for (const [bad, why] of [[{ ...evidence, checked: { ...checked, version: 2 } }, "an unknown version"],
-    [facts({ gate: { passed: true, proof: "javascript:alert(1)" } }), "a proof that is not a web link"]]) {
+    [facts({ gate: { passed: true, proof: "javascript:alert(1)" } }), "a proof that is not a web link"],
+    [facts({ gate: { passed: true, proof: "https://example.com/gate.log" } }), "a proof outside the bead's proof directory"]]) {
     data = bad;
     await open();
     await section.getByText("Checked results couldn't be opened.", { exact: true }).waitFor();
@@ -203,6 +204,11 @@ async function checkedResults(browser, url, evidence) {
   await open();
   await section.getByText("Checked results couldn't be opened.", { exact: true }).waitFor();
   assert.equal(await section.getByText(/Checked for reviewed version/).count(), 0);
+
+  reviewed = { commit: "fedcba9" + "0".repeat(33), patch };
+  await open();
+  await section.getByText("Checked for reviewed version 8d42a1f", { exact: true }).waitFor();
+  assert.equal(await section.getByText(/fedcba9/).count(), 0, "the stamp names the commit the scripts ran at");
 
   reviewed = { commit: "1234567" + "0".repeat(33), patch: "c".repeat(40) };
   await open();

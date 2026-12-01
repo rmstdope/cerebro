@@ -111,6 +111,13 @@ read -r _ patch5 < <(version "$c")
 [ "$patch5" != "$patch" ] || fail "a code commit changes the patch"
 pass "a code commit changes the patch"
 
+echo 'echo ne wer' > "$c/src/app.sh" && git_q -C "$c" commit -q -am "two words"
+read -r _ patch6 < <(version "$c")
+echo 'echo newer' > "$c/src/app.sh" && git_q -C "$c" commit -q -am "one word, by whitespace alone"
+read -r _ patch7 < <(version "$c")
+[ "$patch7" != "$patch6" ] || fail "a whitespace-only code commit changes the patch"
+pass "a whitespace-only code commit changes the patch"
+
 # --- evidence-collect -------------------------------------------------------------------------------
 
 collect() { "$1/.cerebro/cerebro/scripts/evidence-collect" cb-x; }
@@ -153,6 +160,23 @@ status=0; collect "$c" > /dev/null 2> "$work_dir/no-key.err" || status=$?
 grep -q test_file_command "$work_dir/no-key.err" || fail "the refusal names the key"
 [ "$(fact "$c" .checked)" = null ] || fail "a refusal writes nothing"
 pass "an undeclared key is refused, not guessed"
+
+# Every consumer mounts a submodule: the exports carry it at its pinned commit.
+c="$(fixture submodule)"
+lib="$work_dir/sublib"
+git_q init -q "$lib" && echo pinned > "$lib/x.txt" && git_q -C "$lib" add x.txt && git_q -C "$lib" commit -q -m lib
+git_q -C "$c" -c protocol.file.allow=always submodule add -q "$lib" vendor
+printf '[ "$(bash src/app.sh)" = new ] && [ "$(cat vendor/x.txt)" = pinned ]\n' > "$c/tests/new.sh"
+git_q -C "$c" add -A && git_q -C "$c" commit -q -m "submodule"
+collect "$c" > "$work_dir/sub.out" 2>&1 || { cat "$work_dir/sub.out" >&2; fail "a consumer with a submodule is collected"; }
+[ "$(fact "$c" '.checked.facts.tests.items[0]')" = '{"file":"tests/new.sh","base":"failed","head":"passed"}' ] ||
+  fail "the head export carries the submodule's files: $(fact "$c" .checked.facts.tests.items)"
+git_q -C "$c" submodule deinit -q -f vendor
+status=0; collect "$c" > /dev/null 2> "$work_dir/sub.err" || status=$?
+[ "$status" = 1 ] || fail "a submodule that is not there exits 1, got $status"
+grep -q "submodule vendor" "$work_dir/sub.err" || fail "the refusal names the submodule: $(cat "$work_dir/sub.err")"
+! grep -q Traceback "$work_dir/sub.err" || fail "the refusal is a sentence, not a traceback"
+pass "submodules are exported at their pinned commit, and a missing one is refused"
 
 c="$(fixture dirty)"
 echo 'echo dirty' > "$c/src/app.sh"

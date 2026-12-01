@@ -169,6 +169,30 @@ review the bead, `ship` holds the reviewed head for them (`impl:review`), merges
 approve, and on a send-back returns the bead to its builder queue with their comment under
 `## Sent back by the navigator`.
 
+**An epic you are handed is a plan-only pass** (cb-zeih.8). Under `plan_review epics` or `all`,
+`assignable-beads` offers an epic whose children are all still open and whose plan the navigator
+has not approved, and holds its children back until they have. Build nothing for it: write its
+overview plan to the epic's `design` under exactly these four `##` headings, in this order, instead
+of the eight of *The plan*:
+
+    ## Children and order
+    1. <child id> — <what it does, and why it comes here>
+    ## Approach
+    ## Shared risks
+    ## Guides changing
+
+*Children and order* lists every child that is to be built, one numbered line each, in the order
+they should be built, by the ids `bd children <epic>` prints; filing a missing child is the
+navigator's, so a split the children do not support is a `producer-park … scope`. *Approach* is the
+architecture the children share, *Shared risks* what can go wrong across them, and *Guides
+changing* which documents they change (`.cerebro/architecture.md`'s map, a rules document, a guide).
+A section with nothing to say is `None.`. Then `check` and `park` it as above; `park` refuses a plan
+missing a heading or listing a bead that is not one of the epic's children, so fix what it names.
+The navigator approves it from the web console's **Plans to review**, marking any child critical
+there (`review:navigator`), and the children reach the producer queue in their own right. A
+`## Plan changes requested` note, newest first, means the navigator sent the plan back: amend the
+plan to the note and park it again. Your worktree stays clean, and the pass ends at the park.
+
 ## Workspace
 
 **Your tree was made before your session started** by `scripts/prepare-worktree` at

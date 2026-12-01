@@ -155,6 +155,14 @@
           "label": "Open the pull request ↗",
           "url": "https://github.com/rmstdope/cerebro/pull/643"
         }
+      },
+      {
+        "text": "Rebased onto main after cb-zeih.1 and cb-zeih.2 merged. The one conflict was produce-bead's Evidence paragraph: the collect step now ends 'push them before shipping', since cb-zeih.2 removed the navigator's review gate. The reviews covered cc45513; the rebased code head 0ae1b29 differs only by that wording, and the checked results were collected again there.",
+        "source": "producer",
+        "link": {
+          "label": "Open the pull request ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/643"
+        }
       }
     ],
     "blast-radius": [
@@ -198,9 +206,9 @@
   },
   "checked": {
     "version": 1,
-    "commit": "cc455138c37cf457d6c82c82e9d404296e795a8c",
-    "patch": "ee637ce9e79a229e83306bf9d226c73e63d2d7a9",
-    "base": "811c2f98bc5b10009b80f6f4a39fcdf071ac0ff7",
+    "commit": "0ae1b29792ad8302ac1af768117c4a2a0b1b51e8",
+    "patch": "3c3106bb37fc5896f72b370349779b1e4d5215e4",
+    "base": "093a92e8a04e0ff929e5623c1b46e0e14f623dee",
     "facts": {
       "gate": {
         "passed": true,

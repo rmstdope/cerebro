@@ -9,6 +9,7 @@ import { AgentPane, FleetSidebar } from "./fleet";
 import { Palette, offersFor, typingInto, unsupervised, useLifecycle } from "./actions";
 import { BeadDialog, WorkBoard, lanesOf } from "./work";
 import { TimeTab } from "./time";
+import { PlanPage, PlansList, navigate, requestLeave, routeOf, useHash, usePlans } from "./plans";
 import "./index.css";
 
 type Tab = "fleet" | "work" | "time";
@@ -49,7 +50,12 @@ const firstAgent = (agents: Agent[]) => agents.find(agent => stateOf(agent) === 
   ?? agents.find(agent => stateOf(agent) === "working") ?? agents.find(running) ?? agents[0];
 
 function App() {
-  const [tab, setTab] = useState<Tab>(() => tabs.find(name => name === sessionStorage.getItem("cerebro-tab")) ?? "fleet");
+  const [chosenTab, setTab] = useState<Tab>(() => tabs.find(name => name === sessionStorage.getItem("cerebro-tab")) ?? "fleet");
+  // An epic plan's address (cb-zeih.8) is the Work tab's, whatever tab was last chosen.
+  const route = routeOf(useHash());
+  const tab: Tab = route ? "work" : chosenTab;
+  const plans = usePlans();
+  const [flash, setFlash] = useState<string>();
   const fleet = useSnapshot<Agent[]>("/api/fleet");
   const work = useSnapshot<Work>("/api/work");
   const [refreshing, setRefreshing] = useState(false);
@@ -60,16 +66,21 @@ function App() {
   const [supervised, refreshControl] = useSupervised();
   const [palette, setPalette] = useState(false);
   const lifecycle = useLifecycle(supervised, () => { void fleet.refresh(); void work.refresh(); });
-  const refresh = async () => { setRefreshing(true); await Promise.all([fleet.refresh(), work.refresh(), refreshControl()]); setRefreshing(false); };
+  const refresh = async () => { setRefreshing(true); await Promise.all([fleet.refresh(), work.refresh(), refreshControl(), plans.refresh()]); setRefreshing(false); };
   useEffect(() => {
     void refresh();
     const events = new EventSource("/api/events");
     events.addEventListener("fleet", () => void fleet.refresh());
-    events.addEventListener("work", () => void work.refresh());
+    events.addEventListener("work", () => { void work.refresh(); void plans.refresh(); });
     events.addEventListener("control", () => void refreshControl());
     return () => events.close();
   }, []);
-  const show = (next: Tab) => { setTab(next); sessionStorage.setItem("cerebro-tab", next); };
+  const show = (next: Tab) => requestLeave(() => {
+    if (routeOf(location.hash)) navigate("");
+    setTab(next);
+    sessionStorage.setItem("cerebro-tab", next);
+  });
+  const waitingPlans = plans.read.state === "read" ? plans.read.plans.length : 0;
   const choose = (name: string) => { setChosen(name); sessionStorage.setItem("cerebro-agent", name); show("fleet"); };
 
   const agents = valueOf(fleet.snapshot) ?? [];
@@ -162,7 +173,19 @@ function App() {
           </>}
       </div>}
 
-      {tab === "work" && (!work.snapshot ? <p className="p-5 text-sm text-muted-foreground">Loading work…</p>
+      {tab === "work" && route?.view !== "plan" && <nav aria-label="Work views" className="flex shrink-0 items-center gap-1 px-5 pt-4 text-sm">
+        {[["Board", ""], [waitingPlans > 0 ? `Plans to review (${waitingPlans})` : "Plans to review", "#plans"]].map(([label, hash]) =>
+          <button key={hash} aria-current={(route ? "#plans" : "") === hash ? "page" : undefined} onClick={() => { setFlash(undefined); navigate(hash); }}
+            className={cn("rounded-md border px-3 py-1 transition-colors", (route ? "#plans" : "") === hash ? "bg-background text-foreground shadow-sm" : "border-transparent text-muted-foreground hover:text-foreground")}>{label}</button>)}
+      </nav>}
+
+      {tab === "work" && route?.view === "plan" && <PlanPage key={route.id} id={route.id} onDecided={message => { setFlash(message); void plans.refresh(); }} />}
+
+      {tab === "work" && route?.view === "list" && <main className="min-h-0 flex-1 overflow-y-auto"><div className="mx-auto max-w-4xl p-5">
+        <PlansList plans={plans.read} refresh={plans.refresh} flash={flash} />
+      </div></main>}
+
+      {tab === "work" && !route && (!work.snapshot ? <p className="p-5 text-sm text-muted-foreground">Loading work…</p>
         : !board ? <p className="p-5 text-sm">Couldn’t load work. Try refreshing this page.</p>
         : <WorkBoard work={board} agents={agents} onOpen={setOpenBead} onChanged={work.refresh} keys={!palette && !lifecycle.asking && bead === undefined} />)}
 

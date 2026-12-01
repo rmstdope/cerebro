@@ -137,6 +137,30 @@ gate 2 "$head"
 [[ $status -eq 0 ]] || fail "the newest decision does not stand: $status $out"
 pass "a later edit is a new decision; a request answers 4 with its reason; the newest decision stands"
 
+# A pull request that goes back to an earlier text is that earlier change again, and the newest for
+# its pull request, or the view would hide the change ship is waiting on (review of #642).
+age() { jq --arg at "$2" '.at = $at' "$state/rule-changes/$1.json" > "$work_dir/aged" && mv "$work_dir/aged" "$state/rule-changes/$1.json"; }
+pr 9 ".cerebro/security.md=text A"
+gate 9 "$head"
+[[ $status -eq 3 && "$out" =~ ^waiting\ ([0-9a-f]{40})$ ]] || fail "text A: $status $out $err"
+fp_a="${BASH_REMATCH[1]}"
+age "$fp_a" 2026-01-01T10:00:00Z
+pr 9 ".cerebro/security.md=text B"
+gate 9 "$head"
+[[ $status -eq 3 && "$out" =~ ^waiting\ ([0-9a-f]{40})$ ]] || fail "text B: $status $out $err"
+fp_b="${BASH_REMATCH[1]}"
+age "$fp_b" 2026-01-01T11:00:00Z
+[[ "$(record "$fp_b" | jq -r '.seen // "none"')" == none ]] || fail "a first sighting was stamped seen"
+pr 9 ".cerebro/security.md=text A"
+gate 9 "$head"
+[[ $status -eq 3 && "$out" == "waiting $fp_a" ]] || fail "back to text A: $status $out $err"
+seen="$(record "$fp_a" | jq -r '.seen // ""')"
+[[ "$seen" > 2026-01-01T11:00:00Z ]] || fail "text A sighted again was not stamped past text B: '$seen'"
+got="$(record "$fp_a")"
+gate 9 "$head"
+[[ "$(record "$fp_a")" == "$got" ]] || fail "a change already the newest was stamped again"
+pass "a pull request back at an earlier text makes that change its newest again, stamped once"
+
 for doc in .cerebro/test-architecture.md .cerebro/architecture.md; do
   if [[ $doc == .cerebro/architecture.md ]]; then pr 3 "$doc=-"; else pr 3 "$doc=# Levels"; fi
   gate 3 "$head"

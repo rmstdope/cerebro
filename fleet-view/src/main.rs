@@ -2344,8 +2344,9 @@ fn route_key(
     }
     // Both tabs reach the agent (cb-lmk): some providers bind `Shift-Tab` themselves, and since
     // cb-5kk `F1`, `F2` and `F3` are the way out of a session, so cb-3v5's reason for holding the
-    // tabs back is served by other keys. Those three are held back with no escape hatch; `F4` and
-    // every other function key still reach the agent.
+    // tabs back is served by other keys. Those three are held back with no escape hatch, and since
+    // cb-zeih.1 `F4` too, which opens Team decisions; `F5` and every later function key still reach
+    // the agent.
     // Since cb-bch.1 the five resize keys join them, at the same accepted cost: `Shift-←/→/↑/↓`
     // and `Shift-Home` move a divider rather than reaching the agent, so the navigator can resize
     // the pane they are reading an agent in. `app::is_view_key` is the one place that whole set

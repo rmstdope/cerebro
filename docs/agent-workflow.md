@@ -800,7 +800,7 @@ every five seconds and Work every thirty. `Tab` swaps which widget is focused, a
 straight to the Fleet, Work and Session panes from any focus; the
 focused one draws a bright-blue thick-line border and `↑`/`↓`/`PgUp`/`PgDn` scroll only it — and
 from a focused live session `Tab` and `Shift-Tab` reach the agent and the three function keys are
-the only way out, while `F4` and above still reach it; `Enter`
+the only way out, `F4` opens Team decisions (cb-zeih.1), and `F5` and above still reach it; `Enter`
 under Fleet focus jumps straight to the selected agent's session, refusing in gold when that pane is
 empty. `g` refreshes both panes regardless of focus, `q`/`Esc`/`Ctrl-C` quits. If one of the
 two readers fails, that pane keeps its last good data and says when it went stale; the other

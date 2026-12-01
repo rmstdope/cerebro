@@ -453,7 +453,7 @@ question loses nothing but itself. The next pass asks again.
 
    Once CI is green, check the diff is exactly the files just agreed and merge it yourself with no
    review sub-agent, once `rules-gate` says `0` for its head:
-   `.cerebro/cerebro/scripts/rules-gate <n> <head> && gh pr merge <n> --squash --delete-branch`.
+   `.cerebro/cerebro/scripts/rules-gate <n> <head> && gh pr merge <n> --squash --delete-branch --match-head-commit <head>`.
    `.cerebro/test-architecture.md` is a rule document (cb-zeih.1), so a change to it waits for the
    navigator's approval of exactly that change in the fleet view's Team decisions (`D`): tell
    them it is there, and wait for the gate inside a tool call as for CI. Exit `4` is a change

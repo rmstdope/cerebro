@@ -462,5 +462,8 @@ until a refresh succeeds. Below 100 columns one change opens at a time.
 The decision is the navigator's own act, like a board write, so any view makes it, supervising or
 not. `ship` holds a rules change until the newest decision for its fingerprint is an approval, and
 returns the bead with the note when it is a request; a later edit is a new fingerprint and a new
-decision. The guarantee covers the fleet's own merges only; a direct push or a person's merge on
+decision. A request is the navigator's word on that exact change: it is answered by a new edit,
+which comes back as a new decision, and the screen offers no second verdict on it. A Dependabot pull
+request that touches a rule document never reaches this queue: `dependabot-sweep` refuses to merge
+it and Cerebro tells the navigator. The guarantee covers the fleet's own merges only; a direct push or a person's merge on
 GitHub is outside it.

@@ -18,7 +18,8 @@
 # at base and head, so any later edit, or main moving a rule document under it, is a new change.
 #
 # Each change is recorded once for Team decisions, as `.cerebro/state/rule-changes/<fingerprint>.json`
-# {fingerprint, kind, pr, head, bead, files, diff, lines, at}; the fleet view's navigator records
+# {fingerprint, kind, pr, head, bead, files, diff, lines, at}, plus `seen` when the pull request goes
+# back to it after another change (the view's newest is `seen` or else `at`); the navigator records
 # decisions in `.cerebro/state/rule-decisions.jsonl` ({at, fingerprint, decision, reason}), and the
 # newest `approved` or `requested` line for a fingerprint stands. A line that is not JSON is skipped,
 # which can only hide an approval.
@@ -100,7 +101,7 @@ record="$state/rule-changes/$fp.json"
 if [[ ! -e "$record" ]]; then
   diff="$("${git[@]}" diff "$base" "$head" -- "${changed[@]}")" || refuse "git diff failed"
   lines="$(grep -c '^[-+]' <<<"$diff" | tr -d ' ')" || true
-  headers="$(grep -c '^\(---\|+++\) ' <<<"$diff" | tr -d ' ')" || true
+  headers="$(grep -c '^\(--- \(a/\|/dev/null\)\|+++ \(b/\|/dev/null\)\)' <<<"$diff" | tr -d ' ')" || true
   mkdir -p "$state/rule-changes" || refuse "could not make $state/rule-changes"
   tmp="$record.tmp.$$"
   if ! jq -n --arg fingerprint "$fp" --arg kind "$kind" --argjson pr "$pr" --arg head "$head" \
@@ -111,6 +112,30 @@ if [[ ! -e "$record" ]]; then
          --args "${changed[@]}" > "$tmp" 2>/dev/null || ! mv "$tmp" "$record" 2>/dev/null; then
     rm -f "$tmp" 2>/dev/null || true
     refuse "could not record the change in $record"
+  fi
+fi
+
+# A pull request back at an earlier text meets a change recorded before a newer one: stamp it `seen`
+# so it is the pull request's newest again, or the view would hide the change ship waits on. Only
+# when another change of this pull request was sighted later, so a steady change is never rewritten.
+sightings="$(mktemp)" || refuse "mktemp failed"
+for other in "$state"/rule-changes/*.json; do
+  [[ -e "$other" ]] || continue
+  jq -r --argjson pr "$pr" 'select(.pr == $pr) | "\(.seen // .at) \(.fingerprint)"' "$other" 2>/dev/null \
+    || echo "! $other"
+done > "$sightings" || { rm -f "$sightings"; refuse "could not read $state/rule-changes"; }
+if grep -q '^! ' "$sightings"; then
+  rm -f "$sightings"
+  refuse "a record under $state/rule-changes could not be read"
+fi
+newest="$(sort -k1,1 -k2,2r "$sightings" | tail -n 1)"
+rm -f "$sightings"
+if [[ "${newest#* }" != "$fp" ]]; then
+  tmp="$record.tmp.$$"
+  if ! jq --arg seen "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.seen = $seen' "$record" > "$tmp" 2>/dev/null \
+     || ! mv "$tmp" "$record" 2>/dev/null; then
+    rm -f "$tmp" 2>/dev/null || true
+    refuse "could not stamp the change in $record"
   fi
 fi
 

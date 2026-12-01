@@ -40,6 +40,18 @@ pub struct Change {
     #[serde(default)]
     pub lines: u64,
     pub at: DateTime<Utc>,
+    /// When `rules-gate` last met this change after meeting another on the same pull request: a
+    /// pull request that went back to an earlier text. Absent until that happens.
+    #[serde(default)]
+    pub seen: Option<DateTime<Utc>>,
+}
+
+impl Change {
+    /// The last time this change was the pull request's: what "newest" means for supersession and
+    /// for the order the queue is drawn in.
+    pub fn sighted(&self) -> DateTime<Utc> {
+        self.seen.map_or(self.at, |seen| seen.max(self.at))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,7 +132,7 @@ impl<'a> Shown<'a> {
 /// line, a map update by any line at all. An undecided change for a pull request that has a newer
 /// change since is gone: only the newest can still merge.
 pub fn derive(mut changes: Vec<Change>, decisions: &[DecisionRecord]) -> RuleQueue {
-    changes.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.fingerprint.cmp(&b.fingerprint)));
+    changes.sort_by(|a, b| b.sighted().cmp(&a.sighted()).then_with(|| a.fingerprint.cmp(&b.fingerprint)));
     let mut queue = RuleQueue::default();
     let mut newest_for_pr = std::collections::BTreeSet::new();
     for change in changes {
@@ -501,6 +513,7 @@ mod tests {
             diff: "+- a rule".into(),
             lines: 1,
             at: at(minute),
+            seen: None,
         }
     }
     fn record(fp: &str, verdict: Verdict, minute: u32) -> DecisionRecord {
@@ -514,6 +527,20 @@ mod tests {
     }
     fn key(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    /// A pull request that goes back to an earlier text is that earlier change again: the gate
+    /// stamps it `seen` when it meets it anew, and it is the one the queue shows (review of #642).
+    #[test]
+    fn a_change_sighted_again_is_the_pull_requests_newest() {
+        let mut back = change("a", ChangeKind::Rules, 7, 1);
+        back.seen = Some(at(9));
+        let queue = derive(
+            vec![back, change("b", ChangeKind::Rules, 7, 5)],
+            &[record("b", Verdict::Requested("no".into()), 6)],
+        );
+        assert_eq!(fps(&queue.rules), ["a"], "the change ship is waiting on is on the screen");
+        assert_eq!(queue.count(), 1);
     }
 
     #[test]

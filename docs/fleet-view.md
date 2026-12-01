@@ -96,6 +96,19 @@ under a stop flag, and an implementer's left for the navigator's `k`, after whic
 therefore writes two lines per occurrence, `stuck` and `resume`: the observation and what was done
 about it.
 
+Since cb-zeih.6 the queues open with **Needs your review**: the beads `ship` holds for the
+navigator because `impl_review` asked for them, and those they approved until the merge removes
+them. It is drawn in every state of the board read (`Loading reviews...`, `Couldn't load reviews.
+Try again with g.`, a stale list kept and its decisions refused). With Work focused and a review row
+selected, `o` serves `scripts/evidence-page <id> --at <head> [--since <approved>]` on the
+**evidence worker** and opens it with `open` (`xdg-open` off macOS); the server lives until the next
+`o` on that bead or until the view quits. `v` asks `Approve <id> at <short>?  y / n` and `y` runs
+`scripts/impl-review approve <id> <head>` on the write worker. `r` opens a multi-line comment that
+takes every key (Enter a new line, `F2` sends, `Esc` discards); a refresh or a failed save keeps it,
+closing the view loses it. A head that moved while the question or the comment was open saves
+nothing, and the comment is kept for the next `r`. Each decision is logged to `decisions.jsonl` as
+`review` before it runs.
+
 Since cb-kcs.5.1 it runs **the four sweeps** as well, on their own ten-minute cadence and their own
 in-flight slot, and draws what they found as the Work pane's **first** section — `Sweeps {n}`, one
 truncated line per finding, a gold line for a stranded P0, and the failed script named beside the

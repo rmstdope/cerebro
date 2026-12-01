@@ -16,7 +16,7 @@ of the complete diff and bead. If its changes are substantial enough to make ano
 the producer chooses the right follow-up scope and obtains it; minor, self-contained answers need
 not create a review loop. Unresolved findings, a red or missing check, or a reviewer that cannot
 produce a usable result go to a person. Review preferences are declared in `.cerebro/project.conf`;
-parking for navigator approval is not wired up yet.
+where `impl_review` asks for the navigator, `ship` merges only the head they approve in the fleet view.
 
 ## Work tracking
 

@@ -312,8 +312,14 @@ Set `plan_review` to `none`, `epics`, or `all`, and `impl_review` to `none`, `ep
 or `all` in `.cerebro/project.conf`. Critical work is marked `review:navigator`, touches the
 `critical_paths` regular expression, or exceeds `critical_lines` added and deleted text lines.
 Either critical setting may be empty; agents may add the mark but never remove it.
-`scripts/review-needed` evaluates these choices. Parking and navigator approval are not wired up
-yet: these settings do not currently pause a builder. `ship` merges reviewed green changes.
+`scripts/review-needed` evaluates these choices. `plan_review` does not pause a builder yet.
+Where `impl_review` says you must review an implementation, the builder still hands its pull request
+to `ship` and ends its pass; `ship` holds the reviewed head labelled `impl:review`, with no ceiling,
+and it appears in the fleet view's *Needs your review*. `o` opens its evidence page, `v` approves
+exactly that head, `r` sends it back with a comment the next builder reads under
+`## Sent back by the navigator`. `ship` merges only the approved head; a push after your approval
+comes back to you, with evidence of the changes since. Otherwise `ship` merges reviewed green
+changes.
 
 Every producer and bugfix bead carries a committed `.cerebro/evidence/<bead-id>.json` alongside its
 change. The builder records its own account and copies the independent reviewer's judgments into

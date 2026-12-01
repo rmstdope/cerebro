@@ -39,7 +39,7 @@ import tomllib
 from pathlib import Path
 
 KEEP_LINES = 400
-RUN_SECONDS = 1800
+RUN_SECONDS = int(os.environ.get("CEREBRO_EVIDENCE_RUN_SECONDS", "1800"))
 NOT_A_TEST = 125
 EXCLUDE = [":/", ":(exclude).cerebro/evidence", ":(exclude)docs/retrospectives"]
 SCRIPTS = Path(os.path.abspath(__file__)).parent
@@ -84,9 +84,22 @@ def shell(command, cwd):
         out, _ = child.communicate(timeout=RUN_SECONDS)
         return child.returncode, out
     except subprocess.TimeoutExpired:
-        os.killpg(child.pid, signal.SIGKILL)
-        out, _ = child.communicate()
+        stop(child)
+        try:
+            out, _ = child.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            out = "(output not read: something it started still holds the pipe)\n"
         return 124, (out or "") + f"\n(stopped after {RUN_SECONDS}s)\n"
+    except BaseException:
+        stop(child)
+        raise
+
+
+def stop(child):
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def unpack(source, rev, dest, what):
@@ -210,84 +223,87 @@ def collect(bead):
         raise Refused(2, "evidence-collect: no change against the base")
 
     proof = root / ".cerebro" / "evidence" / bead
-    shutil.rmtree(proof, ignore_errors=True)
-    proof.mkdir(parents=True)
+    # Staged, so a run that refuses or is stopped part-way leaves the previous proof as it was.
+    with tempfile.TemporaryDirectory(prefix="evidence-proof-") as staged:
+        staging = Path(staged)
 
-    def write(name, text):
-        (proof / name).write_text(text, encoding="utf-8")
-        return f"proof/{name}"
+        def write(name, text):
+            (staging / name).write_text(text, encoding="utf-8")
+            return f"proof/{name}"
 
-    status, out = shell(gate_fast, root)
-    gate = {"passed": status == 0,
-            "proof": write("gate.log", f"$ {gate_fast}\nat {head}\nexit {status}\n\n" + tail(out))}
+        status, out = shell(gate_fast, root)
+        gate = {"passed": status == 0,
+                "proof": write("gate.log", f"$ {gate_fast}\nat {head}\nexit {status}\n\n" + tail(out))}
 
-    test_files = [(s, p) for s, p in changed if test_paths.search(p)]
-    touched = {p for s, p in test_files if s != "D"}
-    items, log = [], []
-    with tempfile.TemporaryDirectory(prefix="evidence-collect-") as scratch:
-        base_tree, head_tree = Path(scratch, "base"), Path(scratch, "head")
-        base_tree.mkdir()
-        head_tree.mkdir()
-        export(root, base, base_tree)
-        export(root, head, head_tree)
-        for s, p in test_files:
-            target = base_tree / p
-            if s == "D":
-                target.unlink(missing_ok=True)
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                if target.is_symlink() or target.exists():
-                    target.unlink()
-                shutil.copy2(head_tree / p, target, follow_symlinks=False)
-        for p in sorted(touched):
-            command = test_command.replace("{}", shlex.quote(p))
-            head_status, head_out = shell(command, head_tree)
-            if head_status == NOT_A_TEST:
-                log.append(f"== {p}: not a test file (exit {NOT_A_TEST}), left out\n")
-                continue
-            base_status, base_out = shell(command, base_tree)
-            word = lambda code: "passed" if code == 0 else "failed"
-            items.append({"file": p, "base": word(base_status), "head": word(head_status)})
-            log.append(f"== {p}\n$ {command}\n-- base {base} with this change's test files: exit {base_status}\n"
-                       + tail(base_out) + f"-- reviewed {head}: exit {head_status}\n" + tail(head_out))
-    tests = {"items": items, "proof": write("tests.log", "".join(log) or "No changed test files.\n")}
+        test_files = [(s, p) for s, p in changed if test_paths.search(p)]
+        touched = {p for s, p in test_files if s != "D"}
+        items, log = [], []
+        with tempfile.TemporaryDirectory(prefix="evidence-collect-") as scratch:
+            base_tree, head_tree = Path(scratch, "base"), Path(scratch, "head")
+            base_tree.mkdir()
+            head_tree.mkdir()
+            export(root, base, base_tree)
+            export(root, head, head_tree)
+            for s, p in test_files:
+                target = base_tree / p
+                if s == "D":
+                    target.unlink(missing_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if target.is_symlink() or target.exists():
+                        target.unlink()
+                    shutil.copy2(head_tree / p, target, follow_symlinks=False)
+            for p in sorted(touched):
+                command = test_command.replace("{}", shlex.quote(p))
+                head_status, head_out = shell(command, head_tree)
+                if head_status == NOT_A_TEST:
+                    log.append(f"== {p}: not a test file (exit {NOT_A_TEST}), left out\n")
+                    continue
+                base_status, base_out = shell(command, base_tree)
+                word = lambda code: "passed" if code == 0 else "failed"
+                items.append({"file": p, "base": word(base_status), "head": word(head_status)})
+                log.append(f"== {p}\n$ {command}\n-- base {base} with this change's test files: exit {base_status}\n"
+                           + tail(base_out) + f"-- reviewed {head}: exit {head_status}\n" + tail(head_out))
+        tests = {"items": items, "proof": write("tests.log", "".join(log) or "No changed test files.\n")}
 
-    dirs = sorted({str(Path(p).parent) for _, p in changed})
-    components = {"items": dirs, "proof": write(
-        "components.txt", "".join(f"{s}\t{p}\n" for s, p in changed))}
+        dirs = sorted({str(Path(p).parent) for _, p in changed})
+        components = {"items": dirs, "proof": write(
+            "components.txt", "".join(f"{s}\t{p}\n" for s, p in changed))}
 
-    counts = {"test": 0, "production": 0}
-    lines = []
-    for s, p in changed:
-        kind = "test" if test_paths.search(p) else "production" if production_paths.search(p) else None
-        if kind and s != "D":
-            n = added_lines(root, base, head, p)
-            counts[kind] += n
-            lines.append(f"{kind}\t{n}\t{p}\n")
-    ratio = {**counts, "proof": write(
-        "ratio.txt", "".join(lines) + f"total\ttest {counts['test']}\tproduction {counts['production']}\n")}
+        counts = {"test": 0, "production": 0}
+        lines = []
+        for s, p in changed:
+            kind = "test" if test_paths.search(p) else "production" if production_paths.search(p) else None
+            if kind and s != "D":
+                n = added_lines(root, base, head, p)
+                counts[kind] += n
+                lines.append(f"{kind}\t{n}\t{p}\n")
+        ratio = {**counts, "proof": write(
+            "ratio.txt", "".join(lines) + f"total\ttest {counts['test']}\tproduction {counts['production']}\n")}
 
-    added, notes = set(), []
-    for s, p in changed:
-        name = Path(p).name
-        reader = cargo_dependencies if name == "Cargo.toml" else npm_dependencies if name == "package.json" else None
-        if reader and s != "D":
-            new = reader(show(root, head, p)) - reader(show(root, base, p))
-            added |= new
-            notes.append(f"{p}: {', '.join(sorted(new)) or 'none added'}\n")
-    dependencies = {"items": sorted(added), "proof": write(
-        "dependencies.txt", "".join(notes) or "No Cargo.toml or package.json changed.\n")}
+        added, notes = set(), []
+        for s, p in changed:
+            name = Path(p).name
+            reader = cargo_dependencies if name == "Cargo.toml" else npm_dependencies if name == "package.json" else None
+            if reader and s != "D":
+                new = reader(show(root, head, p)) - reader(show(root, base, p))
+                added |= new
+                notes.append(f"{p}: {', '.join(sorted(new)) or 'none added'}\n")
+        dependencies = {"items": sorted(added), "proof": write(
+            "dependencies.txt", "".join(notes) or "No Cargo.toml or package.json changed.\n")}
 
-    listed = show(root, head, ".cerebro/requirements.md")
-    found = requirements(listed, touched)
-    requirement = {"items": found, "proof": write("requirements.txt", (
-        "".join(f"{r['id']}: {', '.join(r['tests'])}\n" for r in found) or "No requirement names a changed test file.\n")
-        if listed is not None else "This project has no .cerebro/requirements.md.\n")}
+        listed = show(root, head, ".cerebro/requirements.md")
+        found = requirements(listed, touched)
+        requirement = {"items": found, "proof": write("requirements.txt", (
+            "".join(f"{r['id']}: {', '.join(r['tests'])}\n" for r in found) or "No requirement names a changed test file.\n")
+            if listed is not None else "This project has no .cerebro/requirements.md.\n")}
 
-    data["checked"] = {"version": 1, "commit": commit, "patch": patch, "base": base, "facts": {
-        "gate": gate, "tests": tests, "components": components, "ratio": ratio,
-        "dependencies": dependencies, "requirements": requirement}}
-    evidence.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        data["checked"] = {"version": 1, "commit": commit, "patch": patch, "base": base, "facts": {
+            "gate": gate, "tests": tests, "components": components, "ratio": ratio,
+            "dependencies": dependencies, "requirements": requirement}}
+        shutil.rmtree(proof, ignore_errors=True)
+        shutil.copytree(staging, proof)
+        evidence.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"evidence-collect: {evidence.relative_to(root)} checked at {commit[:7]}, gate "
           + ("passed" if gate["passed"] else "failed"))
 
@@ -296,6 +312,8 @@ def main():
     if len(sys.argv) != 2 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", sys.argv[1]) or ".." in sys.argv[1]:
         print("usage: evidence-collect <bead-id>", file=sys.stderr)
         return 2
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda number, _frame: sys.exit(128 + number))
     try:
         collect(sys.argv[1])
     except Refused as refusal:

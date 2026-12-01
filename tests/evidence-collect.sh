@@ -171,12 +171,35 @@ git_q -C "$c" add -A && git_q -C "$c" commit -q -m "submodule"
 collect "$c" > "$work_dir/sub.out" 2>&1 || { cat "$work_dir/sub.out" >&2; fail "a consumer with a submodule is collected"; }
 [ "$(fact "$c" '.checked.facts.tests.items[0]')" = '{"file":"tests/new.sh","base":"failed","head":"passed"}' ] ||
   fail "the head export carries the submodule's files: $(fact "$c" .checked.facts.tests.items)"
+cp "$c/.cerebro/evidence/cb-x/gate.log" "$work_dir/sub-gate.log"
 git_q -C "$c" submodule deinit -q -f vendor
 status=0; collect "$c" > /dev/null 2> "$work_dir/sub.err" || status=$?
 [ "$status" = 1 ] || fail "a submodule that is not there exits 1, got $status"
 grep -q "submodule vendor" "$work_dir/sub.err" || fail "the refusal names the submodule: $(cat "$work_dir/sub.err")"
 ! grep -q Traceback "$work_dir/sub.err" || fail "the refusal is a sentence, not a traceback"
-pass "submodules are exported at their pinned commit, and a missing one is refused"
+cmp -s "$c/.cerebro/evidence/cb-x/gate.log" "$work_dir/sub-gate.log" || fail "a refused run leaves the previous proof as it was"
+pass "submodules are exported at their pinned commit, and a missing one is refused, keeping the old proof"
+
+# A gate that outlives the bound, or a collector that is stopped, takes what it started with it.
+c="$(fixture bounded)"
+printf 'sleep 300 &\necho $! > "%s"\nwait\n' "$work_dir/bounded.pid" > "$c/tests/gate.sh" && git_q -C "$c" commit -q -am "slow gate"
+CEREBRO_EVIDENCE_RUN_SECONDS=2 "$c/.cerebro/cerebro/scripts/evidence-collect" cb-x >/dev/null 2>&1 || fail "a gate stopped at the bound is a result"
+[ "$(fact "$c" .checked.facts.gate.passed)" = false ] || fail "a gate stopped at the bound is recorded as failed"
+grep -q "stopped after 2s" "$c/.cerebro/evidence/cb-x/gate.log" || fail "the proof says the gate was stopped"
+! kill -0 "$(cat "$work_dir/bounded.pid")" 2>/dev/null || fail "what the gate started is stopped with it"
+pass "a run past the bound is stopped with everything it started"
+
+printf 'sleep 300 &\necho $! > "%s"\nwait\n' "$work_dir/stopped.pid" > "$c/tests/gate.sh" && git_q -C "$c" commit -q -am "slow gate again"
+"$c/.cerebro/cerebro/scripts/evidence-collect" cb-x >/dev/null 2>&1 &
+collector=$!
+for _ in $(seq 100); do if [ -s "$work_dir/stopped.pid" ]; then break; fi; sleep 0.1; done
+[ -s "$work_dir/stopped.pid" ] || fail "the slow gate started"
+kill -TERM "$collector"
+status=0; wait "$collector" || status=$?
+[ "$status" = 143 ] || fail "a stopped collector exits 143, got $status"
+sleep 0.2
+! kill -0 "$(cat "$work_dir/stopped.pid")" 2>/dev/null || fail "a stopped collector stops what its gate started"
+pass "a stopped collector stops what it started"
 
 c="$(fixture dirty)"
 echo 'echo dirty' > "$c/src/app.sh"

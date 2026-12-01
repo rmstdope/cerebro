@@ -61,8 +61,11 @@ else
   from="$(git -C "$root" merge-base "$commit" "$upstream")"
 fi
 
-patch="$(git -C "$root" diff --no-ext-diff --no-color --binary "$from" "$commit" "${code[@]}" |
-  git -C "$root" patch-id --verbatim)"
+if ! patch="$(git -C "$root" diff --no-ext-diff --no-color --binary "$from" "$commit" "${code[@]}" |
+  git -C "$root" patch-id --verbatim)"; then
+  echo "evidence-version: git patch-id --verbatim failed (it needs git 2.39 or newer)" >&2
+  exit 1
+fi
 patch="${patch%% *}"
 if [[ -z "$patch" ]]; then
   echo "evidence-version: $commit changes no code against $from" >&2

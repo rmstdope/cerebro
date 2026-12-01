@@ -99,7 +99,7 @@ fi
 
 record="$state/rule-changes/$fp.json"
 if [[ ! -e "$record" ]]; then
-  diff="$("${git[@]}" diff "$base" "$head" -- "${changed[@]}")" || refuse "git diff failed"
+  diff="$("${git[@]}" diff --src-prefix=a/ --dst-prefix=b/ "$base" "$head" -- "${changed[@]}")" || refuse "git diff failed"
   lines="$(grep -c '^[-+]' <<<"$diff" | tr -d ' ')" || true
   headers="$(grep -c '^\(--- \(a/\|/dev/null\)\|+++ \(b/\|/dev/null\)\)' <<<"$diff" | tr -d ' ')" || true
   mkdir -p "$state/rule-changes" || refuse "could not make $state/rule-changes"
@@ -124,9 +124,9 @@ for other in "$state"/rule-changes/*.json; do
   jq -r --argjson pr "$pr" 'select(.pr == $pr) | "\(.seen // .at) \(.fingerprint)"' "$other" 2>/dev/null \
     || echo "! $other"
 done > "$sightings" || { rm -f "$sightings"; refuse "could not read $state/rule-changes"; }
-if grep -q '^! ' "$sightings"; then
+if unreadable="$(grep -m 1 '^! ' "$sightings")"; then
   rm -f "$sightings"
-  refuse "a record under $state/rule-changes could not be read"
+  refuse "the record ${unreadable#! } could not be read"
 fi
 newest="$(sort -k1,1 -k2,2r "$sightings" | tail -n 1)"
 rm -f "$sightings"

@@ -204,4 +204,18 @@ chmod 0755 "$state/rule-changes"
 [[ $status -eq 1 ]] || fail "a change that could not be recorded was not refused: $status $out"
 pass "a fetch, a head or a record that fails refuses (1)"
 
+pr 10 ".cerebro/security.md=# Ten
+++ a line that looks like a header"
+printf '{not json' > "$state/rule-changes/broken.json"
+git_q -C "$consumer" config diff.noprefix true
+gate 10 "$head"
+git_q -C "$consumer" config --unset diff.noprefix
+[[ $status -eq 1 && "$err" == *"rule-changes/broken.json"* ]] || fail "an unreadable record was not named: $status $err"
+rm "$state/rule-changes/broken.json"
+gate 10 "$head"
+[[ $status -eq 3 && "$out" =~ ^waiting\ ([0-9a-f]{40})$ ]] || fail "pull request 10: $status $out $err"
+jq -e '.lines == 2' "$state/rule-changes/${BASH_REMATCH[1]}.json" >/dev/null \
+  || fail "the count is not the changed lines: $(jq .lines "$state/rule-changes/${BASH_REMATCH[1]}.json")"
+pass "an unreadable record is named, and the count is the changed lines whatever the diff prefixes"
+
 suite_passed

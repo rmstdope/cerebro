@@ -370,6 +370,33 @@ for transition in park_for_ui_decision send_to_ux revise_plan agree_experience; 
 done
 pass "a newer UX decision cancels a pending drawing"
 
+# --- a plan waiting on the navigator: in no queue; approved, its builder's (cb-zeih.7) --------------
+
+for case in 'task|["ux:agreed","planned"]|producer' 'task|["ux:none","planned"]|producer' 'bug|["bugfix"]|bugfixer'; do
+  IFS='|' read -r type labels queue <<<"$case"
+  with_board '[{"id":"cb-x","status":"in_progress","assignee":"Storm","priority":1,"issue_type":"'"$type"'","labels":'"$labels"'}]'
+  apply_route cb-x await_plan_review --if-assignee Storm
+  bd_env bd unclaim cb-x --if-assignee Storm || fail "the plan park's guarded unclaim refused its own claim"
+  got="$(offered_by cb-x)"
+  [[ -z "$got" ]] || fail "a $type whose plan waits on the navigator is offered by [$got]; it is the navigator's"
+  apply_route cb-x approve_plan
+  got="$(offered_by cb-x)"
+  [[ "$got" == "$queue" ]] || fail "a $type whose plan was approved is offered by [$got], not by the $queue queue alone"
+  has_label plan:approved && ! has_label plan:review || fail "approve_plan left $(jq -c '.[0].labels' "$stub/board.json")"
+  apply_route cb-x await_plan_review
+  ! has_label plan:approved || fail "a plan parked again kept an approval of an older plan"
+done
+pass "await_plan_review and approve_plan: the navigator's, then the builder's alone"
+
+for transition in send_to_ux revise_plan; do
+  with_board '[{"id":"cb-x","status":"open","assignee":"","priority":1,"issue_type":"task","labels":["ux:agreed","planned","plan:approved"]}]'
+  apply_route cb-x "$transition"
+  ! has_label plan:approved || fail "$transition back to UX kept the approval of a plan UX is about to change"
+  got="$(offered_by cb-x)"
+  [[ "$got" == "ux" ]] || fail "a $transition of an approved plan is offered by [$got], not by the UX queue alone"
+done
+pass "a bead sent back to UX loses its plan approval"
+
 # --- several transitions in one call: every one's flags; one unknown name refuses them all ----------
 
 if out="$(bd_env bash -c 'source "$1/candidate-label-policy.sh"; route_flags_for unpark send_to_xu; s=$?; echo "${#route_flags[@]}"; exit $s' _ "$scripts" 2>/dev/null)"; then

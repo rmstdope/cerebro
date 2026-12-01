@@ -51,7 +51,7 @@ root="$("$script_dir/consumer-root" --shared)"
 # `candidate-label-policy.sh`, which the scripts that write a route read too (cb-q6yb).
 if ! raw="$(bd --readonly -C "$root" ready --exclude-label "$human_label" \
         --exclude-label "$stale_verdict_label" --exclude-label "$verifier_only_label" \
-        --exclude-label "$bugfix_label" \
+        --exclude-label "$bugfix_label" --exclude-label "$plan_review_label" \
         --exclude-type epic --unassigned --json --brief -n 0)"; then
   echo "assignable-beads: bd ready failed - cannot list the assignable beads" >&2
   exit 1

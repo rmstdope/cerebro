@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+#
+# A builder's plan in front of the navigator before it is built (cb-zeih.7).
+#
+#     plan-review check <id>                 print `build` or `review`
+#     plan-review park <Name> <id>           the builder's: park its plan for the navigator
+#     plan-review approve <id> --shown <file> [--design-file <file>]
+#                                            the navigator's, run by the fleet view
+#
+# `check` answers `review` when `review-needed plan <id>` says a plan review is due and the plan's
+# current wording is not the one the navigator approved (metadata `plan_approved`, the
+# `git hash-object` of the design). Anything else is `build`. A failed read prints nothing.
+#
+# `park` applies the `await_plan_review` hand-off under the builder's own claim, releases it and
+# pushes. A bead with no plan is refused: there would be nothing to review.
+#
+# `approve` approves exactly the wording in `--shown`, the text the navigator read. With
+# `--design-file`, the navigator's amendment replaces the design first, and that is what is approved.
+#
+# Exit: 0 done; 1 a failed read or write, or a bead not waiting for review; 2 usage, or a blank
+# amendment; 4 the plan on the board is not the wording shown, and nothing was written.
+
+set -euo pipefail
+
+usage() {
+  echo "usage: plan-review check <id> | park <Name> <id> | approve <id> --shown <file> [--design-file <file>]" >&2
+  exit 2
+}
+die() { echo "plan-review: $1" >&2; exit 1; }
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$script_dir/candidate-label-policy.sh"
+
+# One bead's JSON object, or exit 1.
+read_bead() {
+  local shown
+  shown="$(bd -C "$root" show "$1" --json)" || die "cannot read bead $1"
+  jq -ce --arg id "$1" '(if type == "array" then .[0] else . end) | select(.id == $id)' <<<"$shown" \
+    || die "bd show $1 did not print the bead"
+}
+design_hash() { jq -j '.design // ""' <<<"$1" | git hash-object --stdin; }
+has_label() { jq -e --arg l "$2" '(.labels // []) | index($l) != null' <<<"$1" >/dev/null; }
+
+[[ $# -ge 1 ]] || usage
+command="$1"; shift
+case "$command" in
+  check) [[ $# -eq 1 && -n "$1" ]] || usage ;;
+  park) [[ $# -eq 2 && -n "$1" && -n "$2" ]] || usage ;;
+  approve)
+    [[ $# -ge 1 && -n "$1" ]] || usage
+    id="$1"; shift
+    shown_file=""; design_file=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --shown) [[ $# -ge 2 ]] || usage; shown_file="$2"; shift 2 ;;
+        --design-file) [[ $# -ge 2 ]] || usage; design_file="$2"; shift 2 ;;
+        *) usage ;;
+      esac
+    done
+    [[ -n "$shown_file" && -r "$shown_file" ]] || usage
+    [[ -z "$design_file" || -r "$design_file" ]] || usage
+    if [[ -n "$design_file" ]] && ! grep -q '[^[:space:]]' "$design_file"; then
+      echo "plan-review: an amendment cannot be blank" >&2
+      exit 2
+    fi ;;
+  *) usage ;;
+esac
+
+root="$("$script_dir/consumer-root" --shared)" || die "cannot find the consumer root"
+
+case "$command" in
+  check)
+    needed="$("$script_dir/review-needed" plan "$1")" || die "cannot tell whether $1's plan needs review"
+    bead="$(read_bead "$1")"
+    if [[ "$needed" != yes ]]; then echo build; exit 0; fi
+    approved="$(jq -r '.metadata.plan_approved // ""' <<<"$bead")"
+    current="$(design_hash "$bead")" || die "cannot hash $1's plan"
+    if [[ -n "$approved" && "$approved" == "$current" ]]; then echo build; else echo review; fi ;;
+
+  park)
+    name="$1"; id="$2"
+    bead="$(read_bead "$id")"
+    jq -e '(.design // "") | test("\\S")' <<<"$bead" >/dev/null || die "$id has no plan to review"
+    route_flags_for await_plan_review
+    bd --actor "$name" -C "$root" update "$id" "${route_flags[@]}" \
+      --set-metadata "paused_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      --append-notes "## Plan waiting for review
+
+$name parked the plan for the navigator to approve or amend in the fleet view." \
+      --if-assignee "$name" || die "could not park $id for $name"
+    bd --actor "$name" -C "$root" unclaim "$id" --if-assignee "$name" || die "could not release $id"
+    # Written already: a failed push is said, not a failed park; the next push carries it.
+    bd -C "$root" dolt push || echo "plan-review: parked $id but could not push the board" >&2
+    echo "parked $id for plan review" ;;
+
+  approve)
+    bead="$(read_bead "$id")"
+    has_label "$bead" "$plan_review_label" || die "$id is not waiting for plan review"
+    jq -e --rawfile shown "$shown_file" '(.design // "") == $shown' <<<"$bead" >/dev/null || {
+      echo "plan-review: $id's plan changed since it was shown" >&2
+      exit 4
+    }
+    if [[ -n "$design_file" ]]; then
+      bd -C "$root" update "$id" --design-file "$design_file" || die "could not write the amendment to $id"
+      bead="$(read_bead "$id")"
+    fi
+    hash="$(design_hash "$bead")" || die "cannot hash $id's plan"
+    route_flags_for approve_plan
+    bd -C "$root" update "$id" "${route_flags[@]}" --set-metadata "plan_approved=$hash" \
+      || die "could not approve $id's plan"
+    bd -C "$root" dolt push || echo "plan-review: approved $id's plan but could not push the board" >&2
+    if [[ -n "$design_file" ]]; then echo "amended and approved $id's plan"; else echo "approved $id's plan"; fi ;;
+esac

@@ -31,7 +31,8 @@
 # finding or a piece that cannot be sent back, nothing written; 4 the epic no longer waits, or its
 # evidence changed since <version>, nothing written; 5 a piece's evidence cannot be reviewed yet,
 # nothing written; 6 a send-back that failed after reopening the pieces its `reopened` lines name,
-# which are pushed; the epic still waits on its review.
+# which are pushed (no lines: a piece it could not reopen could not be read back, so whether it
+# moved is unknown); the epic still waits on its review.
 
 set -euo pipefail
 

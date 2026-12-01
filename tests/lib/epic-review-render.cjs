@@ -231,6 +231,10 @@ async function main() {
     assert.equal(await page.getByRole("button", { name: "Try again" }).count(), 0);
     assert.ok(await page.getByRole("link", { name: "Return to fleet view" }).isVisible());
     await openSendBack();
+    state.sendBackAnswer = [[500, { ok: false, status: 6, reopened: [] }]];
+    await page.getByRole("button", { name: "Send back 2 pieces" }).click();
+    await page.getByRole("heading", { name: "We couldn't tell whether this was saved" }).waitFor();
+    await openSendBack();
     state.sendBackAnswer = [[504, { ok: false, status: "timeout" }]];
     await page.getByRole("button", { name: "Send back 2 pieces" }).click();
     await page.getByRole("heading", { name: "We couldn't tell whether this was saved" }).waitFor();

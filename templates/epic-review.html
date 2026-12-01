@@ -453,7 +453,11 @@ function sendBackSection() {
       if (r.status === 200 && body.ok === true) { drawSentBack(pieces, finding); return; }
     } catch (error) { console.error("Send-back failed:", error); }
     if (body.status === "timeout") { drawUnknown(); return; }
-    if (body.status === 6 && Array.isArray(body.reopened)) { drawPartlySentBack(body.reopened.filter(str)); return; }
+    if (body.status === 6 && Array.isArray(body.reopened)) {
+      const reopened = body.reopened.filter(str);
+      if (reopened.length) drawPartlySentBack(reopened); else drawUnknown();
+      return;
+    }
     const card = el("section", undefined, "card error"), h = el("h3", "The review wasn't sent back");
     h.tabIndex = -1;
     card.append(h, el("p", "Nothing changed. The epic is still open, and no pieces were sent back."),

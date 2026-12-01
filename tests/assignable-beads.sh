@@ -11,13 +11,17 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$repo_root/tests/lib/consumer.sh"
 
-consumer="$(consumer_new repo --link assignable-beads consumer-root candidate-label-policy.jq)"
+consumer="$(consumer_new repo --link assignable-beads consumer-root candidate-label-policy.jq project-conf)"
 stub="$work_dir/stub"
 mkdir -p "$stub"
 cat > "$stub/bd" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_DIR/bd.log"
-[ -f "$STUB_DIR/ready.json" ] && cat "$STUB_DIR/ready.json"
+case " $* " in
+  *" list "*) [ -z "${BD_LIST_EXIT:-}" ] || exit "$BD_LIST_EXIT"
+              [ -f "$STUB_DIR/list.json" ] && cat "$STUB_DIR/list.json" ;;
+  *) [ -f "$STUB_DIR/ready.json" ] && cat "$STUB_DIR/ready.json" ;;
+esac
 exit "${BD_EXIT:-0}"
 STUB
 chmod +x "$stub/bd"
@@ -111,6 +115,73 @@ out="$(run)"
 log="$(cat "$stub/bd.log")"
 [[ "$log" == *"--exclude-label second-look"* ]] || fail "bd is asked to exclude second-look: $log"
 pass "a bead handed back to the verifier is not assignable"
+
+# --- an epic's plan comes before its children (cb-zeih.8) ------------------------------------------
+#
+# Under `plan_review epics` or `all`, an epic none of whose children has started, and whose plan the
+# navigator has not approved, is a producer's plan-only pass; its children wait until it is approved.
+
+declare_plan() { printf 'plan_review %s\n' "$1" > "$consumer/.cerebro/project.conf"; }
+cat > "$stub/ready.json" <<'JSON'
+[{"id":"cb-e.1","priority":1,"labels":["ux:agreed"]},
+ {"id":"cb-f.1","priority":1,"labels":["ux:agreed"]},
+ {"id":"cb-loose","priority":2,"labels":["ux:none"]}]
+JSON
+cat > "$stub/list.json" <<'JSON'
+[{"id":"cb-e","issue_type":"epic","status":"open","priority":1,"updated_at":"t-e","labels":null},
+ {"id":"cb-e.1","issue_type":"task","status":"open","parent":"cb-e","priority":1},
+ {"id":"cb-e.2","issue_type":"task","status":"open","parent":"cb-e","priority":1},
+ {"id":"cb-f","issue_type":"epic","status":"open","priority":2,"metadata":{"plan_approved":"abc"}},
+ {"id":"cb-f.1","issue_type":"task","status":"open","parent":"cb-f","priority":1},
+ {"id":"cb-g","issue_type":"epic","status":"open","priority":2},
+ {"id":"cb-g.1","issue_type":"task","status":"closed","parent":"cb-g"},
+ {"id":"cb-g.2","issue_type":"task","status":"open","parent":"cb-g"},
+ {"id":"cb-h","issue_type":"epic","status":"open","priority":2},
+ {"id":"cb-i","issue_type":"epic","status":"open","priority":2,"labels":["plan:review"]},
+ {"id":"cb-i.1","issue_type":"task","status":"open","parent":"cb-i"},
+ {"id":"cb-j","issue_type":"epic","status":"open","priority":2,"labels":["human"]},
+ {"id":"cb-j.1","issue_type":"task","status":"open","parent":"cb-j"},
+ {"id":"cb-k","issue_type":"epic","status":"open","priority":4},
+ {"id":"cb-k.1","issue_type":"task","status":"open","parent":"cb-k"},
+ {"id":"cb-l","issue_type":"epic","status":"open","priority":2,"assignee":"Storm"},
+ {"id":"cb-l.1","issue_type":"task","status":"open","parent":"cb-l"},
+ {"id":"cb-m","issue_type":"epic","status":"in_progress","priority":2},
+ {"id":"cb-m.1","issue_type":"task","status":"open","parent":"cb-m"}]
+JSON
+for mode in epics all; do
+  declare_plan "$mode"
+  out="$(run)"
+  [[ "$(jq -c '[.[] | [.id, .priority, .updated_at]]' <<<"$out")" == '[["cb-e",1,"t-e"],["cb-f.1",1,null],["cb-loose",2,null]]' ]] \
+    || fail "under plan_review $mode an unplanned epic is offered and its children held, got $out"
+  [[ "$(cat "$stub/bd.log")" == *"list --all --json -n 0"* ]] || fail "the whole board is read under $mode: $(cat "$stub/bd.log")"
+done
+pass "an epic whose plan is unapproved is a producer's, and its children wait for the plan"
+pass "an approved, started, childless, parked, held, unranked or taken epic is not offered"
+
+for mode in none ""; do
+  declare_plan "$mode"
+  [[ -n "$mode" ]] || rm -f "$consumer/.cerebro/project.conf"
+  out="$(run)"
+  [[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-e.1","cb-f.1","cb-loose"]' ]] \
+    || fail "without an epic plan review (${mode:-unset}) the queue is unchanged, got $out"
+  [[ "$(cat "$stub/bd.log")" != *" list "* ]] || fail "no board read without an epic plan review"
+done
+pass "without an epic plan review the queue is today's"
+
+declare_plan epics
+status=0
+out="$(BD_LIST_EXIT=1 run 2>/dev/null)" || status=$?
+[[ $status -eq 1 && -z "$out" ]] || fail "a failed board read is exit 1 with nothing on stdout, got $status: $out"
+pass "a failed board read under an epic plan review is exit 1"
+
+# A real board carries every bead's design and notes: megabytes, past any argument limit, so the
+# board may never reach jq as an argument.
+jq -c '.[0].design = ("x" * 2097152)' "$stub/list.json" > "$stub/list.big" && mv "$stub/list.big" "$stub/list.json"
+out="$(run)" || fail "a board over 2 MB is read, got exit $?"
+[[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-e","cb-f.1","cb-loose"]' ]] \
+  || fail "a board over 2 MB gives the same queue, got $out"
+pass "a board of any size is read"
+rm -f "$consumer/.cerebro/project.conf" "$stub/list.json"
 
 # --- retired and unknown roles are usage errors --------------------------------------------------
 

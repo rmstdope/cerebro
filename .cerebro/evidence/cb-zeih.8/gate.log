@@ -1,0 +1,405 @@
+$ bash tests/gate
+at be3ec52e29974b86b54a0d4ea8924581602e4eaa
+exit 1
+
+... 1238 earlier lines not kept
+test main_tests::a_start_the_navigator_asked_for_says_navigator ... ok
+test main_tests::a_tidy_answer_writes_one_tidy_line ... ok
+test main_tests::a_ux_agent_with_nothing_to_take_is_not_started ... ok
+test main_tests::a_stuck_row_is_logged_once ... ok
+test main_tests::a_start_the_trigger_decided_names_the_trigger_that_fired ... ok
+test main_tests::a_stuck_implementer_is_resumed_and_never_ended ... ok
+test main_tests::a_state_file_naming_a_bead_ends_the_handover_without_giving_it_back ... ok
+test main_tests::a_standby_ux_agent_whose_buffer_is_short_is_started ... ok
+test main_tests::an_ended_pass_hands_its_tree_to_release_bead ... ok
+test main_tests::a_stuck_row_is_resumed_once_and_then_ended ... ok
+test main_tests::a_standby_moira_whose_issue_moved_is_started ... ok
+test main_tests::a_stop_flag_retires_at_once_and_clears_itself ... ok
+test main_tests::copy_writer_emits_one_osc52_clipboard_sequence ... ok
+test main_tests::a_view_ending_a_pass_never_draws_it_as_up ... ok
+test main_tests::dispatch_sends_a_write_and_reports_an_undeliverable_one ... ok
+test main_tests::an_orphaned_handover_of_a_planning_role_is_given_back ... ok
+test main_tests::an_empty_board_forgets_what_it_told ... ok
+test main_tests::a_two_hour_mark_types_the_sweep_line_into_an_idle_cerebro ... ok
+test main_tests::approving_a_rule_change_writes_the_decision ... ok
+test main_tests::any_other_key_cancels_a_sweep_and_is_consumed ... ok
+test main_tests::enter_in_the_list_logs_the_give_and_sends_the_write ... ok
+test main_tests::any_key_but_y_cancels_a_kill_silently ... ok
+test main_tests::an_evaluation_records_what_the_trigger_read ... ok
+test main_tests::an_orphaned_handover_is_given_back_after_its_grace ... ok
+test main_tests::a_start_given_a_bead_passes_it_to_the_launcher ... ok
+test main_tests::an_unanswered_qa_question_ends_the_pass_and_only_qa ... ok
+test main_tests::forge_starts_on_its_floor_alone ... ok
+test main_tests::f_is_a_toggle ... ok
+test main_tests::g_re_runs_the_sweeps_and_a_held_key_asks_once ... ok
+test main_tests::g_re_asks_gh_and_a_held_key_asks_once ... ok
+test main_tests::g_asks_the_health_reader ... ok
+test main_tests::finish_and_resume_from_the_web_say_which_way_rather_than_toggle ... ok
+test main_tests::ending_and_retiring_are_both_written_down ... ok
+test main_tests::forge_starts_on_a_declared_cadence ... ok
+test main_tests::an_idle_cerebro_is_told_once ... ok
+test main_tests::missing_launcher_variables_are_named_in_a_fixed_order ... ok
+test main_tests::no_work_snapshot_starts_nothing ... ok
+test main_tests::keys_use_the_focused_pane_viewport ... ok
+test main_tests::pressing_s_drops_the_pinned_bead ... ok
+test main_tests::pressing_s_drops_the_pinned_health_report ... ok
+test main_tests::q_and_ctrl_c_still_quit_when_no_session_holds_the_keyboard ... ok
+test main_tests::k_on_a_live_session_disarms_it_too ... ok
+test main_tests::an_exit_is_written_for_an_ending_this_view_did_not_cause ... ok
+test main_tests::k_asks_before_it_kills ... ok
+test main_tests::k_on_a_starting_row_disarms_kills_and_gives_back ... ok
+test main_tests::refresh_all_re_reads_only_a_pinned_bead ... ok
+test main_tests::retiring_a_standby_implementer_disarms_it ... ok
+test main_tests::record_start_records_every_start_shape ... ok
+test main_tests::spaced_roles_covers_every_board_backed_role ... ok
+test main_tests::ctrl_c_and_esc_are_refused_the_same_way ... ok
+test main_tests::start_due_does_not_restart_a_name_started_this_tick ... ok
+test main_tests::quitting_over_a_live_agent_is_refused_and_any_key_returns ... ok
+test main_tests::four_standby_builders_and_one_bead_start_one ... ok
+test main_tests::terminal_is_restored_after_draw_and_event_errors ... ok
+test main_tests::four_standby_builders_and_four_beads_start_four ... ok
+test main_tests::f4_opens_team_decisions_over_a_live_session_and_d_stays_the_agents ... ok
+test main_tests::k_straight_after_s_on_a_standby_row_kills_the_session_it_started ... ok
+test main_tests::the_plan_review_page_owns_the_keyboard ... ok
+test main_tests::the_review_keys_approve_on_yes_and_send_a_comment_on_f2 ... ok
+test main_tests::an_ended_session_scrolls_instead_of_typing ... ok
+test main_tests::pressing_s_clears_the_backoff ... ok
+test main_tests::the_evaluation_line_names_no_headroom ... ok
+test main_tests::the_session_offset_is_clamped_like_the_other_two ... ok
+test main_tests::the_startup_line_names_both_halves ... ok
+test main_tests::the_two_nudges_move_in_the_directions_emacs_moves_them ... ok
+test main_tests::the_view_stops_after_five_starts_that_produced_no_pass ... ok
+test main_tests::s_on_an_implementer_with_a_stale_flag_clears_it_and_says_so ... ok
+test main_tests::the_web_cannot_name_an_agent_the_fleet_does_not_have ... ok
+test main_tests::s_starts_the_selected_agent_and_says_so ... ok
+test main_tests::s_arms_the_name_it_starts ... ok
+test main_tests::the_declared_multiple_reaches_the_ux_trigger ... ok
+test main_tests::the_worker_answers_off_the_ui_thread ... ok
+test main_tests::u_puts_the_last_priority_back_once ... ok
+test main_tests::work_reader_never_blocks_terminal_events ... ok
+test main_tests::start_due_carries_out_the_start_decision ... ok
+test main_tests::x_asks_before_it_writes ... ok
+test main_tests::x_from_fleet_focus_acts_on_the_work_cursor ... ok
+test main_tests::x_on_a_finding_asks_for_a_write_rather_than_running_one ... ok
+test main_tests::x_with_no_finding_does_nothing ... ok
+test main_tests::two_ux_agents_are_given_two_different_beads ... ok
+test main_tests::the_roster_declaration_starts_one_half_and_arms_the_other ... ok
+test main_tests::the_roster_arms_the_standby_half_and_logs_nothing_for_the_other ... ok
+test main_tests::the_same_set_is_repeated_after_ten_minutes ... ok
+test main_tests::the_views_own_give_back_does_not_restart_the_ux_agent_on_the_same_bead ... ok
+test main_tests::the_web_starts_the_agent_it_names_not_the_one_the_view_has_selected ... ok
+test main_tests::two_ux_agents_are_not_started_in_the_same_breath ... ok
+test main_tests::tab_out_of_a_pinned_bead_reaches_fleet_and_drops_it ... ok
+test main_tests::an_abnormal_exit_carries_the_last_line_of_its_own_screen ... ok
+test main_tests::f1_f2_f3_leave_a_focused_live_session_and_never_reach_the_child ... ok
+test main_tests::tabs_stay_in_a_focused_live_session ... ok
+test main_tests::a_view_that_takes_charge_on_a_retry_arms_the_roster_declaration ... ok
+test main_tests::four_builders_are_given_four_different_beads ... ok
+test main_tests::the_declaration_is_performed_once_and_forfeited_to_another_owner ... ok
+test main_tests::page_keys_scroll_a_live_session_and_the_next_key_returns_to_it ... ok
+test main_tests::a_released_lease_is_bindable_by_a_successor ... ok
+
+test result: ok. 189 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.21s
+
+     Running tests/command_runner.rs (target/debug/deps/command_runner-97f9a84b8be7cd54)
+
+running 7 tests
+test a_program_that_does_not_exist_is_a_spawn_failure ... ok
+test stdout_is_returned_as_raw_bytes ... ok
+test arguments_and_the_working_directory_reach_the_child ... ok
+test a_timed_out_child_names_its_arguments ... ok
+test a_non_zero_exit_carries_status_and_stderr ... ok
+test both_pipes_are_drained_while_the_child_runs ... ok
+test a_child_that_never_returns_is_killed_and_reaped ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+
+     Running tests/item_adjacency.rs (target/debug/deps/item_adjacency-623cf86bc39ed7ee)
+
+running 10 tests
+test allows_rewording_a_doc_block_in_place ... ok
+test reports_metadata_reparented_by_an_insertion ... ok
+test reports_metadata_reparented_by_a_deletion ... ok
+test keeps_metadata_with_its_existing_item_when_an_item_is_inserted ... ok
+test recognizes_generic_implementations_fields_and_variants ... ok
+test reports_metadata_changed_on_the_first_of_repeated_inherent_implementations ... ok
+test distinguishes_same_named_methods_in_separate_implementations ... ok
+test reports_metadata_changes_for_generic_implementations_fields_variants_unions_and_uses ... ok
+test allows_inserting_or_removing_a_distinct_repeated_implementation ... ok
+test current_rust_diff_keeps_metadata_with_its_existing_items ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/lifecycle_files.rs (target/debug/deps/lifecycle_files-deacee961b4ce3fb)
+
+running 8 tests
+test clearing_a_flag_that_is_not_there_is_success ... ok
+test deleting_a_state_file_that_is_not_there_is_success ... ok
+test a_state_file_is_deleted_when_it_is_there ... ok
+test a_stop_flag_is_an_empty_file_under_the_shared_root ... ok
+test a_handover_file_is_read_with_its_age ... ok
+test the_state_file_path_is_the_one_the_readers_use ... ok
+test a_given_handover_is_read_by_its_second_line ... ok
+test worktree_records_are_read_sorted_with_owner_and_age ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reader_contracts.rs (target/debug/deps/reader_contracts-c89fce16cc20d5fd)
+
+running 5 tests
+test labels_match_the_policy ... ok
+test real_roster_output_feeds_fleet_derivation ... ok
+test real_fleet_history_output_feeds_the_history_line ... ok
+test real_fleet_history_output_names_the_fields_history_row_reads ... ok
+test real_fleet_health_output_matches_the_health_struct ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.88s
+
+     Running tests/supervisor_lease.rs (target/debug/deps/supervisor_lease-11c0d3ee221b7c16)
+
+running 6 tests
+test a_bound_port_with_no_record_is_a_lock_error_never_permission ... ok
+test a_malformed_record_is_a_lock_error_too ... ok
+test an_identity_round_trips_through_the_record ... ok
+test a_record_from_another_checkout_is_a_collision_not_a_takeover ... ok
+test a_stale_record_is_overwritten_by_a_successful_bind ... ok
+test one_owner_at_a_time_and_the_record_names_it ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/cerebro_web-4d70b95ff588db93)
+
+running 18 tests
+test plans::tests::two_sends_from_one_console_stage_two_files ... ok
+test time::tests::activity_of_tool_classifies_bash_commands ... ok
+test tests::event_changes_ignore_a_freshness_timestamp_refresh ... ok
+test tests::event_changes_emit_only_when_a_snapshot_changes ... ok
+test time::tests::a_marker_quoted_in_a_tool_result_names_nobody ... ok
+test time::tests::marks_skip_what_does_not_parse ... ok
+test time::tests::an_interval_ends_at_the_session_end ... ok
+test time::tests::clips_to_the_period ... ok
+test time::tests::time_before_the_first_transcript_is_undetailed_before ... ok
+test time::tests::an_open_interval_runs_to_now ... ok
+test time::tests::activities_divide_working_time_by_transcript_segments ... ok
+test time::tests::parse_transcript_names_the_agent_from_the_marker ... ok
+test time::tests::asking_without_phase_takes_the_last_working_phase ... ok
+test time::tests::role_comes_from_the_session_start ... ok
+test time::tests::counts_working_and_asking_per_role_agent_phase ... ok
+test time::tests::an_unreadable_transcript_dir_is_an_error ... ok
+test time::tests::the_cache_reparses_a_changed_file_and_forgets_a_gone_one ... ok
+test time::tests::read_records_keeps_the_larger_copy_of_a_session ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/cerebro_web-78791382b7c863cc)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/plans.rs (target/debug/deps/plans-a80a9fb2854f70c2)
+
+running 6 tests
+test the_plans_waiting_are_what_plan_review_lists ... ok
+test one_plan_is_what_plan_review_reads_and_a_failure_says_why ... ok
+test a_list_that_cannot_be_read_is_a_failure_never_an_empty_list ... ok
+test only_this_console_may_decide_a_plan_and_only_about_plain_names ... ok
+test critical_choices_approval_and_send_back_run_plan_review ... ok
+test a_changed_plan_is_a_conflict_a_blank_note_a_bad_request_and_a_refusal_a_failure ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/service.rs (target/debug/deps/service-8145079d5ff4a8fa)
+
+running 48 tests
+test a_bead_is_served_whole ... ok
+test a_bead_id_is_a_plain_name ... ok
+test a_bead_that_cannot_be_read_is_a_failure_with_its_reason ... ok
+test a_priority_is_written_and_pushed_as_the_fleet_view_writes_it ... ok
+test a_priority_bd_refuses_is_a_failure_and_one_it_cannot_push_says_so ... ok
+test a_slow_read_does_not_hold_up_other_requests ... ok
+test a_session_name_cannot_leave_the_sessions_directory ... ok
+test a_view_that_publishes_nothing_hosted_offers_what_an_unhosted_row_gets ... ok
+test a_fleet_view_held_up_past_its_refresh_still_holds_its_standby_agents ... ok
+test event_stream_emits_a_named_event_when_a_snapshot_changes ... ok
+test event_stream_is_available_only_through_a_read_request ... ok
+test failed_initial_snapshots_are_unavailable_not_empty ... ok
+test event_streams_share_their_reads ... ok
+test fleet_and_health_snapshots_return_typed_fresh_values ... ok
+test fresh_snapshots_publish_their_update_time ... ok
+test health_is_available_only_through_a_read_request ... ok
+test only_this_console_may_rank_a_plain_bead_within_p0_to_p4 ... ok
+test an_unknown_api_path_is_not_found_rather_than_the_application_shell ... ok
+test public_listener_addresses_are_rejected ... ok
+test browser_paths_fall_back_to_the_application_shell ... ok
+test a_publication_that_cannot_be_read_is_a_fault_not_an_unsupervised_checkout ... ok
+test a_bead_the_fleet_view_handed_is_shown_until_the_state_file_names_one ... ok
+test a_dead_agent_the_fleet_view_holds_on_standby_is_reported_standby ... ok
+test an_agent_whose_stop_flag_is_set_is_reported_finishing ... ok
+test a_reader_of_a_replaced_log_starts_again ... ok
+test a_reader_that_has_caught_up_gets_only_what_was_appended ... ok
+test a_publication_naming_a_log_elsewhere_is_refused ... ok
+test an_action_is_done_by_the_supervising_fleet_view_and_its_answer_returned ... ok
+test requests_during_a_read_share_it ... ok
+test a_missing_or_abandoned_session_is_absent ... ok
+test time_refuses_an_unknown_period ... ok
+test each_row_carries_the_offers_the_fleet_view_would_carry_out ... ok
+test an_unreadable_publication_is_a_failure_not_an_absence ... ok
+test a_session_nobody_hosts_cannot_be_typed_into ... ok
+test only_this_console_may_act_and_only_as_it_knows_how ... ok
+test only_this_console_may_type ... ok
+test a_published_session_log_is_served_from_the_start ... ok
+test work_snapshot_is_available_through_a_read_request ... ok
+test a_chunk_never_splits_a_character ... ok
+test the_console_says_whether_a_fleet_view_takes_its_actions ... ok
+test typing_a_session_refuses_is_a_failure ... ok
+test what_the_browser_types_reaches_the_session ... ok
+test with_no_supervising_fleet_view_nothing_is_done ... ok
+test without_a_live_fleet_view_nobody_is_on_standby ... ok
+test time_with_no_records_is_an_empty_report ... ok
+test time_leaves_out_what_fleet_history_reads_as_a_dead_session ... ok
+test time_reports_a_fixture_consumer ... ok
+test time_with_a_broken_or_unreadable_log_is_a_502 ... ok
+
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.16s
+
+== web console UI ==
+-- install (frozen lockfile)
+Already up to date
+Done in 227ms using pnpm v11.24.0
+-- type-check
+-- browser
+-- ux-snap
+ok - no target is a usage error
+ok - a missing file is a usage error naming it
+ok - a width that is not a number is a usage error
+ok - no Playwright under an explicit directory is exit 1, naming it, and installs nothing
+ok - a clean drawing gives a PNG per width, each named in the report
+ok - a clean drawing reports ok at 1280 and at 390
+ok - a 700px element overflows at 390, named, and not at 1280
+ok - a missing image is reported once, not again as a console error
+ok - console.error and an uncaught exception are both reported
+ok - a URL is rendered as given, and the summary counts renders and findings
+ok - a file named with % and # renders, and so does the target after it
+ok - a target that does not load says no PNG and load failed, and writes none
+ok - a page with no viewport meta overflows a phone, and not a desktop
+ok - a relative CEREBRO_UX_SNAP_MODULES resolves
+ok - a tabbed page gives a render and a PNG per tab, and a finding is on its own tab
+ux-snap-render: green
+-- ux-sheet
+ok - a page opens on A, not on the recommended option
+ok - a clicked tab is the one drawing on screen, whatever the drawing's own rules say
+ok - the arrow keys move between tabs, wrap, and carry the focus
+ok - the arrows work with nothing focused, and a drawing's own controls keep theirs
+ok - a reload goes back to A
+ok - four long tabs on a phone scroll sideways, whole and on one line, with a faded edge where there are more
+ok - the kept copy opens on the agreed option, its tab scrolled into view
+ok - no script error
+ux-sheet-render: green
+-- evidence page
+/Users/henrikku/repos/cerebro/.cerebro/worktrees/cb-zeih.8/tests/evidence-page-render: all assertions passed
+-- build cerebro-web
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+-- browser suite
+smoke-port: CEREBRO_PORT_BASE=7320
+[WebServer]     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+
+[WebServer]      Running `target/debug/cerebro-web`
+
+
+Running 89 tests using 9 workers
+
+[1/89] tests/console.spec.ts:77:1 › offers the lines a full-screen CLI scrolled away above its screen
+[2/89] tests/console.spec.ts:46:1 › shows a running agent's session and follows new output at the bottom
+[3/89] tests/console.spec.ts:3:1 › loads data and requests the event stream through Vite
+[4/89] tests/console.spec.ts:132:1 › draws history in the colours the CLI used
+[5/89] tests/console.spec.ts:107:1 › keeps the last 10,000 lines of history, quickly
+[6/89] tests/console.spec.ts:89:1 › follows new history at the bottom and leaves a reader scrolled back where they are
+[7/89] tests/console.spec.ts:115:1 › holds a reader's place in history while the oldest lines are dropped
+[8/89] tests/console.spec.ts:55:1 › keeps a scrolled-back session where the reader left it
+[9/89] tests/console.spec.ts:70:1 › draws the session at the size its log last set
+[10/89] tests/console.spec.ts:140:1 › keeps history out of the way of a CLI on the normal screen
+[11/89] tests/console.spec.ts:147:1 › starts history afresh with a new log
+[12/89] tests/console.spec.ts:173:1 › does not offer a session for a dead agent
+[13/89] tests/console.spec.ts:185:1 › draws an up agent green and names the bead it was handed, as the fleet view does
+[14/89] tests/console.spec.ts:228:1 › opens on the agent that is asking, and says so above the page
+[15/89] tests/console.spec.ts:201:1 › tells a standby agent from a dead one in the offline list
+[16/89] tests/console.spec.ts:247:1 › the page says a bead needs you from the board's flag, not its labels
+[17/89] tests/console.spec.ts:264:1 › the Follow switch tells whether the session follows, and turning it on returns to the bottom
+[18/89] tests/console.spec.ts:279:1 › Follow stays on while a session larger than the pane loads and resizes
+[19/89] tests/console.spec.ts:287:1 › a screen taller than the pane is drawn small enough to show all of it
+[20/89] tests/console.spec.ts:297:1 › the session's box is the size of its screen, and follows it when the pty resizes
+[21/89] tests/console.spec.ts:319:1 › the Follow switch reads and sets xterm's own scrollback on the normal screen
+[22/89] tests/console.spec.ts:344:1 › Follow off holds even before the session has any scrollback
+[23/89] tests/console.spec.ts:358:1 › switches between the dark and light themes and remembers the choice
+[24/89] tests/console.spec.ts:371:1 › groups the board by epic, filters it, and opens a bead
+[25/89] tests/console.spec.ts:416:1 › a click on a card selects it, and a second click opens it
+[26/89] tests/console.spec.ts:433:1 › the arrow keys move around the board and Enter opens the card
+[27/89] tests/console.spec.ts:472:1 › an open bead shows everything bd holds about it, a tab per text
+[28/89] tests/console.spec.ts:510:1 › a bead whose details cannot be read says so
+[29/89] tests/console.spec.ts:519:1 › an answer that is not a bead is a failure, not an empty bead
+[30/89] tests/console.spec.ts:527:1 › a digit ranks the chosen bead, and the board shows it
+[31/89] tests/console.spec.ts:549:1 › a ranking bd refuses is said in red
+[32/89] tests/console.spec.ts:560:1 › the arrow keys move through the fleet list, and the session follows
+[33/89] tests/console.spec.ts:604:1 › a small screen's box still has room for its name and its controls
+[34/89] tests/console.spec.ts:618:1 › a session that goes away says so over its last screen
+[35/89] tests/console.spec.ts:633:1 › text on a screen whose CLI asked for the mouse can still be selected
+[36/89] tests/console.spec.ts:646:1 › what is typed into a focused session goes to its agent, in order
+[37/89] tests/console.spec.ts:667:1 › typing into a session scrolled back returns it to the bottom
+[38/89] tests/console.spec.ts:683:1 › what the screen answers the CLI's queries is not typed into the agent
+[39/89] tests/console.spec.ts:701:1 › a long paste is typed in pieces, in order, and what is refused says so
+[40/89] tests/console.spec.ts:729:1 › a paste whose piece is refused sends none of the rest of it
+[41/89] tests/console.spec.ts:750:1 › what is typed while a refused paste is still going out goes with the paste's rest
+[42/89] tests/console.spec.ts:800:1 › the action bar asks the supervising fleet view, and says what it answered
+[43/89] tests/console.spec.ts:809:1 › a kill asks first, names the bead, and y confirms it
+[44/89] tests/console.spec.ts:824:1 › a cancelled kill asks nothing of the fleet view
+[45/89] tests/console.spec.ts:837:1 › keys typed into a session are the session's, not the page's
+[46/89] tests/console.spec.ts:853:1 › ⌘K finds any action on any agent
+[47/89] tests/console.spec.ts:870:1 › a row shows exactly the offers the fleet view sent, in its order and with today's labels
+[48/89] tests/console.spec.ts:876:1 › a standby agent the fleet view already hosts is killed, not disarmed
+[49/89] tests/console.spec.ts:890:1 › a starting row can finish after this pass beside stopping its start
+[50/89] tests/console.spec.ts:896:1 › a row the fleet view would do nothing to has no buttons, and the page works out none of its own
+[51/89] tests/console.spec.ts:907:1 › the palette lists exactly the buttons each row shows
+[52/89] tests/console.spec.ts:917:1 › with no fleet view supervising, nothing can be done and the page says why
+[53/89] tests/console.spec.ts:929:1 › an agent that will finish after this pass says so and can be kept going
+[54/89] tests/console.spec.ts:939:1 › an agent that is not running can be started
+[55/89] tests/console.spec.ts:947:1 › a supervision answer that could not be read is asked again
+[56/89] tests/plans.spec.ts:61:1 › the waiting plans are listed from Work, with the plan's children, age and status
+[57/89] tests/plans.spec.ts:72:1 › an empty list says so, and an unreadable one is never shown as empty
+[58/89] tests/plans.spec.ts:102:1 › critical choices are saved before approval, and stay saved when the plan is reopened
+[59/89] tests/plans.spec.ts:84:1 › a plan reads children first, then approach, risks and guides; Back to fleet and browser back return to the row
+[60/89] tests/plans.spec.ts:120:1 › a failed save keeps the choices on the page and offers to try again
+[61/89] tests/plans.spec.ts:133:1 › approval is confirmed first, then the team is back on the list with the plan gone
+[62/89] tests/plans.spec.ts:165:1 › a plan that changes while open blocks approval until it is reloaded
+[63/89] tests/plans.spec.ts:154:1 › an approval that cannot be confirmed shows no success
+[64/89] tests/plans.spec.ts:188:1 › a plan is sent back only with a note, and a failed send keeps it
+[65/89] tests/plans.spec.ts:211:1 › leaving with unsaved choices asks first, by button, tab or browser back
+[66/89] tests/plans.spec.ts:242:1 › loading, unreadable, childless and sparse plans each say what they are
+[67/89] tests/plans.spec.ts:268:1 › on a narrow screen a long plan is one column that scrolls, never sideways
+[68/89] tests/time-system.spec.ts:98:1 › shows a fixture consumer's time without asking until Waiting on you is ticked
+tests/time-system.spec.ts:98:1 › shows a fixture consumer's time without asking until Waiting on you is ticked
+
+
+[69/89] tests/time.spec.ts:71:1 › opens the Time tab and draws one tile per role sized by time
+[70/89] tests/time.spec.ts:85:1 › leaves out the time waiting on you until it is ticked, and remembers the choice
+[71/89] tests/time.spec.ts:113:1 › leaves the waiting bars out of the narrow list until ticked
+[72/89] tests/time.spec.ts:125:1 › clicks down to an agent's phases and back by the path
+[73/89] tests/time.spec.ts:146:1 › shows the waiting band and the pointing box
+[74/89] tests/time.spec.ts:167:1 › notes a period before full detail
+[75/89] tests/time.spec.ts:180:1 › says when nothing ran in the period
+[76/89] tests/time.spec.ts:193:1 › keeps the tiles and says when a read fails
+[77/89] tests/time.spec.ts:204:1 › says a failed first read without a time and draws nothing
+[78/89] tests/time.spec.ts:217:3 › says the service needs a restart when it answers with the page
+[79/89] tests/time.spec.ts:217:3 › says the service needs a restart when it has no such endpoint
+[80/89] tests/time.spec.ts:225:1 › gathers small tiles into Other
+[81/89] tests/time.spec.ts:240:1 › shows a list of bars below 600 px
+[82/89] tests/time.spec.ts:254:1 › moves between tiles with the keyboard
+[83/89] tests/time.spec.ts:270:1 › the arrows and Enter still move the tiles from the focused checkbox
+[84/89] tests/time.spec.ts:283:1 › says when a period holds nothing but time waiting on you
+[85/89] tests/time.spec.ts:299:1 › a role's pointing box counts only the agents it shows
+[86/89] tests/time.spec.ts:307:1 › remembers the period and the level across a reload
+[87/89] tests/time.spec.ts:320:1 › updates every minute without moving the reader
+[88/89] tests/time.spec.ts:336:1 › Enter on a focused period or path control does that control's work
+[89/89] tests/time.spec.ts:351:1 › pulses grey tiles while the first read runs, and keeps the old ones while a new period loads
+  89 passed (15.5s)
+gate: RED

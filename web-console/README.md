@@ -27,6 +27,17 @@ stays text) and the raw JSON, with the arrow keys moving between tabs. It is rea
 when `bd` fails). An agent that is asking, or
 a bead waiting for human input, is named in a banner above both tabs.
 
+**Work → Plans to review** (`#plans`, cb-zeih.8) lists the epic plans waiting for the navigator,
+read through `GET /api/plans` (`scripts/plan-review epics`). **Review plan** opens one at
+`#plans/<id>` (`GET /api/plans/<id>`, `plan-review epic`, read again every 15 seconds): its children
+in order with a **Critical** box each, then the approach, shared risks and guides changing. Three
+writes, each with the console's header and naming the plan's `hash`, so a plan changed since it was
+read answers `409` and the page asks for a reload: `POST /api/plans/<id>/critical`
+(`{"hash":…,"critical":["<child>"]}`, labelling exactly those children `review:navigator`),
+`POST /api/plans/<id>/approve` (`{"hash":…}`) and `POST /api/plans/<id>/send-back`
+(`{"hash":…,"note":…}`, the note staged under `.cerebro/state/plan-review/` for the script). An
+unreadable list or plan is a `502`, never an empty answer.
+
 **Time** shows where the fleet's time went, as tiles whose area is time. They show all roles first, then a
 role's agents, then an agent's phases, and each phase lists what the agent was doing in it. The
 path above the tiles goes back up, and so do `Esc` and `Backspace`. The arrow keys move the

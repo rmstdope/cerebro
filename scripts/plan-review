@@ -6,6 +6,32 @@
 #     plan-review park <Name> <id>           the builder's: park its plan for the navigator
 #     plan-review approve <id> --shown <file> [--design-file <file>]
 #                                            the navigator's, run by the fleet view
+#     plan-review approve <id> --hash <hash> the navigator's, run by the web console (cb-zeih.8)
+#
+# An epic's overview plan (cb-zeih.8), the web console's Plans to review:
+#
+#     plan-review epics                      the epic plans waiting, a JSON array
+#     plan-review epic <id>                  one epic's plan, parsed, as JSON
+#     plan-review critical <id> --hash <hash> [<child>...]
+#                                            mark exactly these listed children critical
+#     plan-review send-back <id> --hash <hash> --note-file <file>
+#                                            send the plan back to a producer with a required note
+#
+# An epic's plan is its `design` under four `##` headings: `Children and order` (one numbered line
+# per child, `1. <child id> — <note>`, in the order they are built), `Approach`, `Shared risks` and
+# `Guides changing`. A section that is blank, is `None` or `None yet` alone, or begins with either
+# followed by `.`, `:` or `;`, is empty. `park` refuses an epic plan missing a heading or listing a
+# bead that is not one of the epic's children. This script is the one parser of that format; the
+# web console serves what `epic` prints.
+#
+# `epics` prints `[{id, title, children, since}]`: `children` is how many the plan lists, `since` the
+# park's `paused_at`. `epic` prints `{id, title, hash, waiting, children: [{id, title, note,
+# critical}], approach, risks, guides}`, where `hash` is the hash `--hash` must name and `critical` is
+# the child carrying `review:navigator`. `critical` adds that label to the children named and removes
+# it from the plan's other children. `approve` of an epic refuses a plan listing no children and
+# records metadata `plan_critical`, the listed children carrying the label, beside `plan_approved`.
+# `send-back` applies `request_plan_changes` and appends the note under `## Plan changes requested`,
+# so the epic is a producer's again.
 #
 # `check` answers `review` when `review-needed plan <id>` says a plan review is due and the plan's
 # current wording is not the one the navigator approved (metadata `plan_approved`, the
@@ -17,13 +43,15 @@
 # `approve` approves exactly the wording in `--shown`, the text the navigator read. With
 # `--design-file`, the navigator's amendment replaces the design first, and that is what is approved.
 #
-# Exit: 0 done; 1 a failed read or write, or a bead not waiting for review; 2 usage, or a blank
-# amendment; 4 the plan on the board is not the wording shown, and nothing was written.
+# Exit: 0 done; 1 a failed read or write, a bead not waiting for review, or a bead the plan does not
+# list; 2 usage, or a blank amendment or note; 4 the plan on the board is not the wording shown (or
+# hashed), and nothing was written.
 
 set -euo pipefail
 
 usage() {
-  echo "usage: plan-review check <id> | park <Name> <id> | approve <id> --shown <file> [--design-file <file>]" >&2
+  echo "usage: plan-review check <id> | park <Name> <id> | approve <id> (--shown <file> [--design-file <file>] | --hash <hash>)" >&2
+  echo "       plan-review epics | epic <id> | critical <id> --hash <hash> [<child>...] | send-back <id> --hash <hash> --note-file <file>" >&2
   exit 2
 }
 die() { echo "plan-review: $1" >&2; exit 1; }
@@ -40,24 +68,78 @@ read_bead() {
 }
 design_hash() { jq -j '.design // ""' <<<"$1" | git hash-object --stdin; }
 has_label() { jq -e --arg l "$2" '(.labels // []) | index($l) != null' <<<"$1" >/dev/null; }
+critical_label="review:navigator"
+epic_headings=("Children and order" "Approach" "Shared risks" "Guides changing")
+
+# The epic plan's parser: a bead's JSON in, `{sections: {<heading>: <text>}, listed: [{id, note}]}`
+# out. A heading not written is absent from `sections`; an empty section (as above; prose such as
+# `None of …` is kept) is "".
+epic_parse() {
+  jq -c '
+    def trim: sub("^\\s+"; "") | sub("\\s+$"; "");
+    ((.design // "") | split("\n")
+      | reduce .[] as $line ({at: null, s: {}};
+          if ($line | test("^## ")) then .at = ($line | sub("^## +"; "") | trim) | .s[.at] = []
+          elif .at != null then .s[.at] += [$line] else . end)
+      | .s | map_values(join("\n") | trim | if test("^None( yet)?\\s*([.:;]|$)") then "" else . end)) as $s
+    | {sections: $s,
+       listed: [ ($s["Children and order"] // "") | split("\n")[]
+                 | capture("^\\s*[0-9]+[.)]\\s+`?(?<id>[^\\s`:,]+)`?[:,]?\\s*(?<note>.*)$")
+                 | .note |= (sub("^(—|–|-)\\s*"; "") | trim) ]}' <<<"$1"
+}
+# The epic's children on the board, `[{id, title, labels}]`, or exit 1.
+read_children() {
+  local listed
+  listed="$(bd --readonly -C "$root" list --parent "$1" --all --json -n 0)" || die "cannot read $1's children"
+  jq -ce 'if type == "array" then map({id, title, labels: (.labels // [])}) else error end' <<<"$listed" \
+    || die "bd list did not print $1's children"
+}
+is_epic() { jq -e '.issue_type == "epic"' <<<"$1" >/dev/null; }
+# Exit 4 unless the bead's design hashes to $2.
+same_plan() {
+  local current
+  current="$(design_hash "$1")" || die "cannot hash the plan"
+  if [[ "$current" != "$2" ]]; then
+    echo "plan-review: the plan changed since it was shown" >&2
+    exit 4
+  fi
+}
 
 [[ $# -ge 1 ]] || usage
 command="$1"; shift
 case "$command" in
   check) [[ $# -eq 1 && -n "$1" ]] || usage ;;
   park) [[ $# -eq 2 && -n "$1" && -n "$2" ]] || usage ;;
+  epics) [[ $# -eq 0 ]] || usage ;;
+  epic) [[ $# -eq 1 && -n "$1" ]] || usage ;;
+  critical)
+    [[ $# -ge 3 && -n "$1" && "$2" == --hash && -n "$3" ]] || usage
+    id="$1" hash="$3"; shift 3
+    chosen=("$@") ;;
+  send-back)
+    [[ $# -eq 5 && -n "$1" && "$2" == --hash && -n "$3" && "$4" == --note-file && -r "$5" ]] || usage
+    id="$1" hash="$3" note_file="$5"
+    if ! grep -q '[^[:space:]]' "$note_file"; then
+      echo "plan-review: a note is needed to send a plan back" >&2
+      exit 2
+    fi ;;
   approve)
     [[ $# -ge 1 && -n "$1" ]] || usage
     id="$1"; shift
-    shown_file=""; design_file=""
+    shown_file=""; design_file=""; hash=""
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --shown) [[ $# -ge 2 ]] || usage; shown_file="$2"; shift 2 ;;
         --design-file) [[ $# -ge 2 ]] || usage; design_file="$2"; shift 2 ;;
+        --hash) [[ $# -ge 2 && -n "$2" ]] || usage; hash="$2"; shift 2 ;;
         *) usage ;;
       esac
     done
-    [[ -n "$shown_file" && -r "$shown_file" ]] || usage
+    if [[ -n "$hash" ]]; then
+      [[ -z "$shown_file" && -z "$design_file" ]] || usage
+    else
+      [[ -n "$shown_file" && -r "$shown_file" ]] || usage
+    fi
     [[ -z "$design_file" || -r "$design_file" ]] || usage
     if [[ -n "$design_file" ]] && ! grep -q '[^[:space:]]' "$design_file"; then
       echo "plan-review: an amendment cannot be blank" >&2
@@ -81,6 +163,17 @@ case "$command" in
     name="$1"; id="$2"
     bead="$(read_bead "$id")"
     jq -e '(.design // "") | test("\\S")' <<<"$bead" >/dev/null || die "$id has no plan to review"
+    if is_epic "$bead"; then
+      parsed="$(epic_parse "$bead")" || die "cannot read $id's plan"
+      for heading in "${epic_headings[@]}"; do
+        jq -e --arg h "$heading" '.sections | has($h)' <<<"$parsed" >/dev/null \
+          || die "$id's plan has no \`## $heading\` section"
+      done
+      children="$(read_children "$id")"
+      stray="$(jq -rn --argjson p "$parsed" --argjson c "$children" \
+        '[$p.listed[].id] - [$c[].id] | join(" ")')" || die "cannot compare $id's plan with its children"
+      [[ -z "$stray" ]] || die "$id's plan lists $stray, which $id does not have as a child"
+    fi
     route_flags_for await_plan_review
     bd --actor "$name" -C "$root" update "$id" "${route_flags[@]}" \
       --set-metadata "paused_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -96,10 +189,26 @@ $name parked the plan for the navigator to approve or amend in the fleet view." 
   approve)
     bead="$(read_bead "$id")"
     has_label "$bead" "$plan_review_label" || die "$id is not waiting for plan review"
-    jq -e --rawfile shown "$shown_file" '(.design // "") == $shown' <<<"$bead" >/dev/null || {
-      echo "plan-review: $id's plan changed since it was shown" >&2
-      exit 4
-    }
+    if [[ -n "$hash" ]]; then
+      same_plan "$bead" "$hash"
+    else
+      jq -e --rawfile shown "$shown_file" '(.design // "") == $shown' <<<"$bead" >/dev/null || {
+        echo "plan-review: $id's plan changed since it was shown" >&2
+        exit 4
+      }
+    fi
+    # An epic's approval records which listed children the navigator marked critical, and needs a
+    # child to approve: a plan listing none has nothing for a builder to start.
+    critical_meta=()
+    if is_epic "$bead"; then
+      parsed="$(epic_parse "$bead")" || die "cannot read $id's plan"
+      jq -e '.listed | length > 0' <<<"$parsed" >/dev/null || die "$id's plan lists no children to approve"
+      children="$(read_children "$id")"
+      marked="$(jq -rn --argjson p "$parsed" --argjson c "$children" --arg l "$critical_label" '
+        [ $p.listed[].id as $id | $c[] | select(.id == $id and (.labels | index($l))) | .id ] | join(",")')" \
+        || die "cannot read $id's critical children"
+      critical_meta=(--set-metadata "plan_critical=$marked")
+    fi
     # The amendment and the approval are one write, so the board never holds an amended plan that
     # is not approved. `bd` stores a design file byte for byte, so the file's hash is the design's.
     amend=()
@@ -111,7 +220,78 @@ $name parked the plan for the navigator to approve or amend in the fleet view." 
     fi
     route_flags_for approve_plan
     bd -C "$root" update "$id" ${amend[@]+"${amend[@]}"} "${route_flags[@]}" --set-metadata "plan_approved=$hash" \
-      || die "could not approve $id's plan"
+      ${critical_meta[@]+"${critical_meta[@]}"} || die "could not approve $id's plan"
     bd -C "$root" dolt push || echo "plan-review: approved $id's plan but could not push the board" >&2
     if [[ -n "$design_file" ]]; then echo "amended and approved $id's plan"; else echo "approved $id's plan"; fi ;;
+
+  epics)
+    listed="$(bd --readonly -C "$root" list --label "$plan_review_label" --json -n 0)" || die "cannot list the plans waiting"
+    ids="$(jq -r 'if type == "array" then .[] | select(.issue_type == "epic" and .status == "open") | .id else error end' <<<"$listed")" \
+      || die "bd list did not print the plans waiting"
+    out='[]'
+    while IFS= read -r epic_id; do
+      [[ -n "$epic_id" ]] || continue
+      bead="$(read_bead "$epic_id")"
+      parsed="$(epic_parse "$bead")" || die "cannot read $epic_id's plan"
+      out="$(jq -c --argjson b "$bead" --argjson p "$parsed" \
+        '. + [{id: $b.id, title: $b.title, children: ($p.listed | length), since: ($b.metadata.paused_at // null)}]' <<<"$out")" \
+        || die "cannot list $epic_id"
+    done <<<"$ids"
+    printf '%s\n' "$out" ;;
+
+  epic)
+    id="$1"
+    bead="$(read_bead "$id")"
+    is_epic "$bead" || die "$id is not an epic"
+    parsed="$(epic_parse "$bead")" || die "cannot read $id's plan"
+    children="$(read_children "$id")"
+    hash="$(design_hash "$bead")" || die "cannot hash $id's plan"
+    waiting=false
+    if has_label "$bead" "$plan_review_label"; then waiting=true; fi
+    jq -n --argjson b "$bead" --argjson p "$parsed" --argjson c "$children" --arg hash "$hash" \
+      --argjson waiting "$waiting" --arg l "$critical_label" '
+      {id: $b.id, title: $b.title, hash: $hash, waiting: $waiting,
+       children: [ $p.listed[] | .id as $id | ([ $c[] | select(.id == $id) ] | first) as $child
+                   | {id, title: ($child.title // ""), note, critical: (($child.labels // []) | index($l) != null)} ],
+       approach: ($p.sections["Approach"] // ""), risks: ($p.sections["Shared risks"] // ""),
+       guides: ($p.sections["Guides changing"] // "")}' || die "cannot print $id's plan" ;;
+
+  critical)
+    bead="$(read_bead "$id")"
+    has_label "$bead" "$plan_review_label" || die "$id is not waiting for plan review"
+    same_plan "$bead" "$hash"
+    parsed="$(epic_parse "$bead")" || die "cannot read $id's plan"
+    children="$(read_children "$id")"
+    listed="$(jq -r --argjson c "$children" '[ .listed[].id as $id | $c[] | select(.id == $id) | .id ] | .[]' <<<"$parsed")" \
+      || die "cannot read $id's listed children"
+    for child in ${chosen[@]+"${chosen[@]}"}; do
+      grep -qxF -- "$child" <<<"$listed" || die "$child is not a child $id's plan lists"
+    done
+    while IFS= read -r child; do
+      [[ -n "$child" ]] || continue
+      want=false
+      for pick in ${chosen[@]+"${chosen[@]}"}; do [[ "$pick" != "$child" ]] || want=true; done
+      has=false
+      if jq -e --arg id "$child" --arg l "$critical_label" 'any(.[]; .id == $id and (.labels | index($l)))' <<<"$children" >/dev/null; then
+        has=true
+      fi
+      if [[ "$want" == true && "$has" == false ]]; then
+        bd -C "$root" update "$child" --add-label "$critical_label" || die "could not mark $child critical"
+      elif [[ "$want" == false && "$has" == true ]]; then
+        bd -C "$root" update "$child" --remove-label "$critical_label" || die "could not unmark $child"
+      fi
+    done <<<"$listed"
+    bd -C "$root" dolt push || echo "plan-review: saved $id's critical children but could not push the board" >&2
+    echo "saved $id's critical children" ;;
+
+  send-back)
+    bead="$(read_bead "$id")"
+    has_label "$bead" "$plan_review_label" || die "$id is not waiting for plan review"
+    same_plan "$bead" "$hash"
+    route_flags_for request_plan_changes
+    bd -C "$root" update "$id" "${route_flags[@]}" --append-notes "## Plan changes requested
+
+$(cat "$note_file")" || die "could not send $id's plan back"
+    bd -C "$root" dolt push || echo "plan-review: sent $id's plan back but could not push the board" >&2
+    echo "sent $id's plan back" ;;
 esac

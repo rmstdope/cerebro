@@ -33,6 +33,18 @@ sub="$1"; shift
 edit() { jq "$@" "$board" > "$board.tmp" && mv "$board.tmp" "$board"; }
 case "$sub" in
   show) jq --arg id "$1" '[ .[] | select(.id == $id) ]' "$board" ;;
+  list)
+    parent=""; label=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --parent) parent="$2"; shift 2 ;;
+        --label) label="$2"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    jq --arg parent "$parent" --arg label "$label" '[ .[] | del(.design)
+      | select($parent == "" or .parent == $parent)
+      | select($label == "" or ((.labels // []) | index($label))) ]' "$board" ;;
   update)
     echo update >> "$STUB_DIR/updates"
     id="$1"; shift
@@ -157,6 +169,108 @@ board "$plan" '["ux:agreed","planned","plan:review"]' '{}' open ""
 set +e; run approve cb-x --shown "$shown" --design-file "$work_dir/blank" >/dev/null 2>&1; status=$?; set -e
 [[ $status == 2 ]] && jq -e --rawfile want "$shown" '.[0].design == $want' "$stub/board.json" >/dev/null || fail "a blank amendment exited $status or was written"
 pass "amend: the new wording is written and approved; refused on a changed or blank plan"
+
+# --- an epic's overview plan (cb-zeih.8) ------------------------------------------------------------
+
+epic_plan=$'## Children and order\n1. cb-e.2 — the store first\n2. `cb-e.1`: then the page\n\n## Approach\nOne page.\n\n## Shared risks\nNone.\n\n## Guides changing\n- `docs/agent-workflow.md`\n'
+epic_board() {
+  # epic_board <design> <epic labels> [child-1 labels] [child-2 labels] [epic metadata]
+  jq -n --arg design "$1" --argjson labels "$2" --argjson l1 "${3:-[]}" --argjson l2 "${4:-[]}" \
+    --argjson metadata "${5:-{\}}" '
+    [{id: "cb-e", title: "The epic", issue_type: "epic", status: "open", assignee: "", design: $design,
+      labels: $labels, metadata: ($metadata + {paused_at: "2026-11-30T10:00:00Z"})},
+     {id: "cb-e.1", title: "The page", issue_type: "task", status: "open", parent: "cb-e", labels: $l1},
+     {id: "cb-e.2", title: "The store", issue_type: "task", status: "open", parent: "cb-e", labels: $l2},
+     {id: "cb-x", title: "A task", issue_type: "task", status: "open", labels: ["plan:review"], design: "x"}]' \
+    > "$stub/board.json"
+  rm -f "$stub/calls" "$stub"/fail-*
+}
+child_labels() { jq -c --arg id "$1" '.[] | select(.id == $id) | .labels' "$stub/board.json"; }
+epic_hash="$(hash_of "$epic_plan")"
+declare_review epics
+
+epic_board "$epic_plan" '["plan:review"]'
+out="$(run epics)" || fail "epics failed"
+[[ "$(jq -c . <<<"$out")" == '[{"id":"cb-e","title":"The epic","children":2,"since":"2026-11-30T10:00:00Z"}]' ]] \
+  || fail "epics lists the epics waiting with their plan's child count, got $out"
+epic_board "$epic_plan" '[]'
+[[ "$(run epics)" == '[]' ]] || fail "an epic not waiting is not listed"
+touch "$stub/fail-list"
+if out="$(run epics 2>/dev/null)"; then fail "a failed list read answered [$out]"; fi
+pass "epics: the epic plans waiting, never an empty answer for a failed read"
+
+epic_board "$epic_plan" '["plan:review"]' '["review:navigator"]'
+out="$(run epic cb-e)" || fail "epic failed"
+jq -e --arg hash "$epic_hash" '
+  .id == "cb-e" and .title == "The epic" and .hash == $hash and .waiting == true
+  and .children == [{id: "cb-e.2", title: "The store", note: "the store first", critical: false},
+                    {id: "cb-e.1", title: "The page", note: "then the page", critical: true}]
+  and .approach == "One page." and .risks == "" and .guides == "- `docs/agent-workflow.md`"' <<<"$out" >/dev/null \
+  || fail "epic parses the plan in order with its children's titles and marks, got $out"
+epic_board $'## Children and order\nNone yet.\n\n## Approach\nA.\n' '["plan:review"]'
+out="$(run epic cb-e)"
+jq -e '.children == [] and .risks == "" and .guides == ""' <<<"$out" >/dev/null || fail "an empty plan reads as empty sections, got $out"
+epic_board $'## Children and order\n1. cb-e.1\n\n## Approach\nNone of the children share state.\n\n## Shared risks\nNone: each is alone.\n' '["plan:review"]'
+out="$(run epic cb-e)"
+jq -e '.approach == "None of the children share state." and .risks == ""' <<<"$out" >/dev/null \
+  || fail "prose that begins with None is kept, a None. line is empty, got $out"
+set +e; run epic cb-x >/dev/null 2>&1; status=$?; set -e
+[[ $status == 1 ]] || fail "epic of a task exited $status"
+pass "epic: the plan's sections, its children in order with title, note and critical mark"
+
+epic_board "$epic_plan" '["plan:review"]' '["review:navigator"]' '[]'
+run critical cb-e --hash "$epic_hash" cb-e.2 >/dev/null || fail "critical refused"
+[[ "$(child_labels cb-e.2)" == '["review:navigator"]' && "$(child_labels cb-e.1)" == '[]' ]] \
+  || fail "critical marked [$(child_labels cb-e.2)] and unmarked [$(child_labels cb-e.1)]"
+grep -q 'dolt push$' "$stub/calls" || fail "critical did not push"
+set +e; run critical cb-e --hash nope cb-e.1 >/dev/null 2>&1; status=$?; set -e
+[[ $status == 4 && "$(child_labels cb-e.1)" == '[]' ]] || fail "critical on a changed plan exited $status"
+set +e; run critical cb-e --hash "$epic_hash" cb-x >/dev/null 2>&1; status=$?; set -e
+[[ $status == 1 && "$(child_labels cb-e.2)" == '["review:navigator"]' ]] || fail "critical of a bead the plan does not list exited $status"
+epic_board "$epic_plan" '[]'
+set +e; run critical cb-e --hash "$epic_hash" cb-e.1 >/dev/null 2>&1; status=$?; set -e
+[[ $status == 1 && "$(child_labels cb-e.1)" == '[]' ]] || fail "critical on an epic not waiting exited $status"
+pass "critical: review:navigator on the chosen children and off the rest; 4 changed, 1 not listed or not waiting"
+
+epic_board "$epic_plan" '["plan:review"]' '["review:navigator"]'
+run approve cb-e --hash "$epic_hash" >/dev/null || fail "approve --hash refused"
+jq -e --arg hash "$epic_hash" '.[0] | .metadata.plan_approved == $hash and .metadata.plan_critical == "cb-e.1"
+  and (.labels == ["plan:approved"])' "$stub/board.json" >/dev/null || fail "approve did not record the plan and its critical children: $(jq -c '.[0]' "$stub/board.json")"
+epic_board "$epic_plan" '["plan:review"]'
+set +e; run approve cb-e --hash nope >/dev/null 2>&1; status=$?; set -e
+[[ $status == 4 ]] || fail "approve --hash of a changed plan exited $status"
+epic_board $'## Children and order\nNone yet.\n' '["plan:review"]'
+set +e; run approve cb-e --hash "$(hash_of $'## Children and order\nNone yet.\n')" >/dev/null 2>&1; status=$?; set -e
+[[ $status == 1 && "$(jq -c '.[0].labels' "$stub/board.json")" == '["plan:review"]' ]] || fail "approving an epic plan with no children exited $status"
+pass "approve an epic: the hash shown and the critical children recorded; no children, no approval"
+
+note="$work_dir/note"
+printf 'Split the store in two.\n' > "$note"
+epic_board "$epic_plan" '["planned","plan:review"]'
+run send-back cb-e --hash "$epic_hash" --note-file "$note" >/dev/null || fail "send-back refused"
+jq -e '.[0] | .labels == ["planned"] and (.notes | test("## Plan changes requested\n\nSplit the store in two."))' "$stub/board.json" >/dev/null \
+  || fail "send-back left $(jq -c '.[0] | {labels, notes}' "$stub/board.json")"
+grep -q 'dolt push$' "$stub/calls" || fail "send-back did not push"
+epic_board "$epic_plan" '["plan:review"]'
+printf ' \n' > "$note"
+set +e; run send-back cb-e --hash "$epic_hash" --note-file "$note" >/dev/null 2>&1; status=$?; set -e
+[[ $status == 2 && "$(jq -c '.[0].labels' "$stub/board.json")" == '["plan:review"]' ]] || fail "a blank send-back exited $status"
+printf 'x\n' > "$note"
+set +e; run send-back cb-e --hash nope --note-file "$note" >/dev/null 2>&1; status=$?; set -e
+[[ $status == 4 ]] || fail "a send-back of a changed plan exited $status"
+pass "send-back: plan:review off with the note; 2 blank, 4 changed"
+
+epic_board "$epic_plan" '["planned"]'
+jq 'map(if .id == "cb-e" then .status = "in_progress" | .assignee = "Storm" else . end)' "$stub/board.json" > "$stub/b" && mv "$stub/b" "$stub/board.json"
+run park Storm cb-e >/dev/null || fail "park refused a well-formed epic plan"
+for broken in $'## Children and order\n1. cb-e.1\n\n## Approach\nA.\n\n## Shared risks\nNone.\n' \
+              $'## Children and order\n1. cb-zz\n\n## Approach\nA.\n\n## Shared risks\nNone.\n\n## Guides changing\nNone.\n'; do
+  epic_board "$broken" '["planned"]'
+  jq 'map(if .id == "cb-e" then .status = "in_progress" | .assignee = "Storm" else . end)' "$stub/board.json" > "$stub/b" && mv "$stub/b" "$stub/board.json"
+  set +e; run park Storm cb-e >/dev/null 2>&1; status=$?; set -e
+  [[ $status == 1 && "$(jq -c '.[0].labels' "$stub/board.json")" == '["planned"]' ]] || fail "park of a malformed epic plan exited $status"
+done
+pass "park an epic: refused without the four sections or with a child the epic does not have"
 
 set +e; run approve cb-x >/dev/null 2>&1; status=$?; set -e
 [[ $status == 2 ]] || fail "approve with no --shown exited $status"

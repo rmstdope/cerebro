@@ -286,7 +286,7 @@ function Facts({ fields, summary }: { fields: RecordFields; summary: [string, Re
 
 /// A bead's text as markdown. Raw HTML in it is shown as text, never rendered: beads carry what
 /// GitHub issues and agents wrote.
-function Text({ source }: { source: string }) {
+export function Text({ source }: { source: string }) {
   return <div className="bead-text text-sm leading-relaxed break-words">
     <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" /> }}>{source}</Markdown>
   </div>;

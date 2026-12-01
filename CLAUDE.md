@@ -301,7 +301,10 @@ Each of these answers one question in one place. Add a caller, never a second co
   fleet-controlled merge asks it: `ship`, `dependabot-sweep`, a builder's own merge and Sage's.
 - `scripts/plan-review` — whether a builder's plan waits for the navigator (`check`), the park
   (`park`), and the navigator's approval of exactly the wording shown, amended or not (`approve`,
-  run by the fleet view's plan review page).
+  run by the fleet view's plan review page). It is also the one parser of an epic's overview plan
+  and its decisions (`epics`, `epic`, `critical`, `send-back`, `approve --hash`), which the web
+  console's Plans to review serves (cb-zeih.8); `scripts/assignable-beads` offers the epic for that
+  plan and holds its children until it is approved.
 - `scripts/impl-review` — the navigator's approval or send-back of the implementation `ship` holds
   for them, saved only at the head they saw; `scripts/evidence-page --at <head> --since <approved>`
   serves the evidence they read it from.

@@ -118,6 +118,9 @@ impl_review_label="impl:review"
 #   send_back_impl        the navigator sent the implementation back: `shipping` and `impl:review`
 #                         off, so a producer or the bugfixer resumes it; the caller unclaims `ship`.
 #                         `impl-review send-back`.
+#   request_plan_changes  the navigator's send-back of an epic's plan, with a required note (cb-zeih.8):
+#                         `plan:review` off and nothing else, so the unapproved epic is a producer's
+#                         again. `scripts/plan-review send-back`.
 #   unpark                the navigator's answer to any park: `human` and `pause:kept` off, nothing
 #                         else, so the labels the park left decide where it goes. Cerebro's unpark,
 #                         and before `send_to_ux` its send-back.
@@ -178,6 +181,8 @@ route_flags_for() {
         route_flags+=(--add-label "$impl_review_label") ;;
       approve_impl)
         route_flags+=(--remove-label "$impl_review_label") ;;
+      request_plan_changes)
+        route_flags+=(--remove-label "$plan_review_label") ;;
       unpark)
         route_flags+=(--remove-label "$human_label" --remove-label "$kept_pause_label") ;;
       *)

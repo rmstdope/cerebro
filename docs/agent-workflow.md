@@ -318,6 +318,16 @@ park`, and the bead waits under *Waiting on you* with `Enter Open plan`. Enter o
 full page: `A` approves it after a confirmation, `M` lets you edit the wording and saves the
 amendment as the approved plan, `R` reloads, `Esc` returns to the work list. The next builder
 builds from the approved plan. A plan changed while you read it must be reloaded before either.
+
+Under `epics` or `all` an epic also gets an overview plan before its children are built
+(cb-zeih.8): a producer is handed the epic, writes how it splits into children and in what order,
+the approach, the shared risks and the guides it changes, and parks it; its children wait. In the
+web console, **Work → Plans to review** lists the epic plans waiting. **Review plan** opens one as a
+page: tick **Critical** beside any child that needs your review of its implementation and
+**Save changes** (that labels the child `review:navigator`), then **Approve plan** and confirm, and
+the children reach the producer queue. **Request changes** sends the plan back to a producer with
+the note you write.
+
 Where `impl_review` says you must review an implementation, the builder still
 hands its pull request to `ship` and ends its pass; `ship` holds the reviewed head labelled
 `impl:review`, with no ceiling, and it appears in the fleet view's *Needs your review*. `o` opens its

@@ -1,0 +1,174 @@
+<!doctype html>
+<!--
+  The house frame of a detailed drawing (cb-buko; the agreed look is docs/ui/cb-buko-tabs.html and
+  cb-buko-states.html). scripts/ux-sheet fills the two marker lines below; nothing else writes here.
+  Every class starts with `ux-' and only `body' is styled by element, so what is drawn inside a tab
+  keeps the product's own look.
+-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The states — Saving or sending plan decisions · An epic gets a plan before its children are built</title>
+<style>
+  body{margin:0;padding:1px 8px;background:#f4f4f5}
+  .ux-page{max-width:980px;margin:14px auto 30px;background:#fff;border:1px solid #e4e4e7;border-radius:10px}
+  .ux-head,.ux-tabs,.ux-intro{font-family:system-ui,-apple-system,sans-serif;line-height:normal;text-align:left;color:#18181b}
+  .ux-head{padding:14px 16px 0}
+  .ux-work{font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:.04em}
+  .ux-heading{margin:2px 0 10px;font-size:19px}
+  .ux-tabrow{position:relative}
+  .ux-tabrow::before,.ux-tabrow::after{content:"";position:absolute;top:0;bottom:1px;width:44px;pointer-events:none;opacity:0}
+  .ux-tabrow::before{left:0;background:linear-gradient(to left,rgba(255,255,255,0),#fff)}
+  .ux-tabrow::after{right:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}
+  .ux-tabrow.ux-more-left::before,.ux-tabrow.ux-more-right::after{opacity:1}
+  .ux-tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e7;padding:0 16px;overflow-x:auto}
+  .ux-tab{flex:none;border:0;border-radius:0;background:none;margin:0;font:inherit;font-size:14px;padding:8px 12px;color:#52525b;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+  .ux-tab[aria-selected="true"]{color:#18181b;border-bottom-color:#7c3aed;font-weight:600}
+  .ux-tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;font-weight:600}
+  .ux-rec{background:#ede9fe;color:#5b21b6}
+  .ux-agreed{background:#dcfce7;color:#166534}
+  .ux-panel[hidden]{display:none!important}
+  .ux-intro{padding:12px 16px 4px}
+  .ux-name{margin:0;font-size:16px}
+  .ux-cost{margin:3px 0 0;font-size:13px;color:#52525b}
+  .ux-why{margin:3px 0 0;font-size:13px;color:#5b21b6}
+  .ux-draw{padding:12px 16px 16px}
+</style></head><body>
+
+<style>
+  .decision{font:15px system-ui,sans-serif;color:#20242b;background:#f7f8fa;padding:18px;border:1px solid #d6dbe2;border-radius:10px}
+  .decision h2,.decision h3,.decision p{margin:0 0 10px}
+  .decision h2{font-size:21px}
+  .decision h3{font-size:17px}
+  .decision .bar{background:#fff;border-bottom:1px solid #d6dbe2;padding:10px 14px;margin:-18px -18px 14px}
+  .decision .panel{background:#fff;border:1px solid #d6dbe2;border-radius:8px;padding:12px;margin:10px 0}
+  .decision .error{background:#fff0f0;border:1px solid #d77;border-radius:7px;padding:10px;margin:12px 0}
+  .decision .muted{color:#59636e;font-size:14px}
+  .decision .row{padding:9px 2px;border-top:1px solid #e4e7eb}
+  .decision .actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+  .decision button{border:1px solid #b8c0ca;border-radius:6px;background:#fff;color:#20242b;padding:8px 11px;font:inherit}
+  .decision button.primary{border:0;background:#0969da;color:white}
+  .decision textarea{box-sizing:border-box;width:100%;min-height:72px;border:1px solid #87909b;border-radius:6px;padding:10px;font:inherit}
+  @media(max-width:520px){.decision{padding:12px}.decision .bar{margin:-12px -12px 12px}.decision .actions{flex-direction:column}.decision .actions button{width:100%}}
+</style>
+
+<div class="ux-page">
+<header class="ux-head">
+<div class="ux-work">An epic gets a plan before its children are built</div>
+<h1 class="ux-heading">The states — Saving or sending plan decisions</h1>
+</header>
+<div class="ux-tabrow"><div class="ux-tabs" role="tablist">
+<button type="button" class="ux-tab" role="tab" data-ux-tab="1" id="ux-tab-1" aria-controls="ux-panel-1" aria-selected="true" tabindex="0">No risks or guides changing</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="2" id="ux-tab-2" aria-controls="ux-panel-2" aria-selected="false" tabindex="-1">Couldn&#39;t save choices</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="3" id="ux-tab-3" aria-controls="ux-panel-3" aria-selected="false" tabindex="-1">Couldn&#39;t approve plan</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="4" id="ux-tab-4" aria-controls="ux-panel-4" aria-selected="false" tabindex="-1">Couldn&#39;t send back</button>
+</div></div>
+<section class="ux-panel" role="tabpanel" id="ux-panel-1" aria-labelledby="ux-tab-1">
+<div class="ux-intro">
+<h2 class="ux-name">No risks or guides changing</h2>
+<p class="ux-cost">Empty sections say there is nothing to add rather than looking unfinished.</p>
+</div>
+<div class="ux-draw">
+<div class="decision">
+  <div class="bar">← Back to fleet　　Plan review　　Meadow paths</div>
+  <h2>Meadow paths</h2>
+  <section class="panel"><h3>Shared risks</h3><p class="muted">No shared risks noted.</p></section>
+  <section class="panel"><h3>Guides changing</h3><p class="muted">No guides to update.</p></section>
+</div>
+
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-2" aria-labelledby="ux-tab-2" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Couldn&#39;t save choices</h2>
+<p class="ux-cost">The unsaved choices stay on the page so they can be retried.</p>
+</div>
+<div class="ux-draw">
+<div class="decision">
+  <div class="bar">← Back to fleet　　Plan review　　Meadow paths</div>
+  <h2>Meadow paths</h2>
+  <section class="panel"><h3>Children and order</h3>
+    <div class="row">Lay paths　　<label><input type="checkbox"> Critical</label></div>
+    <div class="row">Add signs　　<label><input type="checkbox" checked> Critical</label></div>
+  </section>
+  <p class="error">We couldn't save your critical choices. Your choices are still here.</p>
+  <div class="actions"><button>Back to fleet</button><button class="primary">Try again</button></div>
+</div>
+
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-3" aria-labelledby="ux-tab-3" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Couldn&#39;t approve plan</h2>
+<p class="ux-cost">No success is shown until approval is confirmed.</p>
+</div>
+<div class="ux-draw">
+<div class="decision">
+  <div class="bar">← Back to fleet　　Plan review　　Meadow paths</div>
+  <h2>Meadow paths</h2>
+  <section class="panel"><h3>Children and order</h3><p>Lay paths → Add signs → Open gate</p><p>Critical: Add signs</p></section>
+  <p class="error">We couldn't confirm approval. Check Plans to review before trying again.</p>
+  <div class="actions"><button>Back to fleet</button><button class="primary">Try again</button></div>
+</div>
+
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-4" aria-labelledby="ux-tab-4" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Couldn&#39;t send back</h2>
+<p class="ux-cost">The explanation stays in the box so it is not lost.</p>
+</div>
+<div class="ux-draw">
+<div class="decision">
+  <div class="bar">← Back to fleet　　Plan review　　Meadow paths</div>
+  <h2>Meadow paths</h2>
+  <section class="panel"><h3>Request changes</h3><textarea aria-label="What should change before this plan is ready?">Please include a safer route around the wet ground.</textarea></section>
+  <p class="error">We couldn't send this plan back. Your note is still here.</p>
+  <div class="actions"><button>Keep reviewing</button><button class="primary">Try again</button></div>
+</div>
+</div>
+</section>
+</div>
+<script>
+// Tabs: one panel on screen, the left and right arrow keys move between them, nothing persists.
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.ux-tabs > .ux-tab'));
+  if (!tabs.length) return;
+  var row = tabs[0].parentNode, wrap = row.parentNode;
+  function selected(){ return tabs.findIndex(function(t){ return t.getAttribute('aria-selected') === 'true'; }); }
+  // A faded edge on whichever side has tabs out of view.
+  function fade(){
+    wrap.classList.toggle('ux-more-left', row.scrollLeft > 1);
+    wrap.classList.toggle('ux-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  }
+  // Scrolls the row alone: scrollIntoView would move the page too.
+  function reveal(tab){
+    var t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 16;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 16;
+    fade();
+  }
+  function select(i){
+    tabs.forEach(function(t, n){
+      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.tabIndex = n === i ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = n !== i;
+    });
+    reveal(tabs[i]);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener('click', function(){ select(i); }); });
+  document.addEventListener('keydown', function(e){
+    var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // A control a drawing carries (a field, a button, a slider) keeps its own arrows.
+    if (e.target.closest && e.target.closest('.ux-draw')) return;
+    e.preventDefault();
+    var focused = tabs.indexOf(document.activeElement) >= 0;
+    var i = (selected() + step + tabs.length) % tabs.length;
+    select(i);
+    if (focused) tabs[i].focus({preventScroll: true});
+  });
+  row.addEventListener('scroll', fade);
+  window.addEventListener('resize', fade);
+  window.addEventListener('load', function(){ reveal(tabs[selected()]); });
+  reveal(tabs[selected()]);
+})();
+</script></body></html>

@@ -1247,8 +1247,126 @@ pub mod testing {
     }
 }
 
+/// Team decisions' two files under the shared root's `.cerebro/state` (cb-zeih.1): every change
+/// `scripts/rules-gate` recorded in `rule-changes/`, and the decisions in `rule-decisions.jsonl`.
+///
+/// Neither existing is an empty queue - nothing has ever changed a rule document. Anything else
+/// that cannot be read, a change record that is not JSON included, is an error, never fewer
+/// changes: a change missing from the screen is one the navigator cannot decide, and `ship` waits
+/// on it.
+pub fn read_rule_queue(paths: &ReaderPaths) -> Result<crate::team_decisions::RuleQueue, ReadError> {
+    use crate::team_decisions::{derive, parse_change, parse_decisions};
+    let state = paths.shared_root.join(".cerebro/state");
+    let invalid = |path: &Path, message: String| ReadError::Invalid {
+        source: Invocation::new(path, &[]),
+        message,
+    };
+    let dir = state.join("rule-changes");
+    let mut changes = Vec::new();
+    match std::fs::read_dir(&dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(invalid(&dir, e.to_string())),
+        Ok(entries) => {
+            for entry in entries {
+                let path = entry.map_err(|e| invalid(&dir, e.to_string()))?.path();
+                if path.extension().and_then(|x| x.to_str()) != Some("json") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).map_err(|e| invalid(&path, e.to_string()))?;
+                changes.push(parse_change(&text).map_err(|e| invalid(&path, e))?);
+            }
+        }
+    }
+    let log = state.join(RULE_DECISIONS);
+    let decisions = match std::fs::read_to_string(&log) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(invalid(&log, e.to_string())),
+        Ok(text) => parse_decisions(&text),
+    };
+    Ok(derive(changes, &decisions))
+}
+
+/// The navigator's decisions, which `scripts/rules-gate` reads. Not `log.rs`'s `decisions.jsonl`.
+const RULE_DECISIONS: &str = "rule-decisions.jsonl";
+
+/// Append one decision to `rule-decisions.jsonl`, in one write. The navigator's own act, so it is
+/// made whether or not this view supervises, like the board writes.
+pub fn append_rule_decision(
+    paths: &ReaderPaths,
+    record: &crate::team_decisions::DecisionRecord,
+) -> Result<(), String> {
+    use std::io::Write;
+    let state = paths.shared_root.join(".cerebro/state");
+    std::fs::create_dir_all(&state).map_err(|e| format!("{}: {e}", state.display()))?;
+    let log = state.join(RULE_DECISIONS);
+    let line = crate::team_decisions::decision_line(record) + "\n";
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log)
+        .and_then(|mut file| file.write_all(line.as_bytes()))
+        .map_err(|e| format!("{}: {e}", log.display()))
+}
+
 #[cfg(test)]
 mod tests {
+    fn rule_paths(dir: &Path) -> ReaderPaths {
+        ReaderPaths {
+            consumer_root: dir.to_path_buf(),
+            shared_root: dir.to_path_buf(),
+            scripts_dir: dir.to_path_buf(),
+        }
+    }
+
+    #[test]
+    fn rule_queue_reads_the_changes_and_the_decisions_written_beside_them() {
+        use crate::team_decisions::{DecisionRecord, Verdict};
+        let dir = tempfile::tempdir().unwrap();
+        let paths = rule_paths(dir.path());
+        assert_eq!(read_rule_queue(&paths).unwrap().count(), 0);
+        let changes = dir.path().join(".cerebro/state/rule-changes");
+        std::fs::create_dir_all(&changes).unwrap();
+        for fp in ["a", "b"] {
+            std::fs::write(
+                changes.join(format!("{fp}.json")),
+                format!(r#"{{"fingerprint":"{fp}","kind":"rules","pr":1{},"head":"h","bead":"cb-x","files":[".cerebro/security.md"],"diff":"+x","lines":1,"at":"2026-12-01T10:00:00Z"}}"#, if fp == "a" { "1" } else { "2" }),
+            )
+            .unwrap();
+        }
+        std::fs::write(changes.join("c.json.tmp.1"), "half").unwrap();
+        let record = DecisionRecord {
+            at: "2026-12-01T10:05:00Z".parse().unwrap(),
+            fingerprint: "a".into(),
+            verdict: Verdict::Approved,
+        };
+        append_rule_decision(&paths, &record).unwrap();
+        let queue = read_rule_queue(&paths).unwrap();
+        assert_eq!(queue.rules.iter().map(|c| c.fingerprint.as_str()).collect::<Vec<_>>(), ["b"]);
+        assert_eq!(queue.decided[0].record, record);
+    }
+
+    #[test]
+    fn a_rule_change_that_cannot_be_read_is_an_error_not_a_shorter_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let changes = dir.path().join(".cerebro/state/rule-changes");
+        std::fs::create_dir_all(&changes).unwrap();
+        std::fs::write(changes.join("bad.json"), "{ not json").unwrap();
+        let error = read_rule_queue(&rule_paths(dir.path())).unwrap_err();
+        assert!(error.to_string().contains("bad.json"), "{error}");
+    }
+
+    #[test]
+    fn a_decision_that_cannot_be_written_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".cerebro"), "a file where the directory goes").unwrap();
+        let record = crate::team_decisions::DecisionRecord {
+            at: "2026-12-01T10:05:00Z".parse().unwrap(),
+            fingerprint: "a".into(),
+            verdict: crate::team_decisions::Verdict::Seen,
+        };
+        assert!(append_rule_decision(&rule_paths(dir.path()), &record).is_err());
+    }
+
     use super::testing::{Call, FakeCommands};
     use super::*;
     use crate::partition_beads;

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# review-needed <plan|impl> <bead> [commit]: print yes or no, or fail without a decision.
+set -euo pipefail
+
+fail() { echo "review-needed: $1" >&2; exit 1; }
+[[ $# -ge 2 && $# -le 3 ]] || fail "usage: review-needed <plan|impl> <bead> [commit]"
+mode="$1" id="$2"
+case "$mode:$#" in plan:2|impl:3) ;; *) fail "usage: review-needed <plan|impl> <bead> [commit]" ;; esac
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+root="$("$here/consumer-root" --shared)" || fail "cannot find consumer"
+plan="$("$here/project-conf" plan_review 2>/dev/null)" || fail "cannot read plan_review"
+impl="$("$here/project-conf" impl_review 2>/dev/null)" || fail "cannot read impl_review"
+case "$plan" in none|epics|all) ;; *) fail "invalid or missing plan_review" ;; esac
+case "$impl" in none|epics|critical|all) ;; *) fail "invalid or missing impl_review" ;; esac
+shown="$(bd -C "$root" show "$id" --json)" || fail "cannot read bead $id"
+bead="$(jq -ce --arg id "$id" '(if type == "array" then .[0] else . end) | select(.id == $id and (.issue_type | type == "string") and ((.labels // []) | type == "array"))' <<<"$shown")" \
+  || fail "invalid bead $id"
+type="$(jq -r .issue_type <<<"$bead")"
+if [[ "$mode" == plan ]]; then
+  if [[ "$plan" == all || ( "$plan" == epics && "$type" == epic ) ]]; then echo yes; else echo no; fi
+  exit 0
+fi
+
+commit="$(git rev-parse --verify "$3^{commit}" 2>/dev/null)" || fail "invalid commit $3"
+default="$("$here/default-branch")" || fail "cannot determine default branch"
+base="$(git merge-base "$commit" "origin/$default")" || fail "cannot determine diff base"
+paths="$("$here/project-conf" critical_paths 2>/dev/null)" || fail "cannot read critical_paths"
+lines="$("$here/project-conf" critical_lines 2>/dev/null)" || fail "cannot read critical_lines"
+[[ -z "$lines" || "$lines" =~ ^[0-9]+$ ]] || fail "critical_lines must be a nonnegative integer"
+if [[ -n "$paths" ]]; then
+  regex_status=0
+  [[ "" =~ $paths ]] || regex_status=$?
+  [[ $regex_status -ne 2 ]] || fail "critical_paths is not a valid regular expression"
+fi
+if [[ "$impl" == all || ( "$impl" == epics && "$type" == epic ) ]]; then echo yes; exit 0; fi
+if [[ "$impl" != critical ]]; then echo no; exit 0; fi
+if [[ "$type" == epic ]] || jq -e '(.labels // []) | index("review:navigator") != null' >/dev/null <<<"$bead"; then
+  echo yes; exit 0
+fi
+
+scratch="$(mktemp -d)" || fail "cannot create scratch directory"
+trap 'rm -rf "$scratch"' EXIT
+git diff --no-renames --name-only -z "$base" "$commit" > "$scratch/paths" || fail "cannot read changed paths"
+while IFS= read -r -d '' path; do
+  if [[ -n "$paths" && "$path" =~ $paths ]]; then echo yes; exit 0; fi
+done < "$scratch/paths"
+if [[ -n "$lines" ]]; then
+  git diff --no-renames --numstat -z "$base" "$commit" > "$scratch/numstat" || fail "cannot count changed lines"
+  count="$(awk -v RS='\0' -F '\t' '{ if ($1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/) n += $1 + $2 } END { printf "%.0f", n }' "$scratch/numstat")"
+  if awk -v n="$count" -v limit="$lines" 'BEGIN { exit !(n > limit) }'; then echo yes; exit 0; fi
+fi
+echo no

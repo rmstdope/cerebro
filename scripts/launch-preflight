@@ -98,6 +98,40 @@ if cerebro_mount_resolves_to "$consumer" "$script_dir/.." .claude/cerebro; then
   exit 2
 fi
 
+# Refuse review migration before fetching or syncing anything. The declaration is shared across
+# worktrees, just like project-conf's other answers.
+if [[ "$policy" == producer || "$policy" == bugfixer ]]; then
+  shared="$("$script_dir/consumer-root" --shared)" || exit 2
+  conf="$shared/.cerebro/project.conf"
+  if [[ -f "$conf" ]] && grep -Eq '^[[:space:]]*navigator_gates([[:space:]#]|$)' "$conf"; then
+    printf '%s\n' 'Can’t start — update the review settings first' '' \
+      'navigator_gates is no longer supported. Replace it with:' '' \
+      'plan_review = none | epics | all' 'impl_review = none | epics | critical | all' \
+      'critical_paths = …' 'critical_lines = …' '' 'Then start again.' >&2
+    exit 2
+  fi
+  gate_fast="$("$script_dir/project-conf" gate_fast 2>/dev/null)" || gate_fast=""
+  if [[ -z "$gate_fast" ]]; then
+    "$script_dir/launch-refused" "$name" "this project declares no fast gate, and none could be detected - a builder has nothing to run before it opens a PR. Add a line like 'gate_fast <command>' (and 'gate_full <command>') to .cerebro/project.conf before starting $name"
+    exit 2
+  fi
+  plan_review="$("$script_dir/project-conf" plan_review 2>/dev/null)" || exit 2
+  impl_review="$("$script_dir/project-conf" impl_review 2>/dev/null)" || exit 2
+  if [[ -z "$plan_review" || -z "$impl_review" ]]; then
+    printf '%s\n' 'Can’t start — choose your review settings first.' '' \
+      'Set plan_review and impl_review, then start again.' >&2
+    exit 2
+  fi
+  case "$plan_review" in none|epics|all) ;; *)
+    "$script_dir/launch-refused" "$name" "plan_review must be none, epics, or all"
+    exit 2 ;;
+  esac
+  case "$impl_review" in none|epics|critical|all) ;; *)
+    "$script_dir/launch-refused" "$name" "impl_review must be none, epics, critical, or all"
+    exit 2 ;;
+  esac
+fi
+
 # The tree these instructions are read from - CLAUDE.md, and the skills, which are symlinks into
 # whatever the submodule is pinned to here - is never refreshed by anything (ah-puoj). A session
 # started on a stale one describes a repository that no longer exists and cannot find that out. So
@@ -240,26 +274,6 @@ fi
 # ONLY a builder: a producer, or the bugfixer, which runs the same fast gate before its PR
 # (cb-cjp7). A UX agent, the verifier or the orchestrator has no gate to run, and refusing them
 # would take the whole fleet down over a key that does not concern them.
-if [[ "$policy" == "producer" || "$policy" == "bugfixer" ]]; then
-  gate_fast="$("$script_dir/project-conf" gate_fast 2>/dev/null)" || gate_fast=""
-  if [[ -z "$gate_fast" ]]; then
-    "$script_dir/launch-refused" "$name" "this project declares no fast gate, and none could be detected - a builder has nothing to run before it opens a PR. Add a line like 'gate_fast <command>' (and 'gate_full <command>') to .cerebro/project.conf before starting $name"
-    exit 2
-  fi
-  # The navigator's gates (cb-z719.1): which of a builder's decisions the navigator takes part in.
-  # Any subset of plan, review and merge, in any order; absent means none. A misspelt word would
-  # gate nothing and say nothing, so it is refused here, where the valid words can be named.
-  navigator_gates="$("$script_dir/project-conf" navigator_gates 2>/dev/null)" || navigator_gates=""
-  for gate in $navigator_gates; do
-    case "$gate" in
-      plan|review|merge) ;;
-      *)
-        "$script_dir/launch-refused" "$name" "navigator_gates names '$gate', which is not a gate; the gates are plan, review, merge (any of them, in any order). Fix .cerebro/project.conf before starting $name"
-        exit 2 ;;
-    esac
-  done
-fi
-
 "$script_dir/sync-symlinks.sh" >/dev/null
 
 # Defensive only: after a successful sync above, the link this checks for cannot be

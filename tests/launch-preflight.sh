@@ -413,38 +413,42 @@ out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
 grep -q "gate_fast" <<<"$out" || fail "bugfixer no gate: expected the message to name gate_fast, got: $out"
 pass "a bugfixer with no fast gate is refused, and the message names the gate"
 
-# --- the navigator's gates are checked at launch (cb-z719.1) ---------------------------------------
-#
-# `navigator_gates' names which of a producer's decisions the navigator takes part in: any of
-# plan, review, merge. A misspelt gate would silently gate nothing, which is worse than no gate, so
-# a builder is refused with the valid words named; an interactive role reads no gate and is never
-# checked.
+# --- review preferences are checked before a builder starts ---------------------------------------
 c="$(make_consumer gatesok)"
-printf 'gate_fast make check\nnavigator_gates review merge\n' > "$c/.cerebro/project.conf"
-run_preflight "$c" producer Cyclops || fail "gates review merge: expected exit 0"
-pass "a producer launches under a valid set of navigator gates"
+printf 'gate_fast make check\nplan_review = epics\nimpl_review = critical\n' > "$c/.cerebro/project.conf"
+run_preflight "$c" producer Cyclops || fail "valid preferences: expected exit 0"
+pass "a producer launches under valid review preferences"
 
 c="$(make_consumer gatesabsent)"
 echo "gate_fast make check" > "$c/.cerebro/project.conf"
-run_preflight "$c" producer Cyclops || fail "gates absent: expected exit 0"
-pass "a producer launches with no navigator gates declared"
-
-c="$(make_consumer gatesbad)"
-printf 'gate_fast make check\nnavigator_gates plann review\n' > "$c/.cerebro/project.conf"
 status=0
 out="$(run_preflight "$c" producer Cyclops 2>&1)" || status=$?
-[[ $status -eq 2 ]] || fail "gates misspelt: expected exit 2, got $status: $out"
-grep -q "plann" <<<"$out" || fail "gates misspelt: expected the message to name the bad word, got: $out"
-grep -q "plan, review, merge\|plan review merge" <<<"$out" || fail "gates misspelt: expected the message to name the valid words, got: $out"
-pass "a producer is refused under a misspelt navigator gate, and the message names the valid words"
+[[ $status -eq 2 && "$out" == *"Can’t start — choose your review settings first."* && "$out" == *"Set plan_review and impl_review, then start again."* ]] \
+  || fail "missing preferences: expected refusal, got $status: $out"
+printf 'gate_fast make check\nplan_review none\n' > "$c/.cerebro/project.conf"
+status=0
+out="$(run_preflight "$c" producer Cyclops 2>&1)" || status=$?
+[[ $status -eq 2 ]] || fail "one missing preference: expected refusal: $out"
+pass "missing review preferences refuse a builder"
 
+c="$(make_consumer gatesbad)"
+printf 'gate_fast make check\nnavigator_gates\nplan_review none\nimpl_review none\n' > "$c/.cerebro/project.conf"
+before="$(cat "$c/.cerebro/project.conf")"
+status=0
+out="$(run_preflight "$c" producer Cyclops 2>&1)" || status=$?
+[[ $status -eq 2 && "$out" == *"navigator_gates is no longer supported."* && "$out" == *"plan_review = none | epics | all"* && "$out" == *"critical_lines = …"* ]] \
+  || fail "old setting: expected migration refusal: $out"
+[[ "$(cat "$c/.cerebro/project.conf")" == "$before" ]] || fail "old setting: refusal changed settings"
+pass "even an empty old setting is refused without editing it"
+
+printf 'gate_fast make check\nplan_review typo\nimpl_review none\n' > "$c/.cerebro/project.conf"
 status=0
 out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
-[[ $status -eq 2 ]] || fail "gates misspelt, bugfixer: expected exit 2, got $status: $out"
-pass "a bugfixer is refused under a misspelt navigator gate too"
+[[ $status -eq 2 && "$out" == *"plan_review"* ]] || fail "invalid preference: expected refusal: $out"
+pass "a bugfixer is refused under an invalid review preference"
 
-run_preflight "$c" ux Xavier || fail "gates misspelt, ux: expected exit 0"
-pass "a UX agent is never checked against the navigator gates"
+run_preflight "$c" ux Xavier || fail "invalid preferences, ux: expected exit 0"
+pass "a UX agent is never checked against builder review preferences"
 
 # --- a UX agent with no fast gate still launches ----------------------------------------------------
 #
@@ -456,7 +460,7 @@ pass "a UX agent with no fast gate still launches"
 
 # --- a producer with a declared gate launches ---------------------------------------------------
 c="$(make_consumer withgate)"
-echo "gate_fast make check" > "$c/.cerebro/project.conf"
+printf 'gate_fast make check\nplan_review none\nimpl_review none\n' > "$c/.cerebro/project.conf"
 run_preflight "$c" producer Cyclops || fail "declared gate: expected exit 0"
 pass "a producer whose project declares a gate launches"
 

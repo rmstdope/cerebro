@@ -276,8 +276,10 @@ shared; handed_board; swept_now; board_set '.[0].assignee = "Storm"'; refused "s
 shared; handed_board; swept_now; pr_set '.headRefOid = "0000000000000000000000000000000000000000"'; refused "a head nobody reviewed" "head is"
 shared; handed_board; swept_now; pr_set '.state = "CLOSED"'; refused "a closed pull request" "CLOSED"
 shared; handed_board; swept_now; pr_set '.isDraft = true'; refused "a draft pull request" "draft"
-shared; handed_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; refused "a merge gate" "merge gate"
-pass "the hand-over refuses another's bead, an unreviewed head, a closed pull request and a declared merge gate"
+shared; handed_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"
+run_ship Rogue cb-x 7 "$head"
+[[ $status -eq 0 && "$(bead .assignee)" == ship ]] || fail "old merge gate must not block hand-over: $err"
+pass "the hand-over refuses invalid PRs and ignores an old merge gate"
 
 # --- the green path -------------------------------------------------------------------------------
 
@@ -541,12 +543,13 @@ parked() {
   if gh_called "pr merge 7 .*" && [[ "${3:-}" != merge-tried ]]; then fail "$1: merged"; fi
 }
 shared; pr_set '.state = "CLOSED"'; parked "a closed pull request" "closed without merging"
-shared; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; parked "a merge gate" "merge gate"
+fresh; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "old merge gate must not block a green merge: $out / $err"
 shared; overdue; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":""}]'; parked "a check pending for six hours" "6 hours"
 shared; overdue; MERGE_MODE=refused; export MERGE_MODE; parked "a merge refused for six hours" "6 hours" merge-tried; unset MERGE_MODE
 shared; checks "$failing"; board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc" | .[0].metadata.ship_rerun_at = "2000-01-01T00:00:00Z"'
 parked "a fourth return" "fourth"
-pass "a closed pull request, a merge gate, six hours of waiting and a fourth return go to the navigator"
+pass "a closed pull request, six hours of waiting and a fourth return go to the navigator"
 
 shared; pr_set '.mergeable = "CONFLICTING"'
 board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc\n## Parked by shipping\nd"'

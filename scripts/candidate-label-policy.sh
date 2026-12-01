@@ -75,7 +75,7 @@ drawing_label="mockup:shipping"
 #   park_for_navigator    to the navigator: the work itself is in question. `planned` off, `human` on;
 #                         unparked (`human` off) it goes back to a producer. `producer-park … scope`;
 #                         `beads-workflow`'s escalation and produce-bead's hand-back, by hand.
-#   park_for_merge        to the navigator, at the `merge` gate: `human` on and nothing else, so the
+#   park_for_merge        legacy hand-off for sessions started before the merge gate was retired:
 #                         plan stays and, unparked, a producer finishes it. produce-bead.
 #   hand_to_verifier      to the verifier: a producer found nothing left to build. `planned` off,
 #                         `second-look` on; a fresh verdict takes it back off. produce-bead.

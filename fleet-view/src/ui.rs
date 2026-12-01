@@ -2318,15 +2318,21 @@ fn clock_minutes(at: DateTime<Utc>) -> String {
     at.format("%H:%M").to_string()
 }
 
-/// When a decision was made, in the words of the mockups: `today`, `yesterday`, a weekday within
-/// the week, else the date.
+/// When a decision was made: its time on the day it was made, else its date.
 fn decided_when(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    let days = (now.date_naive() - at.date_naive()).num_days();
-    match days {
-        i64::MIN..=0 => "today".to_string(),
-        1 => "yesterday".to_string(),
-        2..=6 => at.format("%A").to_string(),
-        _ => at.format("%-d %b").to_string(),
+    if at.date_naive() == now.date_naive() {
+        clock_minutes(at)
+    } else {
+        at.format("%Y-%m-%d").to_string()
+    }
+}
+
+fn change_line(change: &crate::team_decisions::Change) -> String {
+    let lines = if change.lines == 1 { "1 line".to_string() } else { format!("{} lines", change.lines) };
+    if change.bead.is_empty() {
+        format!("#{} · {lines}", change.pr)
+    } else {
+        format!("#{} · {} · {lines}", change.pr, change.bead)
     }
 }
 
@@ -2452,9 +2458,10 @@ fn decisions_list_lines(app: &App, now: DateTime<Utc>) -> Vec<Line<'static>> {
             let chosen = Some(&change.fingerprint) == selected.as_ref();
             let style = if chosen { Style::default().fg(BLUE).add_modifier(Modifier::BOLD) } else { Style::default() };
             lines.push(Line::from(Span::styled(
-                format!("{}{}  #{}", if chosen { "› " } else { "  " }, label(change), change.pr),
+                format!("{}{}", if chosen { "› " } else { "  " }, label(change)),
                 style,
             )));
+            lines.push(Line::from(Span::styled(format!("    {}", change_line(change)), dim())));
             lines.push(Line::from(Span::styled(format!("    {status}"), dim())));
         }
     }
@@ -2483,7 +2490,7 @@ fn decisions_detail_lines(app: &App, now: DateTime<Utc>) -> Vec<Line<'static>> {
         return vec![Line::from(Span::styled("Enter open".to_string(), dim()))];
     };
     let change = shown.change();
-    let mut lines = vec![bold_line(&format!("{}  #{}  {}", label(change), change.pr, change.bead))];
+    let mut lines = vec![bold_line(&label(change)), Line::from(Span::styled(change_line(change), dim()))];
     lines.push(Line::from(Span::styled(
         match shown {
             Shown::Waiting(c) if c.kind == ChangeKind::Rules => "Rule change · waiting for your decision".to_string(),

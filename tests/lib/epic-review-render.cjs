@@ -166,6 +166,16 @@ async function main() {
     await page.getByRole("button", { name: "Approve and close" }).click();
     await page.getByRole("heading", { name: "New evidence is available" }).waitFor();
     assert.deepEqual(state.approve.at(-1), { version: V2 });
+    state.review = normal; state.version = V1;
+    await page.goto(url);
+    state.approveAnswer = [[409, { ok: false, status: 4 }]];
+    await page.getByRole("button", { name: "Approve the epic" }).click();
+    await page.getByRole("button", { name: "Approve and close" }).click();
+    await page.getByRole("heading", { name: "This epic no longer waits for this review" }).waitFor();
+    await page.getByText("Nothing was saved. Reload this review to see where it stands.").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Try approval again" }).count(), 0, "a refusal offers no retry");
+    assert.ok(await page.getByRole("button", { name: "Approve the epic" }).isDisabled());
+    assert.ok(await page.getByRole("button", { name: "Reload this review" }).isVisible());
 
     // ---- sending the review back: fails, keeps everything, then succeeds ----------------------
     state.review = normal; state.version = V1;

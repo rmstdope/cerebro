@@ -395,6 +395,14 @@ async function approveNow() {
   if (answer && answer.body.status === "timeout") { drawUnknown(); return; }
   if (answer && answer.status === 409) {
     try { if (await currentVersion() !== version) { showChanged(); return; } } catch (error) { console.error(error); }
+    changed = true;
+    const card = el("section", undefined, "card alert"); card.setAttribute("role", "status");
+    const h = el("h2", "This epic no longer waits for this review"); h.tabIndex = -1;
+    card.append(h, el("p", "Nothing was saved. Reload this review to see where it stands."), button("Reload this review", "", load));
+    showBanner(card);
+    refreshApproval();
+    h.focus();
+    return;
   }
   const card = el("section", undefined, "card error"), h = el("h2", "Your approval wasn't saved");
   h.tabIndex = -1;

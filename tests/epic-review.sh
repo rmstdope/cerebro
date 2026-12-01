@@ -180,6 +180,12 @@ board; printf 'reopen er-e.1' > "$stub/fail-match"; run send-back er-e "$work_di
   || fail "a send-back failing at its first piece: exit $status, out $out"
 pass "a send-back that fails before reopening anything exits 1"
 
+board; printf 'update er-e.1 --assignee' > "$stub/fail-match"; run send-back er-e "$work_dir/finding" er-e.1 er-e.3
+[ "$status" -eq 6 ] && [ "$(field er-e.1 .status)/$(field er-e.3 .status)" = "open/closed" ] \
+  && [ "$(grep '^reopened ' <<<"$out")" = "reopened er-e.1" ] && [ "$(tail -n 1 <<<"$out")" = pushed ] \
+  || fail "a first piece left half-reopened: exit $status, out $out"
+pass "a piece left open by a reopen that failed partway is named and pushed, exit 6"
+
 board; printf -- '--remove-label epic:review' > "$stub/fail-match"; run send-back er-e "$work_dir/finding" er-e.1 er-e.3
 [ "$status" -eq 6 ] && [ "$(grep -c '^reopened ' <<<"$out")" = 2 ] || fail "a send-back whose note fails: exit $status, out $out"
 pass "a send-back whose epic cannot be noted after its pieces reopened exits 6, naming them"

@@ -152,11 +152,20 @@ else
     if ! "$script_dir/reopen-failed" "$piece" --sha "$sha" --fault build \
          --reason "Sent back by the navigator's review of epic $epic" \
          --notes "Sent back by the navigator's review of epic $epic: $comment" >/dev/null; then
-      if [[ $reopened -eq 0 ]]; then
+      # reopen-failed can fail after its `bd reopen`, so whether this piece moved is read back.
+      now="$(bd -C "$root" show "$piece" --json 2>/dev/null | jq -r '.[0].status // empty' 2>/dev/null)" || now=""
+      if [[ "$now" == closed && $reopened -eq 0 ]]; then
         echo "epic-review: could not reopen $piece; nothing sent back" >&2
         exit 1
       fi
-      partial="could not reopen $piece; only the pieces named reopened are sent back"
+      if [[ "$now" == closed ]]; then
+        partial="could not reopen $piece; only the pieces named reopened are sent back"
+      elif [[ -n "$now" ]]; then
+        echo "reopened $piece"
+        partial="$piece reopened only partway; only the pieces named reopened are sent back"
+      else
+        partial="could not reopen $piece, and cannot tell whether it moved; only the pieces named reopened are sent back"
+      fi
       break
     fi
     echo "reopened $piece"

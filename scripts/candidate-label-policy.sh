@@ -5,7 +5,7 @@
 # `assignable-beads`, `bugfix-candidates`, `second-look-beads`), `ship`, the fleet view's sweeps
 # (`sweep-paused.sh`, `sweep-verdicts.sh`), the scripts that write a route (`producer-park`,
 # `reopen-failed`, `verifier-pass-epic-family`, `ux-deliver`) and `dependabot-sweep`, which files
-# beads; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
+# beads, and `impl-review`, the navigator's decision on an implementation; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
 # verifier's verdict, Cerebro's unpark and send-back, the UX agent's park, `beads-workflow`'s
 # escalation); and by the agent snippets that file or list beads (Forge's board queries and filing,
 # Sage's filing, Moira's filing). The fleet view's Rust twins every `*_label` here with one const
@@ -55,6 +55,9 @@ ship_label="shipping"
 # A UX agent's agreed drawing on its way to the default branch (cb-8pdv): open, held by `ship`, or
 # parked with the navigator. No stage label until it is merged, so no producer is offered it.
 drawing_label="mockup:shipping"
+# A shipping bead whose pull request waits on the navigator's implementation review (cb-zeih.6):
+# still `shipping` and held by `ship`, so nobody's queue; the fleet view lists it for a decision.
+impl_review_label="impl:review"
 
 # route_flags_for <transition>... - sets the array `route_flags` to the `bd update` flags of one or
 # more named hand-offs, in order (`route_flags_for unpark send_to_ux`). The flags are the whole label
@@ -93,10 +96,17 @@ drawing_label="mockup:shipping"
 #                         the UX queue. `ship --sweep`.
 #   hand_to_ship          from a builder to `scripts/ship`: `shipping` on and nothing else; the
 #                         caller reassigns the claim to `ship`. `ship <Name> <id> …`.
-#   return_from_ship      from `ship` back to a builder: `shipping` off, so the labels under it send
-#                         a producer or the bugfixer to resume it. `ship --sweep`.
-#   park_from_ship        from `ship` to the navigator: `shipping` off, `human` on, the plan kept.
-#                         `ship --sweep`.
+#   return_from_ship      from `ship` back to a builder: `shipping` and `impl:review` off, so the
+#                         labels under it send a producer or the bugfixer to resume it. `ship --sweep`.
+#   park_from_ship        from `ship` to the navigator: `shipping` and `impl:review` off, `human` on,
+#                         the plan kept. `ship --sweep`.
+#   await_impl_review     `ship` waits on the navigator's implementation review: `impl:review` on,
+#                         the bead still `ship`'s. `ship --sweep`.
+#   approve_impl          the navigator approved the reviewed head: `impl:review` off, so `ship`
+#                         merges it. `impl-review approve`.
+#   send_back_impl        the navigator sent the implementation back: `shipping` and `impl:review`
+#                         off, so a producer or the bugfixer resumes it; the caller unclaims `ship`.
+#                         `impl-review send-back`.
 #   unpark                the navigator's answer to any park: `human` and `pause:kept` off, nothing
 #                         else, so the labels the park left decide where it goes. Cerebro's unpark,
 #                         and before `send_to_ux` its send-back.
@@ -144,10 +154,15 @@ route_flags_for() {
         route_flags+=(--add-label "$human_label") ;;
       hand_to_ship)
         route_flags+=(--add-label "$ship_label") ;;
-      return_from_ship)
-        route_flags+=(--remove-label "$ship_label") ;;
+      return_from_ship|send_back_impl)
+        route_flags+=(--remove-label "$ship_label" --remove-label "$impl_review_label") ;;
       park_from_ship)
-        route_flags+=(--remove-label "$ship_label" --add-label "$human_label") ;;
+        route_flags+=(--remove-label "$ship_label" --remove-label "$impl_review_label"
+                      --add-label "$human_label") ;;
+      await_impl_review)
+        route_flags+=(--add-label "$impl_review_label") ;;
+      approve_impl)
+        route_flags+=(--remove-label "$impl_review_label") ;;
       unpark)
         route_flags+=(--remove-label "$human_label" --remove-label "$kept_pause_label") ;;
       *)

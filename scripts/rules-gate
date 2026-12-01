@@ -4,6 +4,7 @@
 # anywhere inside the consumer, before any fleet-controlled `gh pr merge`:
 #
 #     rules-gate [--no-fetch] <pr> <head> [--bead <id>]
+#     rules-gate --documents          the rule documents, one path a line
 #
 # THE RULE DOCUMENTS are `.cerebro/architecture.md`, `.cerebro/security.md` and
 # `.cerebro/test-architecture.md`, always, whatever the project declares. This is the one place they
@@ -34,7 +35,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: rules-gate [--no-fetch] <pr> <head> [--bead <id>]" >&2
+  echo "usage: rules-gate [--no-fetch] <pr> <head> [--bead <id>] | rules-gate --documents" >&2
   exit 2
 }
 refuse() {
@@ -42,13 +43,17 @@ refuse() {
   exit 1
 }
 
+rule_documents=(.cerebro/architecture.md .cerebro/security.md .cerebro/test-architecture.md)
+if [[ $# -eq 1 && "$1" == --documents ]]; then
+  printf '%s\n' "${rule_documents[@]}"
+  exit 0
+fi
+
 fetch=true
 if [[ "${1:-}" == --no-fetch ]]; then fetch=false; shift; fi
 [[ $# -eq 2 || ( $# -eq 4 && "$3" == --bead && -n "$4" ) ]] || usage
 pr="$1" head="$2" bead="${4:-}"
 [[ "$pr" =~ ^[0-9]+$ && "$head" =~ ^[0-9a-f]{40}$ ]] || usage
-
-rule_documents=(.cerebro/architecture.md .cerebro/security.md .cerebro/test-architecture.md)
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$("$script_dir/consumer-root" --shared)" || refuse "the consumer root could not be found"

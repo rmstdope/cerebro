@@ -755,6 +755,9 @@ Write `working --phase release` (table) the moment the navigator asks for one. H
 belongs to the project; you hand off:
 
 1. **Say first what is merged but unverified** (*What has been delivered*). It never gates a release.
+   Name too every open epic labelled `epic:review` (`bd list --status open --label epic:review`):
+   it waits on the navigator's review of its evidence in the fleet view, and is not in this release
+   until they approve it.
 2. **Find the project's release skill in your skill list** — the one whose description says it cuts
    this project's release — load it and follow it from the top.
 3. **If no skill in your list says that, refuse**, in these words, and stop:

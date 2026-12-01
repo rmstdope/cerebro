@@ -1195,7 +1195,8 @@ pub fn apply_second_look(buckets: &mut WorkBuckets) {
 /// Exact precedence, matching `emacs/cerebro.el:4652-4764` except the verifier-driven closed-epic
 /// carve-out in `is_bookkeeping`: an `event`, and an `epic` whose direct children are not all
 /// closed, are skipped; a CHILDLESS epic and a closed eligible parented epic partition like any
-/// other bead; `in_progress` is always claimed; for `open`, `human` wins over exact `planned`,
+/// other bead, and an open epic waiting on its epic review (cb-zeih.9) is a review whatever its
+/// children; `in_progress` is always claimed; for `open`, `human` wins over exact `planned`,
 /// exact `planned` wins over an assignee (cb-10d.2.2), an assignee wins over the
 /// `ux:agreed` stage label, and anything else open is unplanned; `closed` is merged unless it carries a settled verification label; every other
 /// status (blocked, deferred, an unknown future status) appears in no bucket.
@@ -1215,6 +1216,10 @@ pub fn partition_beads(beads: Vec<Bead>) -> WorkBuckets {
         .map(|bead| (bead.id.clone(), bead.title.clone()))
         .collect();
     for bead in beads {
+        if bead.issue_type == CONDITIONAL_ISSUE_TYPE && crate::review::review_of(&bead).is_some() {
+            buckets.reviews.push(bead);
+            continue;
+        }
         if is_bookkeeping(&bead, &parents, &closed_parents) {
             continue;
         }
@@ -2218,6 +2223,23 @@ mod tests {
         let buckets = partition_beads(vec![waiting.clone(), shipping.clone(), approved.clone()]);
         assert_eq!(buckets.reviews, vec![waiting, approved]);
         assert_eq!(buckets.claimed, vec![shipping]);
+    }
+
+    /// An open epic whose family is closed and which waits on the navigator's epic review is a
+    /// review row (cb-zeih.9), though an open parented epic is otherwise bookkeeping.
+    #[test]
+    fn partition_beads_puts_an_epic_waiting_on_its_review_under_the_reviews() {
+        let waiting = bead("cb-e", "open", "epic", &["epic:review"]);
+        let open = bead("cb-o", "open", "epic", &[]);
+        let beads = vec![
+            waiting.clone(),
+            bead("cb-e.1", "closed", "feature", &["verification:passed"]),
+            open,
+            bead("cb-o.1", "open", "feature", &[]),
+        ];
+        let buckets = partition_beads(beads);
+        assert_eq!(buckets.reviews, vec![waiting]);
+        assert!(buckets.unplanned.iter().all(|b| b.id != "cb-o"), "an open epic stays bookkeeping");
     }
 
     /// The `ux:agreed` stage label gets a bucket of its own, and it loses to every bucket that

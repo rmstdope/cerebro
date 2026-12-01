@@ -365,6 +365,18 @@ for case in 'task|["ux:agreed","planned"]|producer' 'bug|["bugfix"]|bugfixer'; d
 done
 pass "await_impl_review, approve_impl, send_back_impl: ship's while waiting, the builder's when sent back"
 
+# --- the navigator's epic review (cb-zeih.9): the label that holds an epic open ---------------------
+
+has_epic_review() { jq -e '.[0].labels | index("epic:review") != null' "$stub/board.json" >/dev/null; }
+for transition in approve_epic send_back_epic; do
+  with_board '[{"id":"cb-e","status":"open","priority":1,"issue_type":"epic","labels":["ux:agreed","planned"]}]'
+  apply_route cb-e await_epic_review
+  has_epic_review || fail "await_epic_review added no epic:review label"
+  apply_route cb-e "$transition"
+  ! has_epic_review || fail "$transition left epic:review on"
+done
+pass "await_epic_review puts epic:review on; approve_epic and send_back_epic take it off"
+
 # --- a drawing on its way to main: nobody's until merged, then the producer's (cb-8pdv) -------------
 
 drawing_label=mockup:shipping

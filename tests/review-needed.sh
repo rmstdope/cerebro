@@ -50,4 +50,24 @@ printf 'plan_review none\nimpl_review all\n' > "$c/.cerebro/project.conf"
 if answer impl missing "$head" >/dev/null 2>&1; then fail "failed board read must not return a decision"; fi
 if answer impl cb-x bad-revision >/dev/null 2>&1; then fail "bad revision must not return a decision"; fi
 pass "review decisions honor policies, criteria and failed reads"
+
+# An epic's rolled-up review (cb-zeih.9): yes for an epic whenever impl_review reaches epics.
+for policy in epics critical all; do
+  printf 'plan_review none\nimpl_review %s\n' "$policy" > "$c/.cerebro/project.conf"
+  TYPE=epic
+  [[ "$(answer epic cb-x)" == yes ]] || fail "impl_review $policy reviews an epic's evidence"
+  TYPE=task
+  [[ "$(answer epic cb-x)" == no ]] || fail "impl_review $policy gives no epic review to a task"
+done
+printf 'plan_review none\nimpl_review none\n' > "$c/.cerebro/project.conf"
+TYPE=epic
+[[ "$(answer epic cb-x)" == no ]] || fail "impl_review none reviews no epic"
+: > "$c/.cerebro/project.conf"
+[[ "$(answer epic cb-x)" == no ]] || fail "a project declaring no review preferences keeps closing its epics"
+printf 'impl_review sometimes\n' > "$c/.cerebro/project.conf"
+if answer epic cb-x >/dev/null 2>&1; then fail "an invalid impl_review must not answer an epic review"; fi
+printf 'impl_review all\n' > "$c/.cerebro/project.conf"
+if answer epic missing >/dev/null 2>&1; then fail "a failed board read must not answer an epic review"; fi
+if answer epic cb-x extra >/dev/null 2>&1; then fail "epic takes the bead alone"; fi
+pass "review-needed epic: yes for an epic under epics, critical or all"
 suite_passed

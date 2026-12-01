@@ -35,7 +35,9 @@ produce a usable result go to the navigator. This repository declares its review
 `.cerebro/project.conf`; a plan due a review there is parked for the navigator's approval
 (`scripts/plan-review`), and where `impl_review` says the navigator must review a bead, `ship` holds
 the reviewed head for them (`impl:review`) and merges only the head they approved in the fleet view's
-*Needs your review* (`scripts/impl-review`).
+*Needs your review* (`scripts/impl-review`). Where it covers epics, an epic whose pieces have all
+closed waits open (`epic:review`) until the navigator approves its rolled-up evidence
+(`scripts/epic-review`).
 
 ## Work tracking
 
@@ -308,6 +310,10 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/impl-review` — the navigator's approval or send-back of the implementation `ship` holds
   for them, saved only at the head they saw; `scripts/evidence-page --at <head> --since <approved>`
   serves the evidence they read it from.
+- `scripts/epic-evidence` — an epic's rolled-up evidence and its version (cb-zeih.9);
+  `scripts/epic-review` — the navigator's approval (closing the epic) or send-back (reopening the
+  chosen pieces through `reopen-failed`) of it, saved only at the version they saw;
+  `scripts/epic-review-page` serves the page they decide on, and is the one caller of both.
 - `scripts/ship` — a reviewed pull request from a builder's hand-over to merged and closed, or back
   on the board, and a UX agent's drawing from `ux-deliver`'s hand-over to merged and `ux:agreed`;
   `scripts/pr-ship.sh` — what a pull request's checks say, and a merge believed only when GitHub
@@ -327,7 +333,8 @@ Each of these answers one question in one place. Add a caller, never a second co
   `verifier-pass-epic-family`, `ship` (those four through `scripts/epic-family.sh`),
   `sweep-epics.sh` and the fleet view's `model.rs` all answer.
 - `scripts/close-parents` — a closed bead's parents closed where no member is left open; its walk,
-  in `scripts/epic-family.sh`, is the one `ship` takes too.
+  in `scripts/epic-family.sh`, is the one `ship` takes too, and labels an epic `epic:review`
+  instead of closing it where `review-needed epic` says the navigator reviews it.
 - `scripts/worktree-safety.sh` — whether a worktree can go without losing anything.
 - `scripts/session-marker.sh` — the marker sentence; `scripts/marker-readers` checks every
   reader subscribes to `tests/lib/session-args.cases`.

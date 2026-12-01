@@ -1741,6 +1741,7 @@ fn work_document(app: &App, now: DateTime<Utc>, width: usize) -> Vec<Line<'stati
                     app::ReviewTone::Dim => (REVIEW_INDENT, dim()),
                     app::ReviewTone::Error => (REVIEW_INDENT, Style::default().fg(RED)),
                     app::ReviewTone::Good => (REVIEW_INDENT, Style::default().fg(GREEN)),
+                    app::ReviewTone::Keys => (REVIEW_INDENT, Style::default().fg(GOLD)),
                     app::ReviewTone::Comment => (COMMENT_INDENT, Style::default()),
                 };
                 let room = width.saturating_sub(indent.len());

@@ -13,6 +13,11 @@ pub const STAGE_LABEL: &str = "ux:agreed";
 pub const SKIP_LABEL: &str = "ux:none";
 /// A producer's plan (`plan_label`).
 pub const PLAN_LABEL: &str = "planned";
+/// A builder's plan waiting for the navigator to approve or amend it, cb-zeih.7
+/// (`plan_review_label`).
+pub const PLAN_REVIEW_LABEL: &str = "plan:review";
+/// The navigator approved the plan (`plan_approved_label`).
+pub const PLAN_APPROVED_LABEL: &str = "plan:approved";
 /// The experience is missing something only a designer may decide (`ui_question_label`).
 pub const UI_QUESTION_LABEL: &str = "needs-ui-decision";
 /// A failed verification found the agreed experience at fault (`plan_revise_label`).
@@ -38,10 +43,12 @@ pub const DRAWING_LABEL: &str = "mockup:shipping";
 pub const IMPL_REVIEW_LABEL: &str = "impl:review";
 
 /// Each policy variable and the const that twins it, for the contract test.
-pub const POLICY: [(&str, &str); 13] = [
+pub const POLICY: [(&str, &str); 15] = [
     ("stage_label", STAGE_LABEL),
     ("skip_label", SKIP_LABEL),
     ("plan_label", PLAN_LABEL),
+    ("plan_review_label", PLAN_REVIEW_LABEL),
+    ("plan_approved_label", PLAN_APPROVED_LABEL),
     ("ui_question_label", UI_QUESTION_LABEL),
     ("plan_revise_label", PLAN_REVISE_LABEL),
     ("human_label", HUMAN_LABEL),

@@ -78,6 +78,8 @@ git -C <tree> log --oneline "origin/$default..HEAD"
    the work itself is right: it goes to the navigator's queue. Both release your claim and push.
    A missing build plan or an implementation detail is never a reason to hand on: decide it in
    this plan. End the pass after a genuine decision is handed on.
+   **Before building, ask whether the plan waits for the navigator** (*Review preferences*): a
+   plan they must see first is parked, and the pass ends there.
 3. Design each test with the increment it proves. Work RED -> GREEN -> REFACTOR in your worktree
    (*Workspace*), beginning every increment with its failing test. Use `build`, `gate`, `review`,
    `ci`, `rebase`, and `merge` as the phase changes; heartbeat before long work.
@@ -138,11 +140,34 @@ both reading nothing.
 ## Review preferences
 
 The project declares `plan_review` and `impl_review`; `scripts/review-needed` answers whether a
-bead needs a review. `plan_review` does not pause a builder yet. `impl_review` does not pause you
-either: you hand over as always, and where it says the navigator must review the bead, `ship` holds
-the reviewed head for them (`impl:review`), merges only the head they approve, and on a send-back
-returns the bead to its builder queue with their comment under `## Sent back by the navigator`. An
-agent may add `review:navigator`, never remove it.
+bead needs a review. An agent may add `review:navigator`, never remove it.
+
+**A plan the navigator must see is parked before it is built** (cb-zeih.7). Once the plan is on
+the bead, and before the first increment, ask:
+
+```bash
+.cerebro/cerebro/scripts/plan-review check <id>      # build, or review
+```
+
+`build`: carry on. `review`: the plan is due a review and its current wording is not the one the
+navigator approved, so park it and end the pass, with nothing built:
+
+```bash
+.cerebro/cerebro/scripts/plan-review park <name> <id> &&
+.cerebro/cerebro/scripts/end-pass <name> --pid $PPID
+```
+
+`park` labels it `plan:review`, which takes it off every builder queue and onto the navigator's
+plan review page in the fleet view, releases your claim and pushes. They approve it as written or
+amend the wording and approve that; either way it comes back `plan:approved` for the next builder,
+whose `check` says `build` while the plan is unchanged. That builder builds from the approved plan
+as written: a returned plan amended again (step 2) is a new wording, and `check` parks it again.
+An empty answer or exit 1 is a failed read, never `build`: run it again.
+
+`impl_review` does not pause you: you hand over as always, and where it says the navigator must
+review the bead, `ship` holds the reviewed head for them (`impl:review`), merges only the head they
+approve, and on a send-back returns the bead to its builder queue with their comment under
+`## Sent back by the navigator`.
 
 ## Workspace
 

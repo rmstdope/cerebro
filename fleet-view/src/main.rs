@@ -327,6 +327,7 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     // A seventh thread for one bead's `bd show`, spawned per `Enter` rather than on a cadence
     // (cb-41r).
     let detail_worker = DetailWorker::spawn(paths.clone(), Programs::default(), commands.clone());
+    let plan_worker = DetailWorker::spawn(paths.clone(), Programs::default(), commands.clone());
     let gh_worker = GhWorker::spawn(paths.clone(), Programs::default(), commands.clone());
     // A fifth thread for the six sweep scripts, on their own ten-minute cadence: three of them
     // fetch from origin (cb-kcs.5.1).
@@ -364,6 +365,7 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
         fleet: fleet_worker,
         work: work_worker,
         detail: detail_worker,
+        plan: plan_worker,
         gh: gh_worker,
         sweep: sweep_worker,
         history: history_worker,
@@ -1855,6 +1857,9 @@ struct Workers {
     fleet: FleetWorker,
     work: WorkWorker,
     detail: DetailWorker,
+    /// The open plan review page's `bd show` (cb-zeih.7), its own so a pinned bead's read and a
+    /// plan's never answer for each other.
+    plan: DetailWorker,
     gh: GhWorker,
     sweep: SweepWorker,
     history: HistoryWorker,
@@ -1971,6 +1976,11 @@ where
         // A page is a page of the FOCUSED pane's own viewport, not the other pane's and not the
         // whole terminal: `App::focused_viewport` is the one place the at-least-one floor lives.
         let viewport_lines = app.focused_viewport(metrics);
+        if let Some((content, viewport)) = ui::plan_review_metrics(app, area) {
+            if let Some(review) = app.plan_review.as_mut() {
+                review.note_geometry(content, viewport);
+            }
+        }
         // The one place a give list follows the fleet and the board with nothing pressed
         // (cb-10d.5). Not supervision-gated: the list is the navigator's own hand.
         app.revalidate_give(viewport_lines, now);
@@ -2055,6 +2065,12 @@ where
                 }
             }
             app.finish_bead_read(&id, answer);
+        }
+        if let Some(Ok((id, answer))) = workers.plan.poll() {
+            if let Err(error) = &answer {
+                state.logger.error(&log::reader_context("plan", error), &error.log_message(), clock());
+            }
+            app.finish_plan_read(&id, answer);
         }
         // The `gh` answer draws nothing; it is polled for the same reason it is read at all, so
         // that the two cadence triggers see a current one.
@@ -2203,6 +2219,8 @@ where
                 Event::Paste(text) => {
                     if let Some(editor) = app.review_editor.as_mut() {
                         editor.paste(&text);
+                    } else if let Some(review) = app.plan_review.as_mut() {
+                        review.paste(&text);
                     } else {
                         app.decisions.paste(&text);
                         if let Some(name) = app.selected.clone() {
@@ -2362,6 +2380,11 @@ fn route_key(
                 AppAction::None
             }
         };
+    }
+    // The plan review page owns the keyboard while it is open (cb-zeih.7): its A, M and R are
+    // never an agent's, and typing into an amendment is never a fleet key.
+    if app.plan_review.is_some() {
+        return app.on_plan_review_key(key);
     }
     // Team decisions owns the keyboard while it is open, as the give list does (cb-zeih.1).
     if app.decisions.open {
@@ -2948,6 +2971,15 @@ fn dispatch(
         }
     }
     let now = Instant::now();
+    // The open plan: read when the page opens or R asks, and re-read on its own clock so a plan
+    // changed elsewhere pauses the decision instead of being approved unseen.
+    if matches!(action, AppAction::ReadPlan) || app.plan_recheck_due(now) {
+        if let Some(id) = app.begin_plan_read(now) {
+            if !workers.plan.request_with(id.clone()) {
+                app.finish_plan_read(&id, Err(worker_gone("plan reader")));
+            }
+        }
+    }
     if matches!(action, AppAction::RefreshFleet | AppAction::RefreshAll)
         && app.begin_refresh(now)
         && !workers.fleet.request()
@@ -3726,6 +3758,28 @@ mod main_tests {
         );
     }
 
+    /// cb-zeih.7: the plan review page takes every key while open, so typing into an amendment
+    /// is never a fleet key and `q` quits nothing.
+    #[test]
+    fn the_plan_review_page_owns_the_keyboard() {
+        let config = test_config();
+        let mut app = App::new();
+        let mut review = cerebro_tui::plan_review::PlanReview::open("cb-x", "A bead");
+        review.on_read(Ok(Some("plan".into())));
+        app.plan_review = Some(review);
+        let mut state = test_state();
+        let press = |code| KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
+        for code in [KeyCode::Char('m'), KeyCode::Char('q'), KeyCode::Char('g')] {
+            let action = route_key(press(code), &mut app, &mut state, &config, 10, Utc::now());
+            assert_eq!(action, AppAction::None, "{code:?}");
+        }
+        assert!(!app.quit);
+        let editor = app.plan_review.as_ref().and_then(|r| r.editor.as_ref()).expect("editing");
+        assert_eq!(editor.text, "qgplan");
+        let action = route_key(press(KeyCode::Char('R')), &mut app, &mut state, &config, 10, Utc::now());
+        assert_eq!(action, AppAction::None, "R is text while typing, not a reload");
+    }
+
     /// A decision that cannot be written records nothing and keeps the request and its note.
     #[test]
     fn a_request_that_cannot_be_sent_keeps_the_note() {
@@ -3903,6 +3957,7 @@ mod main_tests {
             fleet: worker(),
             work: work_worker(),
             detail: detail_worker(),
+            plan: detail_worker(),
             gh: gh_worker(),
             sweep: sweep_worker(),
             history: history_worker(),

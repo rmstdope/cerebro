@@ -18,8 +18,17 @@ test**, since a bug bead has no plan, and your posted review says so in place of
 (the review packet carries the claim as the bead's description and your bug log in its notes, so
 log the bug before you make the packet);
 *Shipping*, with *Red CI*, *Merging* and *Finishing* (the parent walk included) where it sends
-you to them; *The retrospective*; and *Review preferences*. You write no `design` and add no `planned`: the reproduction
-test is the plan.
+you to them; *The retrospective*; and *Review preferences*. You add no `planned`, and you write
+no `design` unless the navigator must see your plan first: the reproduction test is the plan.
+
+**When the plan waits for the navigator** (cb-zeih.7): once the reproduction test fails for the
+right reason (step 3) and before you fix anything, run
+`.cerebro/cerebro/scripts/plan-review check <id>`. On `build` carry on. On `review`, write the
+plan to the bead's `design` with `bd update <id> --design-file <file>`: the reproduction test (its
+file, its name, the command and the failure you observed) and the fix you intend, a few lines
+each. Commit the test and `git push -u origin HEAD`, so the next bugfixer finds it on the branch,
+then `plan-review park <name> <id>` and `end-pass`, exactly as *Review preferences* has it. A bead
+that comes back `plan:approved` already carries the plan: read it, and the branch, before step 2.
 
 *The startup brief* of `produce-bead` is yours too: the bead, what shipped for it, your worktree,
 the traps and the gates are in your prompt and are not read again, and its fallback is what you do

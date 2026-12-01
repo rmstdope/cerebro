@@ -11,20 +11,18 @@
 #
 # THE HAND-OVER gives <Name>'s claim on <id> to `ship`: label `shipping`, metadata `ship_pr`,
 # `ship_head` and `ship_at`, in one write guarded on <Name>, then the board pushed. It refuses (1)
-# a bead not in progress for <Name>, a project declaring the `merge` navigator gate (the merge is the
-# navigator's there), and a pull request that is not open at <head>. It exits 3, writing nothing,
+# a bead not in progress for <Name> and a pull request that is not open at <head>. It exits 3, writing nothing,
 # when no sweep has run in ten minutes: nobody would ship it, so the builder merges it itself. Run
 # again with the same arguments, it only pushes the board.
 #
 # A DRAWING'S HAND-OVER is for a bead open and assigned to <Name>: the record becomes its acceptance,
 # it gets `mockup:shipping` and no stage label (`hand_drawing_to_ship`), the same three metadata, and
-# the assignee `ship`; it stays open. The same refusals, exit 3 and repeat as above, less the `merge`
-# gate, which is the navigator's say over builders' merges and not over drawings.
+# the assignee `ship`; it stays open. The same refusals, exit 3 and repeat apply.
 #
 # THE SWEEP stamps `.cerebro/state/ship-swept` and then takes each in-progress bead assigned to
 # `ship` one step, in this order:
 #   merged already          the bead is closed, and each parent whose last open member that was
-#   closed unmerged, or a `merge` gate declared                                   -> parked
+#   closed unmerged                                                              -> parked
 #   a head the review does not cover, changes requested, or conflicts with main   -> returned
 #   a change to the rule documents (`rules-gate`): waits, with no ceiling, until the navigator
 #                           approves that exact change; a change they asked for   -> returned
@@ -110,12 +108,6 @@ fi
 # `gh` finds its repository from the working directory.
 cd "$root"
 
-merge_gated() {
-  local gates
-  gates="$("$script_dir/project-conf" navigator_gates 2>/dev/null || true)"
-  [[ " $gates " == *" merge "* ]]
-}
-
 push_board() {
   bd -C "$root" dolt push >/dev/null 2>&1
 }
@@ -140,7 +132,6 @@ if [[ "$mode" == hand ]]; then
     [[ "$status" == open && "$assignee" == "$name" ]] || refuse "$id is not open and assigned to $name"
   else
     [[ "$status" == in_progress && "$assignee" == "$name" ]] || refuse "$id is not in progress for $name"
-    ! merge_gated || refuse "this project declares the merge gate; the merge is the navigator's"
   fi
   swept="$(cat "$state/ship-swept" 2>/dev/null || true)"
   if ! [[ "$swept" =~ ^[0-9]+$ ]] || (( $(date +%s) - swept > heartbeat_seconds )); then
@@ -363,10 +354,6 @@ advance() {
   branch="$(jq -r .headRefName <<<"$pr")"
   if [[ "$pr_state" == MERGED ]]; then finish; return 0; fi
   if [[ "$pr_state" != OPEN ]]; then hand_back park_from_ship "it was closed without merging"; return 0; fi
-  if ! $drawing && merge_gated; then
-    hand_back park_from_ship "this project declares the merge gate, so the merge is yours"
-    return 0
-  fi
   if ! git -C "$root" fetch -q origin "$default" "refs/pull/$number/head" 2>"$scratch/err"; then
     retry_later "git fetch: $(cat "$scratch/err")"
     return 0

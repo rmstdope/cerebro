@@ -82,6 +82,8 @@ default_branch trunk
 app_paths      ^src/
 audience_noun  reader
 gate_fast      true
+plan_review    none
+impl_review    none
 gate_full      true
 release_cmd    make release
 retro_dir      doc/retro

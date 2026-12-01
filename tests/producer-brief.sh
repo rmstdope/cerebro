@@ -81,7 +81,7 @@ git_q -C "$up" push -q origin HEAD
 reset() {
   rm -f "${stub:?}/bd.log" "${stub:?}/pull-finished" "${state:?}/Rogue.state.json" "${state:?}/Rogue.handover"
   bead_json in_progress Rogue
-  printf 'gate_fast bash tests/fast\ngate_full bash tests/full\nprewarm cargo build\nnavigator_gates plan merge\n' \
+  printf 'gate_fast bash tests/fast\ngate_full bash tests/full\nprewarm cargo build\nplan_review epics\nimpl_review critical\n' \
     > "$consumer/.cerebro/project.conf"
   printf '# Traps\n\n## A trap paid for\nMind the gap.\n' > "$consumer/.cerebro/traps.md"
 }
@@ -137,7 +137,7 @@ pass "the mockups are those named by the bead and those named after it, a missin
 has "> ## A trap paid for" "the traps"
 has "> Mind the gap." "the traps"
 for want in "gate_fast bash tests/fast" "gate_full bash tests/full" "prewarm cargo build" \
-            "navigator_gates plan merge"; do
+            "plan_review epics" "impl_review critical"; do
   has "$want" "the project"
 done
 pass "the traps and the project's gates are carried"
@@ -219,15 +219,15 @@ pass "a failed git read is said, never printed as an empty answer"
 reset
 mv "$consumer/.cerebro/project.conf" "$consumer/.cerebro/cerebro-project.conf"
 out="$(run_brief Rogue cb-a 2>/dev/null)" || fail "producer-brief: a project.conf refusal does not decide the status"
-has "navigator_gates (could not read" "a failed project-conf"
-hasnt "navigator_gates (none" "a failed project-conf"
+has "plan_review (could not read" "a failed project-conf"
+hasnt "plan_review (not declared" "a failed project-conf"
 mv "$consumer/.cerebro/cerebro-project.conf" "$consumer/.cerebro/project.conf"
 : > "$consumer/.cerebro/project.conf"
 printf 'test:\n\ttrue\n' > "$consumer/Makefile"
 out="$(run_brief Rogue cb-a 2>/dev/null)" || fail "producer-brief: an empty declaration exits 0"
 has "gate_fast make test (detected, not declared" "a detected gate"
 has "prewarm (not declared)" "an undeclared prewarm"
-has "navigator_gates (none declared)" "undeclared gates"
+has "plan_review (not declared)" "undeclared review preferences"
 pass "gates are declared, detected, absent or unreadable, and each is said"
 
 reset

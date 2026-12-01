@@ -6,6 +6,7 @@
 # The file is <consumer>/.cerebro/project.conf, in the shape cerebro#58 §1 specifies:
 #
 #     key value          one per line, the value running to the END of the line
+#     key = value        also accepted for the four review settings
 #     # a comment        everything from a `#' on is a comment, WHEREVER it starts
 #
 # Because the comment strip runs wherever the `#' appears, A VALUE CAN NEVER CONTAIN `#'. That is
@@ -107,7 +108,23 @@ lookup() {
     line="${line%%#*}"
     read -r k rest <<<"$line"
     [[ -n "$k" ]] || continue
+    # Review migration examples use `key = value`; accept that spelling, with or without the
+    # spaces, as well as `key value`.
+    case "$key" in
+      plan_review|impl_review|critical_paths|critical_lines)
+        if [[ "$k" == "$key="* ]]; then
+          rest="=${k#"$key="}${rest:+ $rest}"
+          k="$key"
+        fi
+        ;;
+    esac
     if [[ "$k" == "$key" ]]; then
+      case "$key:$rest" in
+        plan_review:=*|impl_review:=*|critical_paths:=*|critical_lines:=*)
+          rest="${rest#=}"
+          read -r rest <<<"$rest"
+          ;;
+      esac
       printf '%s\n' "$rest"
       return 0
     fi

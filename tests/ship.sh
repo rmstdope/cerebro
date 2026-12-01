@@ -276,8 +276,10 @@ shared; handed_board; swept_now; board_set '.[0].assignee = "Storm"'; refused "s
 shared; handed_board; swept_now; pr_set '.headRefOid = "0000000000000000000000000000000000000000"'; refused "a head nobody reviewed" "head is"
 shared; handed_board; swept_now; pr_set '.state = "CLOSED"'; refused "a closed pull request" "CLOSED"
 shared; handed_board; swept_now; pr_set '.isDraft = true'; refused "a draft pull request" "draft"
-shared; handed_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; refused "a merge gate" "merge gate"
-pass "the hand-over refuses another's bead, an unreviewed head, a closed pull request and a declared merge gate"
+shared; handed_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"
+run_ship Rogue cb-x 7 "$head"
+[[ $status -eq 0 && "$(bead .assignee)" == ship ]] || fail "old merge gate must not block hand-over: $err"
+pass "the hand-over refuses invalid PRs and ignores an old merge gate"
 
 # --- the green path -------------------------------------------------------------------------------
 
@@ -541,12 +543,13 @@ parked() {
   if gh_called "pr merge 7 .*" && [[ "${3:-}" != merge-tried ]]; then fail "$1: merged"; fi
 }
 shared; pr_set '.state = "CLOSED"'; parked "a closed pull request" "closed without merging"
-shared; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; parked "a merge gate" "merge gate"
+fresh; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "old merge gate must not block a green merge: $out / $err"
 shared; overdue; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":""}]'; parked "a check pending for six hours" "6 hours"
 shared; overdue; MERGE_MODE=refused; export MERGE_MODE; parked "a merge refused for six hours" "6 hours" merge-tried; unset MERGE_MODE
 shared; checks "$failing"; board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc" | .[0].metadata.ship_rerun_at = "2000-01-01T00:00:00Z"'
 parked "a fourth return" "fourth"
-pass "a closed pull request, a merge gate, six hours of waiting and a fourth return go to the navigator"
+pass "a closed pull request, six hours of waiting and a fourth return go to the navigator"
 
 shared; pr_set '.mergeable = "CONFLICTING"'
 board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc\n## Parked by shipping\nd"'
@@ -599,8 +602,7 @@ for args in "--drawing" "--drawing Xavier cb-x 7 $head" "--drawing ship cb-x 7 $
 done
 pass "a malformed drawing hand-over exits 2"
 
-# The merge gate is declared here: it is the navigator's say over builders' merges, not drawings.
-shared; ux_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; hand_drawing
+shared; ux_board; swept_now; hand_drawing
 [[ $status -eq 0 ]] || fail "the drawing hand-over exited $status: $err"
 [[ "$(bead .assignee)" == ship && "$(bead .status)" == open ]] || fail "the bead is not open and held by ship: $(cat "$stub/board.json")"
 has mockup:shipping || fail "no mockup:shipping label"
@@ -611,7 +613,7 @@ has mockup:shipping || fail "no mockup:shipping label"
 [[ -e "$stub/pushed" ]] || fail "the board was not pushed"
 rm "$stub/pushed"; hand_drawing
 [[ $status -eq 0 && -e "$stub/pushed" ]] || fail "a repeated drawing hand-over did not just push: $status $err"
-pass "a drawing hand-over, merge gate or not, writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
+pass "a drawing hand-over writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
 
 drawing_refused() {
   hand_drawing
@@ -644,10 +646,6 @@ gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the drawing m
 [[ -z "$(git -C "$origin" branch --list cb-x-thing)" ]] || fail "the drawing's remote branch was left"
 [[ -e "$stub/pushed" ]] || fail "the record was not pushed"
 pass "a green drawing is merged, and only then marked agreed for a producer"
-
-fresh; drawing; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; sweep
-[[ "$out" == "merged cb-x #7" ]] || fail "the merge gate is for builders' merges, not drawings: $out"
-pass "the merge gate does not hold a drawing"
 
 # The builder cases above prove each reason to hand a pull request back; one shows what a drawing's
 # hand-back does instead.

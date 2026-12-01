@@ -18,9 +18,7 @@ test**, since a bug bead has no plan, and your posted review says so in place of
 (the review packet carries the claim as the bead's description and your bug log in its notes, so
 log the bug before you make the packet);
 *Shipping*, with *Red CI*, *Merging* and *Finishing* (the parent walk included) where it sends
-you to them; *The retrospective*; and *The navigator's gates*, where your `plan` gate puts the
-reproduction test and the fix you intend to the navigator before you touch the implementation, and
-`review` and `merge` read as written. You write no `design` and add no `planned`: the reproduction
+you to them; *The retrospective*; and *Review preferences*. You write no `design` and add no `planned`: the reproduction
 test is the plan.
 
 *The startup brief* of `produce-bead` is yours too: the bead, what shipped for it, your worktree,

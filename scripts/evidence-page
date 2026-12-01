@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Serve one consumer bead's evidence on loopback."""
+
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bead", help="bead ID")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", args.bead) or ".." in args.bead:
+        parser.error("invalid bead ID")
+
+    scripts = Path(__file__).resolve().parent
+    try:
+        root = Path(subprocess.check_output([scripts / "consumer-root"], text=True).strip())
+        page = (scripts.parent / "templates/evidence-page.html").read_bytes()
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"evidence-page: {error}", file=sys.stderr)
+        return 1
+    evidence = root / ".cerebro" / "evidence" / f"{args.bead}.json"
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+                self.send_error(403)
+                return
+            if self.path == "/":
+                content, kind = page, "text/html; charset=utf-8"
+            elif self.path == "/evidence":
+                try:
+                    content = evidence.read_bytes()
+                except FileNotFoundError:
+                    self.send_error(404)
+                    return
+                except OSError:
+                    self.send_error(500)
+                    return
+                kind = "application/json; charset=utf-8"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, format, *args):
+            return
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        print(f"http://127.0.0.1:{server.server_port}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

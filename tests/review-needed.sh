@@ -39,7 +39,7 @@ printf '\0\1\2' > "$c/blob.bin"
 git_q -C "$c" add two.txt blob.bin
 git_q -C "$c" commit -q -m more
 both="$(git -C "$c" rev-parse HEAD)"
-printf 'plan_review none\nimpl_review critical\ncritical_lines 3\n' > "$c/.cerebro/project.conf"
+printf 'plan_review none\nimpl_review critical\ncritical_lines=3\n' > "$c/.cerebro/project.conf"
 [[ "$(answer impl cb-x "$both")" == yes ]] || fail "lines are summed across every changed file"
 printf 'plan_review none\nimpl_review critical\ncritical_lines 4\n' > "$c/.cerebro/project.conf"
 [[ "$(answer impl cb-x "$both")" == no ]] || fail "a binary file adds no lines"

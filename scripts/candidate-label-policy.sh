@@ -31,9 +31,14 @@ stage_label="ux:agreed"
 skip_label="ux:none"
 # A producer's plan, added under its claim and kept on a bead it gives back as rework.
 plan_label="planned"
+# A builder's plan waiting for the navigator to approve or amend it (cb-zeih.7): in no fleet queue.
+plan_review_label="plan:review"
+# The navigator approved the plan; metadata `plan_approved` holds the hash of the wording approved,
+# so `scripts/plan-review check` lets the next builder build without asking again.
+plan_approved_label="plan:approved"
 # Every label that carries a bead past the UX stage. The UX queue refuses a bead with any of them,
-# a producer is offered one with the first two, and sending a bead back to UX removes all three.
-past_ux_labels=("$stage_label" "$skip_label" "$plan_label")
+# a producer is offered one with the first two, and sending a bead back to UX removes them all.
+past_ux_labels=("$stage_label" "$skip_label" "$plan_label" "$plan_review_label" "$plan_approved_label")
 
 # The experience is missing something only a designer may decide: the UX queue admits a failed bead
 # carrying it, `plan:revise` or `mockup:shipping`.
@@ -97,6 +102,12 @@ drawing_label="mockup:shipping"
 #                         a producer or the bugfixer to resume it. `ship --sweep`.
 #   park_from_ship        from `ship` to the navigator: `shipping` off, `human` on, the plan kept.
 #                         `ship --sweep`.
+#   await_plan_review     from a builder to the navigator: its plan must be approved before it is
+#                         built (`plan_review`). `plan:review` on, an older approval off, `planned`
+#                         kept; the builder unclaims. `scripts/plan-review park`.
+#   approve_plan          the navigator's approval or amendment, from the fleet view: `plan:review`
+#                         off, `plan:approved` on, so it goes back to its builder's queue.
+#                         `scripts/plan-review approve`.
 #   unpark                the navigator's answer to any park: `human` and `pause:kept` off, nothing
 #                         else, so the labels the park left decide where it goes. Cerebro's unpark,
 #                         and before `send_to_ux` its send-back.
@@ -148,6 +159,10 @@ route_flags_for() {
         route_flags+=(--remove-label "$ship_label") ;;
       park_from_ship)
         route_flags+=(--remove-label "$ship_label" --add-label "$human_label") ;;
+      await_plan_review)
+        route_flags+=(--add-label "$plan_review_label" --remove-label "$plan_approved_label") ;;
+      approve_plan)
+        route_flags+=(--remove-label "$plan_review_label" --add-label "$plan_approved_label") ;;
       unpark)
         route_flags+=(--remove-label "$human_label" --remove-label "$kept_pause_label") ;;
       *)

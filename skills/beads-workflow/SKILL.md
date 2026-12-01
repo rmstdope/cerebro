@@ -36,8 +36,9 @@ that agent before the session starts, choosing from:
 
 It offers only a ranked bead (P0 to P3) carrying `ux:agreed` or `ux:none`, and excludes `human`
 (already waiting on the navigator), `epic` (a split parent, with children rather than a plan),
-`verdict:stale` and `second-look` (the verifier's), and `bugfix` (the bugfixer's own queue,
-`scripts/bugfix-candidates`, with the same rules).
+`verdict:stale` and `second-look` (the verifier's), `plan:review` (a plan waiting for the
+navigator), and `bugfix` (the bugfixer's own queue, `scripts/bugfix-candidates`, with the same
+rules).
 
 **`bugfix` is a routing label, not decoration.** A bead carrying it is worked by the `bugfixer`
 role directly and does not go through UX or the producer queue.
@@ -86,6 +87,8 @@ its header lists.
 | **drawing that could not be merged** | open, unassigned, `mockup:shipping`, `human`, a `## Parked by shipping` note | `ship --sweep` (never sent back by itself: there is no builder, and CI is not a designer's to fix) | the navigator: merge the pull request, and the next sweep marks it agreed; or unpark it unmerged and a `ux` agent delivers the drawing again. A newer UX decision removes `mockup:shipping`; the pull request stays open, and merging it then records nothing |
 | **UX-agreed** | `ux:agreed`, unassigned | the `ux` agent (`agree-experience`) | a producer, through `scripts/assignable-beads`, claimed for it by the fleet view. An unclaimed bead that already has a `design` (with or without `planned`: every park removes the label, a crash does not) is a producer's returned plan and is resumed from that design |
 | **being produced** | `in_progress`, assignee is the producer | `scripts/assign-bead` | that producer only. It writes `design`, adds `planned` while keeping its claim, builds, and hands the pull request to `ship` |
+| **plan waiting for review** | open, unassigned, `plan:review`, `planned` untouched, a `## Plan waiting for review` note | `scripts/plan-review park`, by a producer or the bugfixer when `plan-review check` says the plan is due a review (`plan_review` in `project.conf`) | the navigator, on the fleet view's plan review page (*Waiting on you*, `Enter Open plan`); every builder queue excludes `plan:review` |
+| **plan approved** | open, unassigned, `plan:approved`, metadata `plan_approved` (the approved design's `git hash-object`) | the fleet view's plan review page, through `scripts/plan-review approve`, with or without the navigator's amendment | its builder queue, as before it parked; `plan-review check` says `build` while the design is the approved one. Every send-back to UX removes the label |
 | **being shipped** | `in_progress`, assignee `ship` (no agent), `shipping`, metadata `ship_pr`, `ship_head` | `scripts/ship <Name> <id> <pr> <head>`, by the builder as its pass ends | nobody: the supervising fleet view's `ship --sweep` merges it and closes it. Its claim holds no lease and is not stale |
 | **sent back from shipping** | open, unassigned, `shipping` gone, other labels as before, a `## Sent back from shipping` note | `ship --sweep`: red after one re-run, a conflict, requested changes or an unreviewed head | its builder queue: a producer, resuming from the design, or the bugfixer. A fourth return, a closed pull request or six hours unmerged adds `human` instead (`## Parked by shipping`) |
 | **waiting on the navigator** | open, unassigned, `human`, `planned` removed | any role escalating; `scripts/producer-park … scope` (`human` alone, never `needs-ui-decision`); a `ux` agent parking | nobody: `bd human list` and the fleet view's *Waiting on you*. Every candidate script excludes `human`. The fleet view's automatic unpause (blockers all closed) removes `human` alone; the navigator, or Cerebro's unpark, removes `human` and `pause:kept`; neither touches `needs-ui-decision` |

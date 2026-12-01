@@ -786,6 +786,18 @@ impl Bead {
             .ok()
             .map(|t| t.with_timezone(&Utc))
     }
+
+    /// Whether the bead's plan waits for the navigator to approve or amend it (cb-zeih.7).
+    pub fn awaits_plan_review(&self) -> bool {
+        self.status == "open" && self.labels.iter().any(|l| l == PLAN_REVIEW_LABEL)
+    }
+
+    /// Whether the navigator approved the plan of a bead nobody has taken up yet.
+    pub fn plan_approved_unclaimed(&self) -> bool {
+        self.status == "open"
+            && !self.awaits_plan_review()
+            && self.labels.iter().any(|l| l == PLAN_APPROVED_LABEL)
+    }
 }
 
 /// The two long fields `bd list --brief` does not carry. Everything else the pane draws comes
@@ -1055,7 +1067,8 @@ const CONDITIONAL_ISSUE_TYPE: &str = "epic";
 // Each route label this file reads is one const in `crate::labels`, held to
 // `scripts/candidate-label-policy.sh` by `fleet-view/tests/reader_contracts.rs` (cb-t51j.3).
 use crate::labels::{
-    HUMAN_LABEL, PLAN_LABEL, SKIP_LABEL, STAGE_LABEL, STALE_VERDICT_LABEL, VERIFIER_ONLY_LABEL,
+    HUMAN_LABEL, PLAN_APPROVED_LABEL, PLAN_LABEL, PLAN_REVIEW_LABEL, SKIP_LABEL, STAGE_LABEL,
+    STALE_VERDICT_LABEL, VERIFIER_ONLY_LABEL,
 };
 
 /// Whether BEAD is past the UX stage: agreed by a designer, or filed as changing nothing a person
@@ -1205,7 +1218,7 @@ pub fn partition_beads(beads: Vec<Bead>) -> WorkBuckets {
         match bead.status.as_str() {
             "in_progress" => buckets.claimed.push(bead),
             "open" => {
-                if bead.labels.iter().any(|l| l == HUMAN_LABEL) {
+                if bead.labels.iter().any(|l| l == HUMAN_LABEL) || bead.awaits_plan_review() {
                     buckets.paused.push(bead);
                 } else if bead
                     .labels
@@ -1929,6 +1942,23 @@ mod tests {
         assert_eq!(ids(&buckets.planned), vec!["planned"]);
         assert_eq!(ids(&buckets.paused), vec!["parked"]);
         assert_eq!(ids(&buckets.unplanned), vec!["empty", "labelled"]);
+    }
+
+    #[test]
+    fn a_plan_waiting_for_review_is_waiting_on_the_navigator() {
+        let beads = vec![
+            bead("review", "open", "task", &["ux:agreed", "planned", "plan:review"]),
+            bead("approved", "open", "task", &["ux:agreed", "planned", "plan:approved"]),
+            bead("bug", "open", "bug", &["bugfix", "plan:review"]),
+        ];
+        let buckets = partition_beads(beads);
+        let ids = |v: &Vec<Bead>| v.iter().map(|b| b.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&buckets.paused), vec!["review", "bug"]);
+        assert_eq!(ids(&buckets.planned), vec!["approved"]);
+        assert!(buckets.needs_navigator.is_empty(), "a plan review is not a `human` park");
+        assert!(buckets.paused[0].awaits_plan_review());
+        assert!(buckets.planned[0].plan_approved_unclaimed());
+        assert!(!buckets.paused[0].plan_approved_unclaimed());
     }
 
     #[test]

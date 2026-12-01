@@ -312,8 +312,13 @@ Set `plan_review` to `none`, `epics`, or `all`, and `impl_review` to `none`, `ep
 or `all` in `.cerebro/project.conf`. Critical work is marked `review:navigator`, touches the
 `critical_paths` regular expression, or exceeds `critical_lines` added and deleted text lines.
 Either critical setting may be empty; agents may add the mark but never remove it.
-`scripts/review-needed` evaluates these choices. Parking and navigator approval are not wired up
-yet: these settings do not currently pause a builder. `ship` merges reviewed green changes.
+`scripts/review-needed` evaluates these choices. A plan due a review is parked before it is built:
+the producer (or the bugfixer, with its reproduction test and intended fix) runs `scripts/plan-review
+park`, and the bead waits under *Waiting on you* with `Enter Open plan`. Enter opens the plan as a
+full page: `A` approves it after a confirmation, `M` lets you edit the wording and saves the
+amendment as the approved plan, `R` reloads, `Esc` returns to the work list. The next builder
+builds from the approved plan. A plan changed while you read it must be reloaded before either.
+`impl_review` does not pause anything yet. `ship` merges reviewed green changes.
 
 Every producer and bugfix bead carries a committed `.cerebro/evidence/<bead-id>.json` alongside its
 change. The builder records its own account and copies the independent reviewer's judgments into

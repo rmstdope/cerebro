@@ -5,6 +5,13 @@ The command serves only that bead until stopped with Ctrl-C. It reads
 `.cerebro/evidence/<bead-id>.json` from this consumer's worktree, including changes made while
 the page is open. The page keeps its snapshot until the reader chooses to reload.
 
+`--at <commit>` serves the evidence as committed at that commit instead of the working tree; it is
+how the fleet view's *Needs your review* (`o`) shows the navigator exactly the version they would
+approve. `--since <commit>`, with `--at`, adds a *Changes since approval* block listing the code
+files the builder changed between the two, for a head pushed after an earlier approval (what a
+catch-up with the default branch brought in is left out); a commit that cannot be
+read there shows an error in that block rather than an empty list.
+
 Evidence is UTF-8 JSON, version 1. Producers of evidence must supply the title, both attention
 arrays and the sections object. A missing section key means no evidence was supplied; malformed
 data makes the whole page unreadable rather than hiding part of the report.

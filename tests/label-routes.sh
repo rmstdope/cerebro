@@ -328,6 +328,41 @@ for case in 'task|["ux:agreed","planned"]|producer' 'task|["ux:none","planned"]|
 done
 pass "hand_to_ship, return_from_ship, park_from_ship: no queue while shipping, then the builder's or the navigator's"
 
+# --- the navigator's implementation review: nobody's while waiting; sent back, the builder's --------
+
+has_impl_review() { jq -e '.[0].labels | index("impl:review") != null' "$stub/board.json" >/dev/null; }
+for case in 'task|["ux:agreed","planned"]|producer' 'bug|["bugfix"]|bugfixer'; do
+  IFS='|' read -r type labels queue <<<"$case"
+  board='[{"id":"cb-x","status":"in_progress","assignee":"Storm","priority":1,"issue_type":"'"$type"'","labels":'"$labels"'}]'
+  with_board "$board"
+  apply_route cb-x hand_to_ship --assignee ship --if-assignee Storm
+  apply_route cb-x await_impl_review --if-assignee ship
+  has_impl_review || fail "await_impl_review added no impl:review label"
+  got="$(offered_by cb-x)"
+  [[ -z "$got" ]] || fail "a $type waiting on the navigator's review is offered by [$got]; it is ship's"
+  apply_route cb-x approve_impl --if-assignee ship
+  ! has_impl_review || fail "approve_impl left impl:review on"
+  jq -e '.[0].labels | index("shipping")' "$stub/board.json" >/dev/null || fail "approve_impl took the bead off shipping"
+
+  with_board "$board"
+  apply_route cb-x hand_to_ship --assignee ship --if-assignee Storm
+  apply_route cb-x await_impl_review --if-assignee ship
+  apply_route cb-x send_back_impl --if-assignee ship
+  bd_env bd unclaim cb-x --if-assignee ship || fail "the send-back's guarded unclaim refused ship's claim"
+  got="$(offered_by cb-x)"
+  [[ "$got" == "$queue" ]] || fail "a $type the navigator sends back is offered by [$got], not by the $queue queue alone"
+  ! has_impl_review || fail "send_back_impl left impl:review on"
+
+  for transition in return_from_ship park_from_ship; do
+    with_board "$board"
+    apply_route cb-x hand_to_ship --assignee ship --if-assignee Storm
+    apply_route cb-x await_impl_review --if-assignee ship
+    apply_route cb-x "$transition" --if-assignee ship
+    ! has_impl_review || fail "$transition left impl:review on a $type"
+  done
+done
+pass "await_impl_review, approve_impl, send_back_impl: ship's while waiting, the builder's when sent back"
+
 # --- a drawing on its way to main: nobody's until merged, then the producer's (cb-8pdv) -------------
 
 drawing_label=mockup:shipping

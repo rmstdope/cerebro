@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+#
+# The navigator's decision on an implementation `scripts/ship` is waiting on (cb-zeih.6):
+#
+#     .cerebro/cerebro/scripts/impl-review approve   <id> <head>
+#     .cerebro/cerebro/scripts/impl-review send-back <id> <head> <comment-file>
+#
+# <head> is the `ship_head` the navigator decided on: the version the fleet view showed them. The
+# decision is saved only while the bead is still waiting at exactly that head - in progress, held by
+# `ship`, labelled `impl:review` - so a push after the navigator looked is never approved unseen.
+#
+# APPROVE records `impl_approved=<head>` and takes `impl:review` off (`approve_impl`), so `ship`
+# merges that commit and no other; it restarts `ship_at`, so the six-hour ceiling runs from the
+# approval and a slow decision is not parked as stuck. It needs the evidence ready (`impl_evidence`,
+# which `ship` records when it starts waiting).
+#
+# SEND-BACK appends the comment under `## Sent back by the navigator`, takes `shipping` and
+# `impl:review` off (`send_back_impl`) and releases `ship`'s claim, so the bead is its producer's or
+# the bugfixer's again. It needs a comment that is not blank, and no evidence: a missing page is a
+# reason to send it back. `impl_approved` is kept, so a later hand-over shows what changed since.
+#
+# Then the board is pushed. The last line on stdout is `pushed`, or `unpushed` when only the push
+# failed: the decision is saved, and the next push carries it.
+#
+# Exit 0 saved; 1 a read or write that failed; 2 usage, or a blank comment; 4 the bead is no longer
+# waiting at <head>, and nothing was written; 5 the evidence is not ready.
+
+set -euo pipefail
+
+usage() {
+  echo "usage: impl-review approve <id> <head> | impl-review send-back <id> <head> <comment-file>" >&2
+  exit 2
+}
+
+[[ $# -ge 3 ]] || usage
+decision="$1"
+id="$2"
+head="$3"
+case "$decision" in
+  approve) [[ $# -eq 3 ]] || usage ;;
+  send-back) [[ $# -eq 4 ]] || usage; comment_file="$4" ;;
+  *) usage ;;
+esac
+[[ -n "$id" && "$head" =~ ^[0-9a-f]{7,40}$ ]] || usage
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$script_dir/candidate-label-policy.sh"
+root="$("$script_dir/consumer-root" --shared)"
+holder="ship"
+
+comment=""
+if [[ "$decision" == send-back ]]; then
+  if ! comment="$(cat "$comment_file")"; then
+    echo "impl-review: cannot read the comment in $comment_file" >&2
+    exit 2
+  fi
+  if [[ -z "${comment//[[:space:]]/}" ]]; then
+    echo "impl-review: a send-back needs a comment" >&2
+    exit 2
+  fi
+fi
+
+# Prints `waiting<TAB><evidence><TAB><pr>` when <id> waits on the navigator at <head>, else `moved`.
+read_bead() {
+  local shown
+  if ! shown="$(bd -C "$root" show "$id" --json)"; then
+    return 1
+  fi
+  printf '%s' "$shown" | jq -r --arg head "$head" --arg holder "$holder" --arg label "$impl_review_label" '
+    (if type == "array" then .[0] else . end)
+    | if .status == "in_progress" and .assignee == $holder
+         and ((.labels // []) | index($label)) != null
+         and ((.metadata.ship_head // "") | tostring) == $head
+      then "waiting\t\(.metadata.impl_evidence // "" | tostring)\t\(.metadata.ship_pr // "" | tostring)"
+      else "moved" end'
+}
+
+if ! answer="$(read_bead)" || [[ -z "$answer" ]]; then
+  echo "impl-review: could not read $id from the board" >&2
+  exit 1
+fi
+if [[ "$answer" == moved ]]; then
+  echo "impl-review: $id is no longer waiting on the navigator at ${head:0:7}; nothing saved" >&2
+  exit 4
+fi
+IFS=$'\t' read -r _ evidence pr <<<"$answer"
+
+if [[ "$decision" == approve ]]; then
+  if [[ "$evidence" != yes ]]; then
+    echo "impl-review: the evidence for $id at ${head:0:7} is not ready; nothing approved" >&2
+    exit 5
+  fi
+  route_flags_for approve_impl
+  write=(update "$id" "${route_flags[@]}" --set-metadata "impl_approved=$head"
+         --set-metadata "ship_at=$(date +%s)")
+else
+  route_flags_for send_back_impl
+  note="## Sent back by the navigator
+
+$(date -u +%Y-%m-%dT%H:%M:%SZ): pull request #$pr at $head:
+
+$comment"
+  write=(update "$id" "${route_flags[@]}" --append-notes "$note")
+fi
+
+if ! bd --actor navigator -C "$root" "${write[@]}" --if-assignee "$holder" --if-status in_progress; then
+  # A guard refuses a bead that moved meanwhile: that is the navigator's "changed", not a failure.
+  if again="$(read_bead)" && [[ "$again" == moved ]]; then
+    echo "impl-review: $id moved while the decision was saved; nothing saved" >&2
+    exit 4
+  fi
+  echo "impl-review: could not save the decision on $id" >&2
+  exit 1
+fi
+if [[ "$decision" == send-back ]] &&
+   ! bd --actor navigator -C "$root" unclaim "$id" --if-assignee "$holder"; then
+  # Saved all the same: `ship --sweep` releases a claim it holds on a bead no longer `shipping`.
+  echo "impl-review: $id was sent back; ship's next sweep releases its claim" >&2
+fi
+
+if bd -C "$root" dolt push >&2; then
+  echo pushed
+else
+  echo unpushed
+fi

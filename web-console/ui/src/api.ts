@@ -19,6 +19,7 @@ export type Agent = {
 };
 export type Bead = { id: string; title: string; status: string; issue_type: string; labels: string[]; priority?: number | null; assignee?: string | null };
 export type Work = {
+  reviews?: Bead[];
   claimed: Bead[];
   planned: Bead[];
   being_planned: Bead[];

@@ -33,7 +33,9 @@ the producer chooses the right follow-up scope and obtains it; minor, self-conta
 not create a review loop. Unresolved findings, a red or missing check, or a reviewer that cannot
 produce a usable result go to the navigator. This repository declares its review preferences in
 `.cerebro/project.conf`; a plan due a review there is parked for the navigator's approval
-(`scripts/plan-review`), and implementation review does not pause anything yet.
+(`scripts/plan-review`), and where `impl_review` says the navigator must review a bead, `ship` holds
+the reviewed head for them (`impl:review`) and merges only the head they approved in the fleet view's
+*Needs your review* (`scripts/impl-review`).
 
 ## Work tracking
 
@@ -199,6 +201,8 @@ The crate is a pure core over a small impure edge, so the tests exercise the cor
   `tests/lib/sweep-findings.json`) and the `a` key's agent list. `probe.rs` is test support.
 - `team_decisions.rs` — the Team decisions queue derived from `rules-gate`'s records and the
   navigator's decisions, and the screen's keys.
+- `review.rs` — *Needs your review* (cb-zeih.6): which beads `ship` holds for the navigator, the
+  agreed words and the send-back comment editor.
 - `plan_review.rs` — the plan review page (cb-zeih.7): its states, keys, dialogs and amendment
   editor, and every word it shows; `lifecycle::decide_plan` writes its decision.
 - `app.rs` — display state, pane sizes, the resize decision, the per-pane cadences and workers.
@@ -298,6 +302,9 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/plan-review` — whether a builder's plan waits for the navigator (`check`), the park
   (`park`), and the navigator's approval of exactly the wording shown, amended or not (`approve`,
   run by the fleet view's plan review page).
+- `scripts/impl-review` — the navigator's approval or send-back of the implementation `ship` holds
+  for them, saved only at the head they saw; `scripts/evidence-page --at <head> --since <approved>`
+  serves the evidence they read it from.
 - `scripts/ship` — a reviewed pull request from a builder's hand-over to merged and closed, or back
   on the board, and a UX agent's drawing from `ux-deliver`'s hand-over to merged and `ux:agreed`;
   `scripts/pr-ship.sh` — what a pull request's checks say, and a merge believed only when GitHub

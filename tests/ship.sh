@@ -163,6 +163,8 @@ reset_stubs() {
   pr_is "{\"state\":\"OPEN\",\"headRefOid\":\"$head\",\"headRefName\":\"cb-x-thing\",\"title\":\"feat(cb-x): the thing\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"reviewDecision\":\"\"}"
   board_is "[$(shipping_bead)]"
   checks "$passing"
+  # Every builder declares its review preferences before it starts (`launch-preflight`).
+  printf 'plan_review none\nimpl_review %s\n' "${IMPL_REVIEW:-none}" >> "$consumer/.cerebro/project.conf"
 }
 # shared: for a case that only changes what the stubs answer. One consumer, built on first use, its
 # `.cerebro` state and declarations cleared and the stubs reset each time. A case that changes git on
@@ -430,6 +432,56 @@ chmod 0755 "$consumer/.cerebro/state/rule-changes"
 gh_called "pr merge" && fail "merged past a gate that could not look"
 pass "a rules gate that fails leaves the pull request unmerged and is retried"
 
+# --- an implementation the navigator must review waits for their decision (cb-zeih.6) -------------
+
+reviewing() { sed -i.bak 's/^impl_review .*/impl_review all/' "$consumer/.cerebro/project.conf"; }
+has_label() { [[ "$(bead ".labels | index(\"$1\") != null")" == true ]]; }
+
+shared; reviewing; sweep
+[[ "$out" == "review cb-x #7 waiting on the navigator" ]] || fail "a reviewed implementation did not wait: $out / $err"
+has_label impl:review && has_label shipping || fail "the waiting bead's labels: $(bead .labels)"
+[[ "$(bead .assignee)" == ship && "$(bead .metadata.impl_evidence)" == no ]] || fail "no evidence at the head was not recorded: $(bead .metadata)"
+gh_called "pr merge" && fail "merged before the navigator decided"
+rm -f "$stub/bd.log"; board_set ".[0].metadata.ship_at = $((now_epoch - 30000))"; sweep
+[[ -z "$out" && "$(bead .assignee)" == ship ]] || fail "a bead waiting on the navigator spoke again, or was parked after six hours: $out"
+! grep -q "^.*update" "$stub/bd.log" || fail "a bead already waiting was written again: $(cat "$stub/bd.log")"
+: > "$stub/view-fails"; sweep; rm -f "$stub/view-fails"
+[[ "$out" == "failed cb-x #7 gh pr view"* && "$(bead .assignee)" == ship ]] \
+  || fail "a passing fault parked a bead waiting on the navigator after six hours: $out"
+sed -i.bak 's/^impl_review .*/impl_review sometimes/' "$consumer/.cerebro/project.conf"; sweep
+[[ -z "$out" ]] || fail "a bead already waiting asked review-needed again: $out"
+pass "an implementation the navigator must review waits, labelled once, with no ceiling"
+
+fresh
+mkdir -p "$tree/.cerebro/evidence"; echo '{}' > "$tree/.cerebro/evidence/cb-x.json"
+git -C "$tree" add .cerebro/evidence; GIT_COMMITTER_DATE="$long_ago" git -C "$tree" commit -q -m "docs(cb-x): evidence"
+git -C "$tree" push -q origin HEAD; head="$(git -C "$tree" rev-parse HEAD)"
+move_head "$head"; board_set ".[0].metadata.ship_head = \"$head\""
+reviewing; sweep
+[[ "$out" == "review cb-x #7 waiting on the navigator" && "$(bead .metadata.impl_evidence)" == yes ]] \
+  || fail "evidence at the reviewed head was not recorded as ready: $out / $(bead .metadata)"
+board_set ".[0].labels -= [\"impl:review\"] | .[0].metadata.impl_approved = \"$head\""; sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "an approved head was not merged: $out / $err"
+gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the approval's head was not the one merged"
+pass "evidence at the head is recorded ready, and the approved head merges"
+
+fresh; reviewing; board_set ".[0].metadata.impl_approved = \"$head\""
+advance_main one; caught="$(GIT_COMMITTER_DATE="$long_ago" catch_up "$head")"; move_head "$caught"; sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "an approved head caught up with main was not merged: $out / $err"
+gh_called "pr merge 7 --squash --match-head-commit $caught" || fail "the caught-up head was not merged"
+pass "an approval covers the approved head caught up with main, as the review does"
+
+shared; reviewing; board_set '.[0].metadata.impl_approved = "0000000000000000000000000000000000000000"'; sweep
+[[ "$out" == "review cb-x #7 waiting on the navigator" ]] && has_label impl:review || fail "a head newer than the approval did not wait again: $out"
+[[ "$(bead .metadata.impl_approved)" == 0000000000000000000000000000000000000000 ]] || fail "the earlier approval was lost, so nobody can show what changed since"
+gh_called "pr merge" && fail "merged a head the navigator never approved"
+pass "a hand-over at a head newer than the approval waits for a new decision"
+
+shared; reviewing; sed -i.bak 's/^impl_review .*/impl_review sometimes/' "$consumer/.cerebro/project.conf"; sweep
+[[ "$out" == "failed cb-x #7 review-needed"* ]] || fail "an undecidable review was not a failure: $out"
+gh_called "pr merge" && fail "merged without knowing whether the navigator must review it"
+pass "a review that cannot be decided is a failure retried, never a merge"
+
 # --- a fault that never clears ends with the navigator ---------------------------------------------
 
 forever() {
@@ -639,7 +691,7 @@ agreed() {
   ! has mockup:shipping && ! has human || fail "$1: labels $(bead .labels)"
 }
 
-fresh; drawing; sweep
+fresh; drawing; reviewing; sweep
 [[ "$out" == "merged cb-x #7" ]] || fail "a green drawing: $out / $err"
 agreed "a green drawing"
 gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the drawing merge was not held to its head"

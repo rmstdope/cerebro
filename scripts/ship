@@ -26,6 +26,9 @@
 #   a head the review does not cover, changes requested, or conflicts with main   -> returned
 #   a change to the rule documents (`rules-gate`): waits, with no ceiling, until the navigator
 #                           approves that exact change; a change they asked for   -> returned
+#   an implementation `review-needed impl` says the navigator must review (cb-zeih.6): labelled
+#                           `impl:review` and waits, with no ceiling, until `impl-review` records
+#                           an approval of `ship_head` (`impl_approved`), or sends it back
 #   a head younger than two minutes, a pending check, unknown mergeability        -> waits
 #   a red check             re-run once, when every red one is a GitHub Actions run; otherwise,
 #                           or red again                                          -> returned
@@ -49,7 +52,7 @@
 # (`park_from_ship`). The merge, the checks' verdict and "GitHub must say MERGED" are
 # `scripts/pr-ship.sh`, shared with `ux-deliver`.
 #
-# One stdout line per act: `<merged|updated|reran|returned|parked|failed> <id> #<n> [why]`. A bead
+# One stdout line per act: `<merged|updated|reran|review|returned|parked|failed> <id> #<n> [why]`. A bead
 # still waiting prints nothing. Exit 0, or 1 when the board cannot be read at all: one bead's
 # failure is its `failed` line, retried by the next sweep. Malformed calls exit 2.
 
@@ -231,7 +234,39 @@ $now: $what: ${why%.}." \
 
 age() { echo $(( $(date +%s) - $(meta ship_at) )); }
 
-overdue() { (( $(age) >= ceiling_seconds )); }
+# await_navigator - whether the reviewed head may go on to merge without the navigator's approval
+# (cb-zeih.6). When `review-needed` says they must review it, the bead waits labelled `impl:review`
+# for `impl-review` to approve or send it back, for as long as that takes: no ceiling, since it is
+# already in front of the one who decides. The label and whether the evidence page can be served at
+# that head are written once per hand-over; an approval of an earlier head is kept, so the fleet view
+# can show what changed since.
+await_navigator() {
+  local needed evidence=no
+  awaiting_navigator && return 1
+  if ! needed="$(cd "$root" && "$script_dir/review-needed" impl "$id" "$reviewed" 2>"$scratch/err")"; then
+    retry_later "review-needed: $(head -n 1 "$scratch/err")"
+    return 1
+  fi
+  [[ "$needed" == yes ]] || return 0
+  if git -C "$root" cat-file -e "$reviewed:.cerebro/evidence/$id.json" 2>/dev/null; then evidence=yes; fi
+  route_flags_for await_impl_review || { failed "no await_impl_review hand-off in the label policy"; return 1; }
+  if ! bd --actor "$holder" -C "$root" update "$id" "${route_flags[@]}" \
+       --set-metadata "impl_evidence=$evidence" --if-assignee "$holder" >/dev/null; then
+    failed "bd update refused to mark it waiting on the navigator"
+    return 1
+  fi
+  wrote=true
+  say review "waiting on the navigator"
+  return 1
+}
+
+awaiting_navigator() {
+  jq -e --arg label "$impl_review_label" '(.labels // []) | index($label) != null' >/dev/null <<<"$bead"
+}
+
+# The six-hour ceiling is the fleet's patience, not the navigator's: a bead waiting on their review
+# is never parked for its age, whatever else fails meanwhile.
+overdue() { ! awaiting_navigator && (( $(age) >= ceiling_seconds )); }
 
 # Nothing to do yet: silent, until it has been six hours.
 wait_for() {
@@ -385,6 +420,9 @@ advance() {
     4) hand_back return_from_ship "the team asked for a change to its rules: ${gate_out#*$'\t'}"; return 0 ;;
     *) retry_later "rules-gate: $(head -n 1 "$scratch/err")"; return 0 ;;
   esac
+  if ! $drawing && [[ "$(meta impl_approved)" != "$reviewed" ]]; then
+    await_navigator || return 0
+  fi
   newest="$(git -C "$root" show -s --format=%ct "$head")"
   if (( $(meta ship_at) > newest )); then newest="$(meta ship_at)"; fi
   if (( $(date +%s) - newest < settle_seconds )); then return 0; fi

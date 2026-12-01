@@ -1010,6 +1010,76 @@ pub fn give_bead(
     }
 }
 
+/// `impl-review` reads the bead, checks the head and evidence, writes once and pushes.
+const DECIDE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Run `<scripts_dir>/impl-review` in the shared root for the navigator's decision on ID at HEAD
+/// (cb-zeih.6), and word what it came to. A send-back's comment travels in a file of its own,
+/// removed once the script has answered: a command line is no place for several paragraphs.
+pub fn decide_impl(
+    paths: &ReaderPaths,
+    commands: &dyn CommandRunner,
+    id: &str,
+    head: &str,
+    decision: &crate::review::ReviewDecision,
+) -> crate::review::ReviewOutcome {
+    use crate::review::{self, ReviewDecision, ReviewOutcome};
+    let program = paths.scripts_dir.join("impl-review");
+    let failed = || ReviewOutcome::Failed { text: review::save_failed(id) };
+    let comment_file;
+    let args: Vec<&str> = match decision {
+        ReviewDecision::Approve => vec!["approve", id, head],
+        ReviewDecision::SendBack { comment } => {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let file = std::env::temp_dir()
+                .join(format!("cerebro-review-{id}-{}-{nanos}.txt", std::process::id()));
+            // create_new: a name somebody placed there first, a symlink included, is refused.
+            let Ok(mut handle) =
+                std::fs::OpenOptions::new().write(true).create_new(true).open(&file)
+            else {
+                return failed();
+            };
+            comment_file = TempFile(file);
+            if std::io::Write::write_all(&mut handle, comment.as_bytes()).is_err() {
+                return failed();
+            }
+            drop(handle);
+            let Some(path) = comment_file.0.to_str() else { return failed() };
+            vec!["send-back", id, head, path]
+        }
+    };
+    let saved = match decision {
+        ReviewDecision::Approve => review::approved(head),
+        ReviewDecision::SendBack { .. } => review::sent(id),
+    };
+    match commands.run(&program, &args, Some(&paths.shared_root), DECIDE_TIMEOUT) {
+        Ok(stdout) => match String::from_utf8_lossy(&stdout).trim() {
+            "pushed" => ReviewOutcome::Saved { text: saved },
+            "unpushed" => ReviewOutcome::Saved { text: review::unpushed(&saved) },
+            _ => failed(),
+        },
+        Err(ReadError::Exit { status: Some(4), .. }) => {
+            ReviewOutcome::Changed { text: review::changed_while(id) }
+        }
+        Err(ReadError::Exit { status: Some(5), .. }) => {
+            ReviewOutcome::NotReady { text: review::NOT_READY.to_string() }
+        }
+        Err(_) => failed(),
+    }
+}
+
+/// A file removed when it goes out of scope, however the call that needed it ended.
+struct TempFile(PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// `plan-review approve` reads the board, may write the design, writes the labels and pushes.
 const PLAN_DECISION_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -1920,6 +1990,64 @@ mod tests {
             give_bead(&paths, &failing, "Rogue", "cb-44b"),
             GiveOutcome::Failed { text: "bd would not give cb-44b to Rogue".into() }
         );
+    }
+
+    #[test]
+    fn decide_impl_runs_impl_review_and_words_each_exit() {
+        use crate::review::{ReviewDecision, ReviewOutcome};
+        let paths = paths(Path::new("/consumer"));
+        let head = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+        let approve = ReviewDecision::Approve;
+        for (answer, expected) in [
+            ("pushed\n", ReviewOutcome::Saved { text: "Approved a1b2c3d \u{2014} waiting to merge".into() }),
+            ("unpushed\n", ReviewOutcome::Saved {
+                text: crate::review::unpushed("Approved a1b2c3d \u{2014} waiting to merge"),
+            }),
+            ("what\n", ReviewOutcome::Failed { text: "Couldn't save the decision for cb-9. Try again.".into() }),
+        ] {
+            let fake = FakeCommands::new(move |_| Ok(answer.as_bytes().to_vec()));
+            assert_eq!(decide_impl(&paths, &fake, "cb-9", head, &approve), expected, "{answer}");
+            let calls = fake.calls();
+            assert_eq!(calls[0].program, paths.scripts_dir.join("impl-review"));
+            assert_eq!(calls[0].args, ["approve", "cb-9", head]);
+            assert_eq!(calls[0].cwd.as_deref(), Some(paths.shared_root.as_path()));
+        }
+        for (status, expected) in [
+            (4, ReviewOutcome::Changed {
+                text: "cb-9 changed while you were deciding. No decision saved; review the new evidence.".into(),
+            }),
+            (5, ReviewOutcome::NotReady { text: "Evidence isn't ready. Approval unavailable.".into() }),
+            (1, ReviewOutcome::Failed { text: "Couldn't save the decision for cb-9. Try again.".into() }),
+            (2, ReviewOutcome::Failed { text: "Couldn't save the decision for cb-9. Try again.".into() }),
+        ] {
+            let failing = FakeCommands::failing(move || ReadError::Exit {
+                source: "impl-review".into(),
+                status: Some(status),
+                stderr: String::new(),
+            });
+            assert_eq!(decide_impl(&paths, &failing, "cb-9", head, &approve), expected, "{status}");
+        }
+
+        // A send-back hands its comment over in a file, which is there while the script runs
+        // and gone once it has answered.
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(None::<(String, String)>));
+        let record = seen.clone();
+        let fake = FakeCommands::new(move |call| {
+            let file = call.args[3].clone();
+            let text = std::fs::read_to_string(&file).expect("the comment file exists during the run");
+            *record.lock().unwrap() = Some((file, text));
+            Ok(b"pushed\n".to_vec())
+        });
+        let comment = ReviewDecision::SendBack { comment: "Fix the wording.\nAnd the test.".into() };
+        assert_eq!(
+            decide_impl(&paths, &fake, "cb-9", head, &comment),
+            ReviewOutcome::Saved { text: "cb-9 sent back with your comment.".into() }
+        );
+        let calls = fake.calls();
+        assert_eq!(calls[0].args[..3], ["send-back", "cb-9", head]);
+        let (file, text) = seen.lock().unwrap().clone().unwrap();
+        assert_eq!(text, "Fix the wording.\nAnd the test.");
+        assert!(!Path::new(&file).exists(), "the comment file is removed afterwards");
     }
 
     #[test]

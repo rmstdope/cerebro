@@ -1728,9 +1728,88 @@ fn work_document(app: &App, now: DateTime<Utc>, width: usize) -> Vec<Line<'stati
                 format!("  {}", truncate_cells(text, width.saturating_sub(2))),
                 health_tone_style(*tone),
             )),
+            app::WorkBodyLine::ReviewHeader { count } => Line::from(Span::styled(
+                match count {
+                    Some(count) => format!("{}  {count}", crate::review::SECTION),
+                    None => crate::review::SECTION.to_string(),
+                },
+                Style::default().add_modifier(Modifier::BOLD),
+            )),
+            app::WorkBodyLine::ReviewLine { text, tone } => {
+                let (indent, style) = match tone {
+                    app::ReviewTone::Detail => (REVIEW_INDENT, Style::default()),
+                    app::ReviewTone::Dim => (REVIEW_INDENT, dim()),
+                    app::ReviewTone::Error => (REVIEW_INDENT, Style::default().fg(RED)),
+                    app::ReviewTone::Good => (REVIEW_INDENT, Style::default().fg(GREEN)),
+                    app::ReviewTone::Comment => (COMMENT_INDENT, Style::default()),
+                };
+                let room = width.saturating_sub(indent.len());
+                // The comment keeps its END in view, where the cursor is, and so does the version
+                // line, whose new version is its last word; anything else keeps its start.
+                let text = if matches!(tone, app::ReviewTone::Comment | app::ReviewTone::Detail) {
+                    tail_cells(text, room)
+                } else {
+                    truncate_cells(text, room)
+                };
+                Line::from(vec![Span::raw(indent), Span::styled(text, style)])
+            }
+            app::WorkBodyLine::ReviewActions { open_new, approve, send_back } => {
+                let room = width.saturating_sub(REVIEW_INDENT.len());
+                Line::from(vec![
+                    Span::raw(REVIEW_INDENT),
+                    Span::styled(review_actions(*open_new, *approve, *send_back, room), Style::default().fg(GOLD)),
+                ])
+            }
         });
     }
     lines
+}
+
+/// Where a review's own lines start: under its row's title rather than its id.
+const REVIEW_INDENT: &str = "    ";
+/// The comment being written, one step further in than the line that names it.
+const COMMENT_INDENT: &str = "      ";
+
+/// The selected review's keys in ROOM cells: the agreed words where they fit, then shorter
+/// spellings of the same keys, so a narrow pane shortens the hint and never drops a key.
+fn review_actions(open_new: bool, approve: bool, send_back: bool, room: usize) -> String {
+    use crate::review::{APPROVE, OPEN, OPEN_NEW, SEND_BACK};
+    let tiers: [[(&str, bool); 3]; 3] = [
+        [(if open_new { OPEN_NEW } else { OPEN }, true), (APPROVE, approve), (SEND_BACK, send_back)],
+        [(if open_new { "o new evidence" } else { "o evidence" }, true), (APPROVE, approve), ("r back", send_back)],
+        [("o", true), ("v", approve), ("r", send_back)],
+    ];
+    let mut last = String::new();
+    for (index, tier) in tiers.iter().enumerate() {
+        let gap = if index == 0 { "   " } else { " \u{b7} " };
+        let words: Vec<&str> = tier.iter().filter(|(_, shown)| *shown).map(|(word, _)| *word).collect();
+        last = words.join(gap);
+        if last.width() <= room {
+            return last;
+        }
+    }
+    truncate_cells(&last, room)
+}
+
+/// TEXT's last cells, at most ROOM of them, with an ellipsis where its start was cut.
+fn tail_cells(text: &str, room: usize) -> String {
+    if text.width() <= room {
+        return text.to_string();
+    }
+    if room == 0 {
+        return String::new();
+    }
+    let mut kept: Vec<char> = Vec::new();
+    let mut used = 1;
+    for c in text.chars().rev() {
+        let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+        if used + w > room {
+            break;
+        }
+        used += w;
+        kept.push(c);
+    }
+    std::iter::once('\u{2026}').chain(kept.into_iter().rev()).collect()
 }
 
 /// The colour one Health tone reads in. `model.rs` owns the words; this owns the colour.
@@ -5506,7 +5585,7 @@ mod tests {
         // The Session pane gets the same cue from the same helper, at no extra cost.
         let mut app = App::with_supervision(SupervisionMode::Supervising);
         app.finish_refresh(Ok(vec![row("Storm", "producer", RowState::Idle)]), at(0));
-        let rendered = body(&render(&app, 99, 12));
+        let rendered = body(&render(&app, 99, 14));
         assert!(
             rendered.iter().any(|line| line.contains("Rows 1–2 of 4")),
             "the session body carries its own range cue: {rendered:?}"
@@ -5638,6 +5717,7 @@ mod tests {
 
         // The order work moves in, read backwards - and the Work pane is below the Fleet one.
         let order = [
+            "Needs your review  0",
             "Claimed 1",
             "Planned, unclaimed 0",
             "Being planned 2",
@@ -5665,8 +5745,8 @@ mod tests {
         );
         assert_eq!(rendered[index_of(&rendered, "Being planned 2") - 1], "");
 
-        // The pane title carries no aggregate count: all six headers already have one.
-        assert_eq!(rendered[index_of(&rendered, "Claimed 1") - 1], "Work");
+        // The pane title carries no aggregate count: every header already has one.
+        assert_eq!(rendered[index_of(&rendered, "Needs your review  0") - 1], "Work");
     }
 
     #[test]
@@ -5748,6 +5828,38 @@ mod tests {
     }
 
     #[test]
+    fn a_review_row_keeps_its_actions_at_every_width() {
+        let mut review = bead("cb-1", Some(2), &"Approve the long implementation ".repeat(3));
+        review.status = "in_progress".into();
+        review.labels = vec!["shipping".into(), "impl:review".into()];
+        review.metadata = serde_json::json!({
+            "ship_head": "b2c3d4e5f60718293a4b5c6d7e8f901234567890",
+            "impl_approved": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+            "impl_evidence": "yes",
+        });
+        let mut app = work_app(WorkBuckets { reviews: vec![review], ..WorkBuckets::default() });
+        app.work_cursor = Some(crate::app::WorkCursor::Bead("cb-1".into()));
+
+        let wide = body(&render(&app, 99, 60));
+        assert_eq!(wide[index_of(&wide, "Needs your review")], "Needs your review  1");
+        assert!(line_with(&wide, "Changed since approval")
+            .ends_with("Changed since approval of a1b2c3d — review b2c3d4e"));
+        assert_eq!(
+            line_with(&wide, "v approve").trim(),
+            "o open new evidence   v approve   r send back"
+        );
+
+        // Narrow: the title is cut, the actions shorten, and none of them is hidden.
+        let narrow = body(&render(&app, 44, 60));
+        let row = line_with(&narrow, "cb-1");
+        assert!(row.contains('…') && row.ends_with("changed") && row.width() <= 42, "{row:?}");
+        assert_eq!(line_with(&narrow, "a1b2c3d").trim(), "… approval of a1b2c3d — review b2c3d4e");
+        assert_eq!(line_with(&narrow, "v approve").trim(), "o new evidence · v approve · r back");
+        let tiny = body(&render(&app, 40, 60));
+        assert!(tiny.iter().any(|line| line.trim() == "o · v · r"), "{tiny:?}");
+    }
+
+    #[test]
     fn work_rows_truncate_only_titles() {
         let app = work_app(WorkBuckets {
             unplanned: vec![
@@ -5757,7 +5869,7 @@ mod tests {
             ],
             ..WorkBuckets::default()
         });
-        let rendered = body(&render(&app, 60, 40));
+        let rendered = body(&render(&app, 60, 46));
         let inner = 60 - 2;
 
         let long = line_with(&rendered, "cb-001");
@@ -5860,7 +5972,9 @@ mod tests {
             index_of(&rendered, "Loading work...") > index_of(&rendered, "Loading fleet..."),
             "{rendered:?}"
         );
-        assert_eq!(rendered[index_of(&rendered, "Loading work...") - 1], "Work");
+        // The reviews open the pane (cb-zeih.6), loading on their own line.
+        assert_eq!(rendered[index_of(&rendered, "Needs your review") - 1], "Work");
+        assert_eq!(rendered[index_of(&rendered, "Needs your review") + 1], "    Loading reviews...");
         assert!(!rendered[0].contains("refreshing..."), "nothing is in flight yet");
     }
 
@@ -5922,7 +6036,7 @@ mod tests {
                 .collect(),
             ..WorkBuckets::default()
         });
-        let rendered = body(&render(&app, 44, 60));
+        let rendered = body(&render(&app, 44, 66));
 
         assert!(line_with(&rendered, "Unplanned").contains("Unplanned 31"));
         assert_eq!(rendered[index_of(&rendered, "Unplanned 31") + 9], "  +23 more");
@@ -6040,7 +6154,7 @@ mod tests {
         app.finish_refresh(Ok(vec![working("Xavier", "planner", "plan", "cb-kcs")]), at(86_400 + 6));
         let rendered = body(&render(&app, 100, 30));
         assert!(line_with(&rendered, "Fleet 1").contains("Fleet 1"));
-        assert_eq!(rendered[index_of(&rendered, "Claimed 0") - 1], "Work");
+        assert_eq!(rendered[index_of(&rendered, "Needs your review  0") - 1], "Work");
     }
 
     #[test]

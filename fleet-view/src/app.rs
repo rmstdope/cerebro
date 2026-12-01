@@ -36,6 +36,7 @@ use crate::readers::{
     read_ship, read_sweeps, read_work, ShipAct,
     Commands, Judged, Programs, ReaderPaths, ReadError,
 };
+use crate::review;
 use crate::sweeps::Finding;
 use crate::ui::{mouse_target, Divider, MouseTarget};
 use crate::triggers::GhAnswer;
@@ -1063,6 +1064,29 @@ pub enum WorkBodyLine<'a> {
     /// One agent of the open give list, directly beneath the bead it was opened on (cb-10d.5).
     /// Never a cursor target: the list has a cursor of its own.
     GiveRow { candidate: crate::give::Candidate, name_width: usize, selected: bool },
+    /// `Needs your review  <count>`, or the bare title while there is no count to give
+    /// (cb-zeih.6).
+    ReviewHeader { count: Option<usize> },
+    /// One line of the review section that is not a row: its states, the selected review's
+    /// version, the comment editor. Already worded by `review`.
+    ReviewLine { text: String, tone: ReviewTone },
+    /// The selected review's keys, which the renderer shortens to the width it has.
+    ReviewActions { open_new: bool, approve: bool, send_back: bool },
+}
+
+/// How a review line is coloured: `app.rs` says what the line is, `ui.rs` how it looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReviewTone {
+    /// The selected review's version line.
+    Detail,
+    /// A state or a hint.
+    Dim,
+    /// Something the navigator must act on, or that failed.
+    Error,
+    /// Approved, waiting to merge.
+    Good,
+    /// The comment being written.
+    Comment,
 }
 
 impl WorkBodyLine<'_> {
@@ -1532,7 +1556,8 @@ fn health_section_body(app: &App) -> Vec<WorkBodyLine<'static>> {
 }
 
 fn queues_body(app: &App, now: DateTime<Utc>) -> Vec<WorkBodyLine<'_>> {
-    match &app.work.content {
+    let mut body = review_section_body(app);
+    body.extend(match &app.work.content {
         PaneContent::Loading => vec![WorkBodyLine::Notice(WorkNotice::Loading)],
         PaneContent::Fresh { value, .. } => sections_body(app, value, now),
         PaneContent::Stale { value, error, .. } => {
@@ -1551,7 +1576,106 @@ fn queues_body(app: &App, now: DateTime<Utc>) -> Vec<WorkBodyLine<'_>> {
             WorkBodyLine::Notice(WorkNotice::NoSnapshot),
             WorkBodyLine::Notice(WorkNotice::Retry),
         ],
+    });
+    body
+}
+
+/// *Needs your review* (cb-zeih.6): first of the queues, drawn in every state of the work read,
+/// since a review waiting on the navigator is the one queue that holds a merge up. A board that
+/// cannot be read says so here rather than drawing "nothing needs your review"; a stale one keeps
+/// its rows and offers no decision on them.
+fn review_section_body(app: &App) -> Vec<WorkBodyLine<'_>> {
+    let line = |text: &str, tone| WorkBodyLine::ReviewLine { text: text.to_string(), tone };
+    let (buckets, stale) = match &app.work.content {
+        PaneContent::Loading => {
+            return vec![
+                WorkBodyLine::ReviewHeader { count: None },
+                line(review::LOADING, ReviewTone::Dim),
+                WorkBodyLine::Blank,
+            ]
+        }
+        PaneContent::Unavailable { .. } => {
+            return vec![
+                WorkBodyLine::ReviewHeader { count: None },
+                line(review::UNREADABLE, ReviewTone::Error),
+                WorkBodyLine::Blank,
+            ]
+        }
+        PaneContent::Fresh { value, .. } => (value, false),
+        PaneContent::Stale { value, .. } => (value, true),
+    };
+    let sorted: Vec<(&Bead, review::Review)> = sorted_by_priority(&buckets.reviews)
+        .into_iter()
+        .filter_map(|bead| review::review_of(bead).map(|r| (bead, r)))
+        .collect();
+    let mut body = vec![WorkBodyLine::ReviewHeader { count: Some(sorted.len()) }];
+    if stale {
+        body.push(line(review::UNREADABLE, ReviewTone::Error));
+        body.push(line(review::STALE, ReviewTone::Dim));
     }
+    if sorted.is_empty() {
+        body.push(line(review::NOTHING, ReviewTone::Dim));
+    }
+    let hidden = sorted.len().saturating_sub(WORK_ROWS_PER_SECTION);
+    let expanded = hidden > 0 && app.expanded.contains(review::SECTION);
+    let shown = if expanded { sorted.len() } else { WORK_ROWS_PER_SECTION };
+    for (bead, review) in sorted.into_iter().take(shown) {
+        let selected = app.work_cursor.as_ref() == Some(&WorkCursor::Bead(bead.id.clone()));
+        body.push(WorkBodyLine::Bead { bead, suffix: Some(review.suffix().to_string()), tone: None });
+        if selected {
+            body.extend(review_detail(app, &review, stale));
+        }
+    }
+    if hidden > 0 {
+        body.push(WorkBodyLine::More { section: review::SECTION, hidden, expanded });
+    }
+    body.push(WorkBodyLine::Blank);
+    body
+}
+
+/// The lines under the selected review's row: what it covers and its keys, or the open editor.
+fn review_detail(app: &App, review: &review::Review, stale: bool) -> Vec<WorkBodyLine<'static>> {
+    let line = |text: String, tone| WorkBodyLine::ReviewLine { text, tone };
+    let mut body = Vec::new();
+    if let Some(editor) = app.review_editor.as_ref().filter(|e| e.id == review.id) {
+        body.push(line(review::send_title(&review.id), ReviewTone::Detail));
+        for text in editor.lines() {
+            body.push(line(text, ReviewTone::Comment));
+        }
+        body.push(line(format!("{}   {}", review::SEND_KEY, review::CANCEL_KEY), ReviewTone::Dim));
+        if editor.saving {
+            body.push(line(review::saving(&review.id), ReviewTone::Dim));
+        } else if let Some(message) = &editor.message {
+            body.push(line(message.clone(), ReviewTone::Error));
+        }
+        return body;
+    }
+    match &review.state {
+        review::ReviewState::Approved => {
+            body.push(line(review::approved(&review.head), ReviewTone::Good));
+            body.push(line(review::NO_DECISION.to_string(), ReviewTone::Dim));
+        }
+        state => {
+            body.push(match state {
+                review::ReviewState::Changed { approved } => {
+                    line(review::changed(approved, &review.head), ReviewTone::Detail)
+                }
+                _ => line(review::evidence_for(&review.head), ReviewTone::Detail),
+            });
+            if !review.evidence_ready {
+                body.push(line(review::NOT_READY.to_string(), ReviewTone::Error));
+            }
+            body.push(WorkBodyLine::ReviewActions {
+                open_new: review.since().is_some(),
+                approve: review.evidence_ready && !stale,
+                send_back: !stale,
+            });
+        }
+    }
+    if let Some((_, text)) = app.review_note.as_ref().filter(|(id, _)| *id == review.id) {
+        body.push(line(text.clone(), ReviewTone::Error));
+    }
+    body
 }
 
 /// The seven queues, in the order work moves in read backwards, and in the panel's own spelling.
@@ -1679,6 +1803,7 @@ fn history_body(app: &App) -> Vec<WorkBodyLine<'static>> {
 /// Every bead of every section of BUCKETS.
 fn bucket_beads(buckets: &WorkBuckets) -> impl Iterator<Item = &Bead> {
     [
+        &buckets.reviews,
         &buckets.claimed,
         &buckets.planned,
         &buckets.being_planned,
@@ -1705,6 +1830,7 @@ fn apply_pending_priority(overlay: &BTreeMap<String, PendingPriority>, buckets: 
         return;
     }
     for section in [
+        &mut buckets.reviews,
         &mut buckets.claimed,
         &mut buckets.planned,
         &mut buckets.being_planned,
@@ -1875,6 +2001,9 @@ pub enum AppAction {
     /// Append this decision to the rule-decisions log, then hand the result to
     /// `DecisionsView::recorded` (cb-zeih.1). `App` writes no file; `main` does.
     RecordDecision { fingerprint: String, verdict: crate::team_decisions::Verdict },
+    /// Serve ID's evidence page at HEAD, since an earlier approval where there was one, and open
+    /// it in the navigator's browser (cb-zeih.6).
+    OpenEvidence { id: String, head: String, since: Option<String> },
     Quit,
 }
 
@@ -2156,6 +2285,13 @@ pub struct App {
     /// The ship sweep's clock and in-flight slot (cb-tbrh). No `Pane`: nothing of it is drawn.
     last_ship_request: Option<Instant>,
     ship_in_flight: bool,
+    /// The send-back comment being written (cb-zeih.6). While open it owns the keyboard.
+    pub review_editor: Option<review::CommentEditor>,
+    /// Comments not sent, by bead: an editor closed by a change under it keeps its text here for
+    /// the next `r`. Memory only, as agreed: closing the view loses them.
+    pub review_drafts: BTreeMap<String, String>,
+    /// A review's own line under its row, by bead: evidence that is not ready or did not open.
+    pub review_note: Option<(String, String)>,
 }
 
 /// A question the screen is waiting on. `k` is the only key that asks (the navigator's choice),
@@ -2173,6 +2309,9 @@ pub enum Prompt {
     /// `k` on a starting row (cb-10d.1): the agent whose start to stop, and the standby row's own
     /// disarm line. On `y` the name is disarmed, killed and its handed bead given back.
     Stop { name: String, text: String },
+    /// `v` on a review row (cb-zeih.6): the bead, the exact head the navigator approves, and the
+    /// question. `y` writes the approval of that head and no other.
+    Approve { id: String, head: String, text: String },
 }
 
 impl Prompt {
@@ -2187,7 +2326,8 @@ impl Prompt {
             Self::Kill { text, .. }
             | Self::Disarm { text, .. }
             | Self::Sweep { text, .. }
-            | Self::Stop { text, .. } => text,
+            | Self::Stop { text, .. }
+            | Self::Approve { text, .. } => text,
         }
     }
 }
@@ -2291,6 +2431,9 @@ impl App {
             last_health_request: None,
             last_ship_request: None,
             ship_in_flight: false,
+            review_editor: None,
+            review_drafts: BTreeMap::new(),
+            review_note: None,
         }
     }
 
@@ -2505,8 +2648,9 @@ impl App {
             return AppAction::None;
         }
         // A modal owns the screen: a prompt consumes every key by construction, and a stray click
-        // must not act behind one or clear its gold text.
-        if self.quit_refusal.is_some() || self.confirm.is_some() {
+        // must not act behind one or clear its gold text. The send-back comment is drawn under its
+        // row and owns the keyboard, so nothing may move that row from under it (cb-zeih.6).
+        if self.quit_refusal.is_some() || self.confirm.is_some() || self.review_editor.is_some() {
             return AppAction::None;
         }
         // The plan review page covers the screen: the wheel scrolls the plan (never the
@@ -3204,6 +3348,178 @@ impl App {
             self.clear_completed_copy_from(PaneFocus::Work);
             self.reconcile_work_cursor(previous_index, at);
         }
+    }
+
+    /// The review on screen for bead ID, from the last successful board read.
+    pub fn review_by_id(&self, id: &str) -> Option<review::Review> {
+        let buckets = self.work.content.value()?;
+        buckets.reviews.iter().find(|b| b.id == id).and_then(review::review_of)
+    }
+
+    /// The review row the Work cursor stands on.
+    pub fn selected_review(&self) -> Option<review::Review> {
+        match self.work_cursor.as_ref()? {
+            WorkCursor::Bead(id) => self.review_by_id(id),
+            _ => None,
+        }
+    }
+
+    fn reviews_stale(&self) -> bool {
+        matches!(self.work.content, PaneContent::Stale { .. })
+    }
+
+    /// Whether the decision ID at HEAD is still the one on screen to make.
+    fn still_decidable(&self, id: &str, head: &str) -> bool {
+        self.review_by_id(id).is_some_and(|r| r.head == head && r.decidable())
+    }
+
+    /// A board read that moved the bead on from the head being decided on - a new push, a merge,
+    /// a send-back from elsewhere - closes the question and the editor, saving nothing; the comment
+    /// is kept for the next `r`. Not while a send is in flight: its own answer says what happened.
+    fn settle_review_decision(&mut self) {
+        let mut changed = None;
+        if let Some(Prompt::Approve { id, head, .. }) = &self.confirm {
+            if !self.still_decidable(id, head) {
+                changed = Some(id.clone());
+                self.confirm = None;
+            }
+        }
+        if let Some(editor) = self.review_editor.as_ref().filter(|e| !e.saving) {
+            if !self.still_decidable(&editor.id, &editor.head) {
+                let editor = self.review_editor.take().expect("checked above");
+                self.review_drafts.insert(editor.id.clone(), editor.text);
+                changed = Some(editor.id);
+            }
+        }
+        if let Some(id) = changed {
+            self.set_error_notice(review::changed_while(&id));
+        }
+    }
+
+    /// `o`, `v` or `r` with the Work cursor on a review row (cb-zeih.6), or `None` for any other
+    /// key or row, which the caller then routes as before.
+    pub fn on_review_key(&mut self, key: KeyEvent) -> Option<AppAction> {
+        if key.kind == KeyEventKind::Release
+            || key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return None;
+        }
+        let KeyCode::Char(c @ ('o' | 'v' | 'r')) = key.code else { return None };
+        let review = self.selected_review()?;
+        self.review_note = None;
+        if c == 'o' {
+            if !review.evidence_ready {
+                self.review_note = Some((review.id, review::NOT_READY.to_string()));
+                return Some(AppAction::None);
+            }
+            let since = review.since().map(str::to_string);
+            return Some(AppAction::OpenEvidence { id: review.id, head: review.head, since });
+        }
+        if !review.decidable() {
+            self.set_notice(review::NO_DECISION.to_string());
+            return Some(AppAction::None);
+        }
+        if self.reviews_stale() {
+            self.set_error_notice(review::STALE.to_string());
+            return Some(AppAction::None);
+        }
+        if c == 'v' {
+            if !review.evidence_ready {
+                self.review_note = Some((review.id, review::NOT_READY.to_string()));
+                return Some(AppAction::None);
+            }
+            let text = review::approve_prompt(&review.id, &review.head);
+            self.confirm = Some(Prompt::Approve { id: review.id, head: review.head, text });
+            return Some(AppAction::None);
+        }
+        let draft = self.review_drafts.remove(&review.id).unwrap_or_default();
+        self.review_editor = Some(review::CommentEditor::new(&review.id, &review.head, draft));
+        Some(AppAction::None)
+    }
+
+    /// A key while the comment editor is open, which takes every key; `None` when it is closed.
+    pub fn on_editor_key(&mut self, key: KeyEvent) -> Option<AppAction> {
+        let editor = self.review_editor.as_mut()?;
+        Some(match editor.on_key(key) {
+            review::EditorAction::None => AppAction::None,
+            review::EditorAction::Cancel => {
+                let editor = self.review_editor.take().expect("open above");
+                self.review_drafts.remove(&editor.id);
+                AppAction::None
+            }
+            review::EditorAction::Send(comment) => {
+                let (id, head) = (editor.id.clone(), editor.head.clone());
+                if self.reviews_stale() {
+                    let editor = self.review_editor.as_mut().expect("open above");
+                    editor.saving = false;
+                    editor.message = Some(review::STALE.to_string());
+                    AppAction::None
+                } else {
+                    let decision = review::ReviewDecision::SendBack { comment };
+                    AppAction::Write(WriteRequest::Review { id, head, decision })
+                }
+            }
+        })
+    }
+
+    /// `y` to `Approve <id> at <short>?`: the approval of exactly that head, unless the bead has
+    /// moved on since the question was asked, which saves nothing.
+    pub fn confirm_approval(&mut self, id: String, head: String) -> AppAction {
+        if !self.still_decidable(&id, &head) {
+            self.set_error_notice(review::changed_while(&id));
+            return AppAction::RefreshWork;
+        }
+        if self.reviews_stale() {
+            self.set_error_notice(review::STALE.to_string());
+            return AppAction::None;
+        }
+        AppAction::Write(WriteRequest::Review { id, head, decision: review::ReviewDecision::Approve })
+    }
+
+    /// What a decision came to, for the editor and the row. The header line is `finish_write`'s.
+    fn finish_review(
+        &mut self,
+        id: String,
+        decision: review::ReviewDecision,
+        outcome: review::ReviewOutcome,
+    ) -> AppAction {
+        let editor_is_this = self.review_editor.as_ref().is_some_and(|e| e.id == id);
+        match outcome {
+            review::ReviewOutcome::Saved { .. } => {
+                if matches!(decision, review::ReviewDecision::SendBack { .. }) && editor_is_this {
+                    self.review_editor = None;
+                    self.review_drafts.remove(&id);
+                }
+                AppAction::RefreshWork
+            }
+            review::ReviewOutcome::Changed { text } => {
+                if editor_is_this {
+                    let editor = self.review_editor.take().expect("checked above");
+                    self.review_drafts.insert(id, editor.text);
+                }
+                self.set_error_notice(text);
+                AppAction::RefreshWork
+            }
+            review::ReviewOutcome::NotReady { text } => {
+                if let Some(editor) = self.review_editor.as_mut().filter(|_| editor_is_this) {
+                    editor.saving = false;
+                }
+                self.review_note = Some((id, text));
+                AppAction::RefreshWork
+            }
+            review::ReviewOutcome::Failed { text } => {
+                if let Some(editor) = self.review_editor.as_mut().filter(|_| editor_is_this) {
+                    editor.saving = false;
+                    editor.message = Some(text);
+                }
+                AppAction::None
+            }
+        }
+    }
+
+    /// The evidence page did not open: say so under its row, and never that it did.
+    pub fn evidence_failed(&mut self, id: String) {
+        self.review_note = Some((id, review::OPEN_FAILED.to_string()));
     }
 
     /// Whether History is due at NOW. Its own clock, for `sweep_due`'s reason: a five-minute
@@ -4067,6 +4383,12 @@ impl App {
             WriteAnswer::Release {
                 outcome: crate::lifecycle::ReleaseOutcome::Returned { text }, ..
             } if text.is_empty()
+        ) || matches!(
+            &answer,
+            WriteAnswer::Review {
+                outcome: review::ReviewOutcome::Changed { .. } | review::ReviewOutcome::NotReady { .. },
+                ..
+            }
         ) || answer.text().is_empty() && matches!(&answer, WriteAnswer::Plan { .. });
         if answer.failed() && !matches!(answer, WriteAnswer::Release { .. }) {
             self.set_error_notice(answer.text().to_string());
@@ -4137,6 +4459,7 @@ impl App {
                 self.prune_given();
                 action
             }
+            WriteAnswer::Review { id, decision, outcome, .. } => self.finish_review(id, decision, outcome),
             WriteAnswer::Plan { id, outcome } => {
                 let page = self.plan_review.as_mut().filter(|review| review.id == id);
                 let close = page.is_some_and(|review| review.on_decided(&outcome));
@@ -4220,6 +4543,7 @@ impl App {
         if succeeded {
             self.clear_completed_copy_from(PaneFocus::Work);
             self.reconcile_work_cursor(previous_index, at);
+            self.settle_review_decision();
         }
     }
 
@@ -4443,6 +4767,8 @@ pub enum WriteRequest {
     Release { name: String, bead: String, cause: crate::lifecycle::GiveBack },
     /// `scripts/assign-bead --given NAME BEAD` - the navigator's `a` key (cb-10d.5).
     Give { name: String, bead: String },
+    /// `scripts/impl-review` - the navigator's decision on ID at HEAD (cb-zeih.6).
+    Review { id: String, head: String, decision: review::ReviewDecision },
     /// `scripts/plan-review approve ID` - the plan review page's decision (cb-zeih.7).
     Plan { id: String, shown: String, amended: Option<String> },
 }
@@ -4482,6 +4808,7 @@ impl WriteRequest {
             // Never drawn: `begin_write` shows no provisional line for a give-back.
             WriteRequest::Release { .. } => String::new(),
             WriteRequest::Give { name, bead } => crate::give::pending(bead, name),
+            WriteRequest::Review { id, .. } => review::saving(id),
             // Never drawn: the page itself says it is saving.
             WriteRequest::Plan { .. } => String::new(),
         }
@@ -4510,6 +4837,12 @@ pub enum WriteAnswer {
         outcome: crate::lifecycle::ReleaseOutcome,
     },
     Give { name: String, bead: String, outcome: crate::lifecycle::GiveOutcome },
+    Review {
+        id: String,
+        head: String,
+        decision: review::ReviewDecision,
+        outcome: review::ReviewOutcome,
+    },
     Plan { id: String, outcome: crate::plan_review::PlanOutcome },
 }
 
@@ -4541,6 +4874,7 @@ impl WriteAnswer {
                 | crate::lifecycle::GiveOutcome::Pushed { text }
                 | crate::lifecycle::GiveOutcome::Failed { text } => text,
             },
+            WriteAnswer::Review { outcome, .. } => outcome.text(),
             // The only decision the header speaks of; every other is said on the page or by the
             // row it leaves behind.
             WriteAnswer::Plan { outcome, .. } => match outcome {
@@ -4565,6 +4899,9 @@ impl WriteAnswer {
             }
             WriteAnswer::Give { outcome, .. } => {
                 matches!(outcome, crate::lifecycle::GiveOutcome::Failed { .. })
+            }
+            WriteAnswer::Review { outcome, .. } => {
+                matches!(outcome, review::ReviewOutcome::Failed { .. })
             }
             // Said on the page, which stays open for it, never in the header.
             WriteAnswer::Plan { .. } => false,
@@ -4598,6 +4935,12 @@ impl WriteAnswer {
                 name: name.clone(),
                 bead: bead.clone(),
                 outcome: crate::lifecycle::GiveOutcome::Failed { text },
+            },
+            WriteRequest::Review { id, head, decision } => WriteAnswer::Review {
+                id: id.clone(),
+                head: head.clone(),
+                decision: decision.clone(),
+                outcome: review::ReviewOutcome::Failed { text: review::save_failed(id) },
             },
             WriteRequest::Plan { id, .. } => WriteAnswer::Plan {
                 id: id.clone(),
@@ -4658,12 +5001,97 @@ pub fn run_write(
             let outcome = crate::lifecycle::give_bead(paths, commands, &name, &bead);
             WriteAnswer::Give { name, bead, outcome }
         }
+        WriteRequest::Review { id, head, decision } => {
+            let outcome = crate::lifecycle::decide_impl(paths, commands, &id, &head, &decision);
+            WriteAnswer::Review { id, head, decision, outcome }
+        }
         WriteRequest::Plan { id, shown, amended } => {
             let outcome =
                 crate::lifecycle::decide_plan(paths, commands, &id, &shown, amended.as_deref());
             WriteAnswer::Plan { id, outcome }
         }
     }
+}
+
+/// `o` on a review row (cb-zeih.6): which bead's evidence to serve, at which head, and since
+/// which earlier approval.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EvidenceRequest {
+    pub id: String,
+    pub head: String,
+    pub since: Option<String>,
+}
+
+/// Whether the page was served and handed to the browser. A failure is said under the row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EvidenceAnswer {
+    pub id: String,
+    pub opened: bool,
+}
+
+/// The evidence pages being served, one per bead. Shared between the worker that starts them and
+/// `main`'s `Workers`, whose drop kills them all when the view quits: the worker thread is never
+/// joined, and a server it alone held would outlive the view.
+pub type EvidenceServers =
+    std::sync::Arc<std::sync::Mutex<BTreeMap<String, crate::readers::EvidenceServer>>>;
+
+/// How long `evidence-page` has to print its URL: it binds a port and reads nothing first.
+const EVIDENCE_START_BOUND: Duration = Duration::from_secs(10);
+/// How long the opener has to hand the URL to the browser.
+const EVIDENCE_OPEN_BOUND: Duration = Duration::from_secs(10);
+
+/// A thread of its own for the evidence pages: starting one waits on a child's first line, and
+/// the opener is a program like any other, so neither may run on the drawing thread.
+pub type EvidenceWorker = Worker<EvidenceAnswer, EvidenceRequest>;
+
+impl Worker<EvidenceAnswer, EvidenceRequest> {
+    pub fn spawn(
+        paths: ReaderPaths,
+        programs: Programs,
+        commands: Commands,
+        servers: EvidenceServers,
+    ) -> Self {
+        Self::spawn_reader(move |request: EvidenceRequest| {
+            Ok(open_evidence(&paths, &programs, commands.as_ref(), &servers, request))
+        })
+    }
+}
+
+/// Serve REQUEST's evidence with `scripts/evidence-page <id> --at <head> [--since <approved>]` in
+/// the shared root and open its URL, replacing any page already served for that bead. A page the
+/// browser was not handed is not kept.
+pub fn open_evidence(
+    paths: &ReaderPaths,
+    programs: &Programs,
+    commands: &dyn crate::readers::CommandRunner,
+    servers: &EvidenceServers,
+    request: EvidenceRequest,
+) -> EvidenceAnswer {
+    let EvidenceRequest { id, head, since } = request;
+    let mut args = vec![id.as_str(), "--at", head.as_str()];
+    if let Some(since) = since.as_deref() {
+        args.extend(["--since", since]);
+    }
+    drop(servers.lock().map(|mut held| held.remove(&id)));
+    let program = paths.scripts_dir.join("evidence-page");
+    let opened = match crate::readers::EvidenceServer::start(
+        &program,
+        &args,
+        &paths.shared_root,
+        EVIDENCE_START_BOUND,
+    ) {
+        Ok((server, url)) => {
+            let opened = commands.run(&programs.opener, &[&url], None, EVIDENCE_OPEN_BOUND).is_ok();
+            if opened {
+                if let Ok(mut held) = servers.lock() {
+                    held.insert(id.clone(), server);
+                }
+            }
+            opened
+        }
+        Err(_) => false,
+    };
+    EvidenceAnswer { id, opened }
 }
 
 /// A tree the reconciler handed to `release-bead --worktree` (cb-10d.3).
@@ -4718,6 +5146,351 @@ impl<T, Req> Drop for Worker<T, Req> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ---- cb-zeih.6: Needs your review ---------------------------------------------------------------
+
+    const HEAD: &str = "b2c3d4e5f60718293a4b5c6d7e8f901234567890";
+    const OLD: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+
+    /// A bead `ship` holds: `impl:review` while it waits on the navigator, approved at APPROVED.
+    fn review_bead(id: &str, waiting: bool, head: &str, approved: Option<&str>, ready: bool) -> Bead {
+        let mut labels = vec!["shipping".to_string()];
+        if waiting {
+            labels.push("impl:review".into());
+        }
+        let mut metadata = serde_json::json!({ "ship_head": head, "ship_pr": "7" });
+        if let Some(approved) = approved {
+            metadata["impl_approved"] = approved.into();
+        }
+        if ready {
+            metadata["impl_evidence"] = "yes".into();
+        }
+        Bead {
+            status: "in_progress".into(),
+            labels,
+            assignee: Some("ship".into()),
+            metadata,
+            ..test_bead(id, Some(2))
+        }
+    }
+
+    fn review_app(reviews: Vec<Bead>) -> App {
+        let mut app = App::with_supervision(SupervisionMode::Supervising);
+        app.finish_work_refresh(Ok(WorkBuckets { reviews, ..WorkBuckets::default() }), at(0));
+        app
+    }
+
+    fn select(app: &mut App, id: &str) {
+        app.work_cursor = Some(WorkCursor::Bead(id.to_string()));
+    }
+
+    fn review_lines(app: &App) -> Vec<String> {
+        work_body(app, at(0))
+            .iter()
+            .filter_map(|line| match line {
+                WorkBodyLine::ReviewHeader { count } => Some(format!("header {count:?}")),
+                WorkBodyLine::ReviewLine { text, .. } => Some(text.clone()),
+                WorkBodyLine::ReviewActions { open_new, approve, send_back } => {
+                    Some(format!("actions {open_new} {approve} {send_back}"))
+                }
+                WorkBodyLine::Bead { bead, suffix, .. } if bead.labels.iter().any(|l| l == "shipping") => {
+                    Some(format!("row {} {}", bead.id, suffix.clone().unwrap_or_default()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_review_section_says_what_the_read_came_to() {
+        // Loading and a first failure say so rather than "nothing".
+        let app = App::default();
+        assert_eq!(review_lines(&app), ["header None", "Loading reviews..."]);
+        let mut app = App::default();
+        app.finish_work_refresh(Err(bd_failure()), at(0));
+        assert_eq!(review_lines(&app), ["header None", "Couldn't load reviews. Try again with g."]);
+
+        let app = review_app(vec![]);
+        assert_eq!(review_lines(&app), ["header Some(0)", "Nothing needs your review."]);
+
+        // A failed refresh keeps the last list, says so, and offers no decision on it.
+        let mut app = review_app(vec![review_bead("cb-1", true, HEAD, None, true)]);
+        select(&mut app, "cb-1");
+        app.finish_work_refresh(Err(bd_failure()), at(5));
+        assert_eq!(
+            review_lines(&app),
+            [
+                "header Some(1)",
+                "Couldn't load reviews. Try again with g.",
+                "Showing the last successful read — decisions unavailable.",
+                "row cb-1 review",
+                "Evidence for b2c3d4e",
+                "actions false false false",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_selected_review_shows_its_version_and_its_keys() {
+        let mut app = review_app(vec![
+            review_bead("cb-1", true, HEAD, None, true),
+            review_bead("cb-2", true, HEAD, Some(OLD), true),
+            review_bead("cb-3", false, HEAD, Some(HEAD), true),
+            review_bead("cb-4", true, HEAD, None, false),
+        ]);
+        let detail = |app: &mut App, id: &str| {
+            select(app, id);
+            let lines = review_lines(app);
+            let at = lines.iter().position(|l| l.starts_with(&format!("row {id} "))).unwrap();
+            lines[at..]
+                .iter()
+                .skip(1)
+                .take_while(|l| !l.starts_with("row "))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(detail(&mut app, "cb-1"), ["Evidence for b2c3d4e", "actions false true true"]);
+        assert_eq!(
+            detail(&mut app, "cb-2"),
+            ["Changed since approval of a1b2c3d — review b2c3d4e", "actions true true true"]
+        );
+        assert_eq!(
+            detail(&mut app, "cb-3"),
+            ["Approved b2c3d4e — waiting to merge", "No decision needed. A new change will need your review."]
+        );
+        assert_eq!(
+            detail(&mut app, "cb-4"),
+            [
+                "Evidence for b2c3d4e",
+                "Evidence isn't ready. Approval unavailable.",
+                "actions false false true",
+            ]
+        );
+        // Unselected rows carry only their word.
+        assert!(review_lines(&app).contains(&"row cb-3 approved".to_string()));
+        assert!(review_lines(&app).contains(&"row cb-2 changed".to_string()));
+    }
+
+    #[test]
+    fn approval_asks_for_that_version_and_writes_it_on_yes() {
+        let mut app = review_app(vec![review_bead("cb-1", true, HEAD, Some(OLD), true)]);
+        select(&mut app, "cb-1");
+        assert_eq!(
+            app.on_review_key(key(KeyCode::Char('o'))),
+            Some(AppAction::OpenEvidence {
+                id: "cb-1".into(),
+                head: HEAD.into(),
+                since: Some(OLD.into()),
+            }),
+            "the evidence of the changes since the approval"
+        );
+        assert_eq!(app.on_review_key(key(KeyCode::Char('v'))), Some(AppAction::None));
+        let Some(Prompt::Approve { id, head, text }) = app.confirm.clone() else {
+            panic!("{:?}", app.confirm)
+        };
+        assert_eq!(text, "Approve cb-1 at b2c3d4e?  y / n");
+        assert_eq!(
+            app.confirm_approval(id, head),
+            AppAction::Write(WriteRequest::Review {
+                id: "cb-1".into(),
+                head: HEAD.into(),
+                decision: review::ReviewDecision::Approve,
+            })
+        );
+        // Any key that is not a review key, or a row that is not a review, is not taken.
+        assert_eq!(app.on_review_key(key(KeyCode::Char('x'))), None);
+    }
+
+    #[test]
+    fn nothing_is_decided_on_evidence_that_is_not_ready_or_on_an_approved_head() {
+        let mut app = review_app(vec![
+            review_bead("cb-1", true, HEAD, None, false),
+            review_bead("cb-3", false, HEAD, Some(HEAD), true),
+        ]);
+        select(&mut app, "cb-1");
+        assert_eq!(app.on_review_key(key(KeyCode::Char('v'))), Some(AppAction::None));
+        assert!(app.confirm.is_none());
+        assert_eq!(app.on_review_key(key(KeyCode::Char('o'))), Some(AppAction::None));
+        assert!(review_lines(&app).iter().filter(|l| l.as_str() == review::NOT_READY).count() == 2);
+
+        select(&mut app, "cb-3");
+        assert_eq!(app.on_review_key(key(KeyCode::Char('v'))), Some(AppAction::None));
+        assert!(app.confirm.is_none());
+        assert_eq!(app.notice.as_deref(), Some(review::NO_DECISION));
+    }
+
+    #[test]
+    fn a_push_while_deciding_saves_nothing_and_says_so() {
+        let mut app = review_app(vec![review_bead("cb-1", true, OLD, None, true)]);
+        select(&mut app, "cb-1");
+        app.on_review_key(key(KeyCode::Char('v')));
+        let Some(Prompt::Approve { id, head, .. }) = app.confirm.clone() else { panic!() };
+
+        // The refresh that sees the new head closes the question...
+        app.finish_work_refresh(
+            Ok(WorkBuckets { reviews: vec![review_bead("cb-1", true, HEAD, None, true)], ..WorkBuckets::default() }),
+            at(5),
+        );
+        assert!(app.confirm.is_none());
+        let changed = "cb-1 changed while you were deciding. No decision saved; review the new evidence.";
+        assert_eq!(app.notice.as_deref(), Some(changed));
+        // ...and a `y` that raced it writes nothing.
+        app.notice = None;
+        assert_eq!(app.confirm_approval(id, head), AppAction::RefreshWork);
+        assert_eq!(app.notice.as_deref(), Some(changed));
+
+        // The editor is closed the same way, its comment kept for the next `r`.
+        app.on_review_key(key(KeyCode::Char('r')));
+        app.on_editor_key(key(KeyCode::Char('h')));
+        app.finish_work_refresh(
+            Ok(WorkBuckets { reviews: vec![review_bead("cb-1", true, OLD, None, true)], ..WorkBuckets::default() }),
+            at(10),
+        );
+        assert!(app.review_editor.is_none());
+        app.on_review_key(key(KeyCode::Char('r')));
+        assert_eq!(app.review_editor.as_ref().unwrap().text, "h");
+    }
+
+    #[test]
+    fn the_comment_editor_takes_lines_sends_on_f2_and_keeps_a_failed_draft() {
+        let mut app = review_app(vec![review_bead("cb-1", true, HEAD, None, true)]);
+        select(&mut app, "cb-1");
+        app.on_review_key(key(KeyCode::Char('r')));
+        assert_eq!(app.on_editor_key(key(KeyCode::F(2))), Some(AppAction::None));
+        assert!(review_lines(&app).contains(&"Enter a comment before sending.".to_string()));
+        for code in [KeyCode::Char('a'), KeyCode::Enter, KeyCode::Char('b')] {
+            app.on_editor_key(key(code));
+        }
+        assert!(review_lines(&app).contains(&"Send cb-1 back".to_string()));
+        let send = app.on_editor_key(key(KeyCode::F(2)));
+        assert_eq!(
+            send,
+            Some(AppAction::Write(WriteRequest::Review {
+                id: "cb-1".into(),
+                head: HEAD.into(),
+                decision: review::ReviewDecision::SendBack { comment: "a\nb".into() },
+            }))
+        );
+        let Some(AppAction::Write(request)) = send else { unreachable!() };
+        app.begin_write(&request, std::path::Path::new("bd"));
+        assert!(review_lines(&app).contains(&"Saving decision for cb-1...".to_string()));
+
+        // A failed save leaves the comment open for another F2.
+        let failed = WriteAnswer::undeliverable(&request);
+        assert_eq!(app.finish_write(failed), AppAction::None);
+        let editor = app.review_editor.as_ref().expect("still open");
+        assert_eq!(editor.text, "a\nb");
+        assert!(review_lines(&app).contains(&"Couldn't save the decision for cb-1. Try again.".to_string()));
+
+        // A saved one closes it and says so.
+        let WriteRequest::Review { id, head, decision } = request else { unreachable!() };
+        let saved = WriteAnswer::Review {
+            id,
+            head,
+            decision,
+            outcome: review::ReviewOutcome::Saved { text: review::sent("cb-1") },
+        };
+        app.begin_write(&WriteRequest::Review { id: "cb-1".into(), head: HEAD.into(), decision: review::ReviewDecision::SendBack { comment: "a\nb".into() } }, std::path::Path::new("bd"));
+        assert_eq!(app.finish_write(saved), AppAction::RefreshWork);
+        assert!(app.review_editor.is_none());
+        assert_eq!(app.notice.as_deref(), Some("cb-1 sent back with your comment."));
+
+        // Esc discards a comment.
+        app.on_review_key(key(KeyCode::Char('r')));
+        app.on_editor_key(key(KeyCode::Char('z')));
+        app.on_editor_key(key(KeyCode::Esc));
+        assert!(app.review_editor.is_none());
+        app.on_review_key(key(KeyCode::Char('r')));
+        assert_eq!(app.review_editor.as_ref().unwrap().text, "");
+    }
+
+    /// The comment owns the keyboard, so the mouse may not move the row it is drawn under: a click
+    /// or a wheel notch elsewhere would hide a comment that Esc then discards and F2 sends unseen.
+    #[test]
+    fn the_mouse_leaves_an_open_comment_where_it_is() {
+        let mut app = review_app(vec![
+            review_bead("cb-1", true, HEAD, None, true),
+            review_bead("cb-2", true, HEAD, None, true),
+        ]);
+        app.note_layout(split_facts());
+        let facts = split_facts();
+        select(&mut app, "cb-1");
+        app.on_review_key(key(KeyCode::Char('r')));
+        app.on_editor_key(key(KeyCode::Char('h')));
+        let focus = app.focus;
+        for event in [
+            wheel(false, 5, facts.work.y + 2),
+            mouse_press(5, facts.work.y + 3),
+            mouse_press(5, facts.fleet.y + 1),
+        ] {
+            assert_eq!(app.on_mouse(event, some_metrics(), None, at(1)), AppAction::None);
+        }
+        assert_eq!(app.work_cursor, Some(WorkCursor::Bead("cb-1".into())));
+        assert_eq!(app.focus, focus);
+        assert_eq!(app.review_editor.as_ref().map(|e| e.text.as_str()), Some("h"));
+    }
+
+    // ---- cb-zeih.6: the evidence page ------------------------------------------------------------
+
+    #[test]
+    fn open_evidence_serves_the_head_since_the_approval_and_opens_its_url() {
+        use crate::readers::testing::FakeCommands;
+        let dir = tempfile::tempdir().unwrap();
+        let scripts = dir.path().join("scripts");
+        std::fs::create_dir(&scripts).unwrap();
+        let argv = dir.path().join("argv");
+        let page = scripts.join("evidence-page");
+        std::fs::write(
+            &page,
+            format!(
+                "#!/bin/sh\necho \"$@\" > '{}'\nprintf 'http://127.0.0.1:4242\\n'\nexec sleep 30\n",
+                argv.display()
+            ),
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&page, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let paths = ReaderPaths {
+            consumer_root: dir.path().into(),
+            shared_root: dir.path().into(),
+            scripts_dir: scripts.clone(),
+        };
+        let programs = Programs { opener: "/usr/bin/open-it".into(), ..Programs::default() };
+        let servers = EvidenceServers::default();
+        let request = EvidenceRequest {
+            id: "cb-1".into(),
+            head: "b2c3d4e".into(),
+            since: Some("a1b2c3d".into()),
+        };
+
+        let opener = FakeCommands::always("");
+        let answer = open_evidence(&paths, &programs, &opener, &servers, request.clone());
+        assert_eq!(answer, EvidenceAnswer { id: "cb-1".into(), opened: true });
+        assert_eq!(
+            std::fs::read_to_string(&argv).unwrap().trim(),
+            "cb-1 --at b2c3d4e --since a1b2c3d"
+        );
+        let calls = opener.calls();
+        assert_eq!(calls[0].program, std::path::PathBuf::from("/usr/bin/open-it"));
+        assert_eq!(calls[0].args, ["http://127.0.0.1:4242"]);
+        assert!(servers.lock().unwrap().contains_key("cb-1"), "the page is served while read");
+
+        // An opener that fails is a page nobody was shown: said, and not kept.
+        let refusing = FakeCommands::failing(|| ReadError::Spawn {
+            source: "open".into(),
+            message: "no browser".into(),
+        });
+        let answer = open_evidence(&paths, &programs, &refusing, &servers, request.clone());
+        assert_eq!(answer, EvidenceAnswer { id: "cb-1".into(), opened: false });
+        assert!(servers.lock().unwrap().is_empty());
+
+        // A page that cannot be served never reaches the opener.
+        std::fs::write(&page, "#!/bin/sh\nexit 1\n").unwrap();
+        let opener = FakeCommands::always("");
+        let answer = open_evidence(&paths, &programs, &opener, &servers, request);
+        assert!(!answer.opened);
+        assert!(opener.calls().is_empty());
+    }
 
     // ---- cb-tbrh: the ship sweep -----------------------------------------------------------------
 
@@ -4844,10 +5617,10 @@ mod tests {
         let mut app = App::default();
         app.finish_sweep_refresh(Err(sweep_error()), at(0));
         app.finish_sweep_refresh(Ok(Vec::new()), at(5));
-        // No Sweeps section at all: the document opens with the queues' own state.
+        // No Sweeps section at all: the document opens with the reviews, still loading.
         assert_eq!(
             work_body(&app, at(0)).first(),
-            Some(&WorkBodyLine::Notice(WorkNotice::Loading))
+            Some(&WorkBodyLine::ReviewHeader { count: None })
         );
         assert_eq!(app.work_cursor, None);
     }
@@ -7650,6 +8423,11 @@ mod tests {
                 }
                 WorkBodyLine::HealthRow { text, tone } => format!("health {text} {tone:?}"),
                 WorkBodyLine::GiveRow { candidate, .. } => format!("give {}", candidate.name),
+                WorkBodyLine::ReviewHeader { count } => format!("review-header {count:?}"),
+                WorkBodyLine::ReviewLine { text, tone } => format!("review {text} {tone:?}"),
+                WorkBodyLine::ReviewActions { open_new, approve, send_back } => {
+                    format!("review-actions {open_new} {approve} {send_back}")
+                }
             })
             .collect();
         assert_eq!(
@@ -7658,6 +8436,10 @@ mod tests {
                 "sweep-header 2",
                 "finding unassign:cb-a",
                 "finding recheck:cb-b",
+                "blank",
+                // The navigator's reviews first (cb-zeih.6): drawn even when there are none.
+                "review-header Some(0)",
+                "review Nothing needs your review. Dim",
                 "blank",
                 // The queues, in the order work moves in read backwards. `Ready to produce` is not
                 // among them: it is empty here, and empty is the one section that is hidden.

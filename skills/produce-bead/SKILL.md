@@ -61,7 +61,10 @@ git -C <tree> log --oneline "origin/$default..HEAD"
    tree if it is not there already, `git fetch` and `git merge --ff-only origin/<branch>` (it may
    have been caught up since), fix the reason on the same pull request, obtain whatever review the
    change needs, and hand it over again; a `## Parked by shipping` note the navigator has since
-   unparked is read the same way, and its three returns start again. A `## Sent back to the UX stage` heading means the
+   unparked is read the same way, and its three returns start again. A `## Sent back by the
+   navigator` heading is their comment on the implementation they read: make the change it asks
+   for on the same pull request, obtain the review it needs and hand it over again; they approve
+   the new head after reading what changed since their last approval. A `## Sent back to the UX stage` heading means the
    acceptance was amended after this design was written, so reread the acceptance and amend the
    design to it; a `## Navigator's answer` heading means a scope question was settled, so amend the design to the
    answer; a dated failure note with neither means rework, the build failed against a design
@@ -159,8 +162,12 @@ plan review page in the fleet view, releases your claim and pushes. They approve
 amend the wording and approve that; either way it comes back `plan:approved` for the next builder,
 whose `check` says `build` while the plan is unchanged. That builder builds from the approved plan
 as written: a returned plan amended again (step 2) is a new wording, and `check` parks it again.
-An empty answer or exit 1 is a failed read, never `build`: run it again. `impl_review` does not
-park anything yet.
+An empty answer or exit 1 is a failed read, never `build`: run it again.
+
+`impl_review` does not pause you: you hand over as always, and where it says the navigator must
+review the bead, `ship` holds the reviewed head for them (`impl:review`), merges only the head they
+approve, and on a send-back returns the bead to its builder queue with their comment under
+`## Sent back by the navigator`.
 
 ## Workspace
 

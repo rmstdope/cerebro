@@ -318,7 +318,13 @@ park`, and the bead waits under *Waiting on you* with `Enter Open plan`. Enter o
 full page: `A` approves it after a confirmation, `M` lets you edit the wording and saves the
 amendment as the approved plan, `R` reloads, `Esc` returns to the work list. The next builder
 builds from the approved plan. A plan changed while you read it must be reloaded before either.
-`impl_review` does not pause anything yet. `ship` merges reviewed green changes.
+Where `impl_review` says you must review an implementation, the builder still
+hands its pull request to `ship` and ends its pass; `ship` holds the reviewed head labelled
+`impl:review`, with no ceiling, and it appears in the fleet view's *Needs your review*. `o` opens its
+evidence page, `v` approves exactly that head, `r` sends it back with a comment the next builder
+reads under `## Sent back by the navigator`. `ship` merges only the approved head; a push after your
+approval comes back to you, with evidence of the changes since. Otherwise `ship` merges reviewed
+green changes.
 
 Every producer and bugfix bead carries a committed `.cerebro/evidence/<bead-id>.json` alongside its
 change. The builder records its own account and copies the independent reviewer's judgments into

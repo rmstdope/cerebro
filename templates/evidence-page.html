@@ -131,6 +131,27 @@ function result(key, fact, cell) {
     }
   }
 }
+// What changed after the navigator approved an earlier head (cb-zeih.6): served as /since only when
+// the fleet view asks for it. Absent, no section; unreadable, said so, never an empty list.
+function sinceSection(since) {
+  const section = element("section",undefined,"panel decision"); section.id = "since";
+  if (since === null) {
+    const box = element("div",undefined,"error"); box.append(element("strong","Couldn't load the changes since approval."));
+    section.append(element("h2","Changes since approval"),box); return section;
+  }
+  section.append(element("h2",`Changes since approval of ${since.from.slice(0,7)}`));
+  if (!since.files.length) { section.append(element("p","No code changed since the approved version.")); return section; }
+  const list = element("ul");
+  since.files.forEach(f => list.append(element("li",
+    f.added === null ? `${f.path} · binary` : `${f.path} · +${f.added} −${f.removed}`)));
+  section.append(list);
+  return section;
+}
+function sinceValid(v) {
+  const sha = x => typeof x === "string" && /^[0-9a-f]{40}$/.test(x), count = x => x === null || Number.isInteger(x);
+  return !!v && sha(v.from) && sha(v.to) && Array.isArray(v.files)
+    && v.files.every(f => f && typeof f.path === "string" && count(f.added) && count(f.removed));
+}
 function checkedSection(data, reviewed) {
   const section = element("section",undefined,"panel checked"); section.id = "checked";
   const meta = element("p",undefined,"meta");
@@ -220,9 +241,10 @@ function setCurrent(id) {
     if (a.hash === `#${id}`) a.setAttribute("aria-current","location"); else a.removeAttribute("aria-current");
   });
 }
-function render(data, reviewed) {
+function render(data, reviewed, since) {
   $("change-title").textContent = data.title;
   $("content").replaceChildren(); $("wide-links").replaceChildren(); $("menu-list").replaceChildren();
+  if (since !== undefined) $("content").append(sinceSection(since));
   $("content").append(checkedSection(data,reviewed));
   for (const [id,title] of sections) for (const list of [$("wide-links"),$("menu-list")]) {
     const a = element("a",title); a.href = `#${id}`;
@@ -261,11 +283,14 @@ async function load() {
     const version = fetch("/reviewed",{cache:"no-store"})
       .then(r => r.ok ? r.json() : null)
       .then(v => v && /^[0-9a-f]{40}$/.test(v.commit) && /^[0-9a-f]{40}$/.test(v.patch) ? v : null, () => null);
+    const since = fetch("/since",{cache:"no-store"})
+      .then(r => r.status === 404 ? undefined : r.ok ? r.json().then(v => sinceValid(v) ? v : null) : null)
+      .catch(() => null);
     const response = await fetch("/evidence",{cache:"no-store"});
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const raw = await response.text(), data = JSON.parse(raw);
     if (!valid(data)) throw new Error("invalid evidence");
-    render(data, await version); snapshot = raw; $("notice").hidden = true; $("report").hidden = false; $("loading").hidden = true; guideHeight();
+    render(data, await version, await since); snapshot = raw; $("notice").hidden = true; $("report").hidden = false; $("loading").hidden = true; guideHeight();
     if (location.hash && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView();
   } catch (error) {
     console.error("Evidence could not be read:",error);

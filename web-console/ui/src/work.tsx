@@ -16,7 +16,7 @@ export const lanesOf = (work: Work): Lane[] => [
   { name: "Backlog", icon: Inbox, beads: [...work.unplanned, ...work.paused] },
   { name: "Designing UX", icon: PenTool, beads: work.being_planned },
   { name: "UX designed", icon: ClipboardCheck, beads: [...work.ux_agreed, ...work.planned] },
-  { name: "In progress", icon: Loader, beads: work.claimed },
+  { name: "In progress", icon: Loader, beads: [...(work.reviews ?? []), ...work.claimed] },
   { name: "Unverified", icon: ShieldQuestion, beads: [...work.merged, ...(work.second_look_beads ?? [])] },
 ];
 

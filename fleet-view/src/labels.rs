@@ -38,9 +38,12 @@ pub const BUGFIX_LABEL: &str = "bugfix";
 pub const SHIP_LABEL: &str = "shipping";
 /// A UX agent's agreed drawing on its way to the default branch (`drawing_label`).
 pub const DRAWING_LABEL: &str = "mockup:shipping";
+/// A shipping bead waiting on the navigator's implementation review, cb-zeih.6
+/// (`impl_review_label`).
+pub const IMPL_REVIEW_LABEL: &str = "impl:review";
 
 /// Each policy variable and the const that twins it, for the contract test.
-pub const POLICY: [(&str, &str); 14] = [
+pub const POLICY: [(&str, &str); 15] = [
     ("stage_label", STAGE_LABEL),
     ("skip_label", SKIP_LABEL),
     ("plan_label", PLAN_LABEL),
@@ -55,4 +58,5 @@ pub const POLICY: [(&str, &str); 14] = [
     ("bugfix_label", BUGFIX_LABEL),
     ("ship_label", SHIP_LABEL),
     ("drawing_label", DRAWING_LABEL),
+    ("impl_review_label", IMPL_REVIEW_LABEL),
 ];

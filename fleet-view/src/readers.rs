@@ -82,6 +82,9 @@ pub struct Programs {
     /// developer's own GitHub account, pass on their machine, and fail in CI - where `gh` is
     /// present and authenticated as somebody else entirely.
     pub gh: PathBuf,
+    /// What opens a URL in the navigator's browser: `open` on macOS, `xdg-open` elsewhere.
+    /// Injectable so a test never opens a browser on the developer's desktop.
+    pub opener: PathBuf,
 }
 
 impl Default for Programs {
@@ -90,7 +93,64 @@ impl Default for Programs {
             bd: PathBuf::from("bd"),
             ps: PathBuf::from("ps"),
             gh: PathBuf::from("gh"),
+            opener: PathBuf::from(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }),
         }
+    }
+}
+
+/// A `scripts/evidence-page` serving one bead's evidence (cb-zeih.6), killed and reaped when it is
+/// dropped. It serves until then, so the page stays readable while the navigator reads it.
+#[derive(Debug)]
+pub struct EvidenceServer {
+    child: std::process::Child,
+}
+
+impl EvidenceServer {
+    /// Start PROGRAM in CWD and wait up to BOUND for the URL it prints as its first line. A child
+    /// that exits, prints nothing, or says nothing in time is killed and the start is an error.
+    pub fn start(
+        program: &Path,
+        args: &[&str],
+        cwd: &Path,
+        bound: Duration,
+    ) -> Result<(Self, String), ReadError> {
+        let source = || Invocation::new(program, args);
+        let mut child = Command::new(program)
+            .args(args)
+            .current_dir(cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| ReadError::Spawn { source: source(), message: error.to_string() })?;
+        let stdout = child.stdout.take().expect("stdout was piped");
+        let (first, url) = std::sync::mpsc::channel();
+        // The first line goes back; the rest is drained so a chatty server never blocks on a
+        // full pipe, and the thread ends when the child does.
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            let mut reader = std::io::BufReader::new(stdout);
+            let mut line = String::new();
+            let _ = reader.read_line(&mut line);
+            let _ = first.send(line);
+            let _ = std::io::copy(&mut reader, &mut std::io::sink());
+        });
+        let server = Self { child };
+        match url.recv_timeout(bound) {
+            Ok(line) if line.trim().starts_with("http") => Ok((server, line.trim().to_string())),
+            Ok(_) => Err(ReadError::Invalid {
+                source: source(),
+                message: "it printed no URL".to_string(),
+            }),
+            Err(_) => Err(ReadError::Timeout { source: source(), seconds: bound.as_secs() }),
+        }
+    }
+}
+
+impl Drop for EvidenceServer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -1310,6 +1370,44 @@ pub fn append_rule_decision(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_evidence_server_answers_its_url_and_dies_with_its_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("pid");
+        let script = dir.path().join("serve");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho $$ > '{}'\nprintf 'http://127.0.0.1:4242\\n'\nexec sleep 30\n",
+                pid_file.display()
+            ),
+        )
+        .unwrap();
+        let silent = dir.path().join("silent");
+        std::fs::write(&silent, "#!/bin/sh\nexit 0\n").unwrap();
+        for file in [&script, &silent] {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let (server, url) =
+            super::EvidenceServer::start(&script, &["cb-1"], dir.path(), std::time::Duration::from_secs(10))
+                .expect("the server prints its URL");
+        assert_eq!(url, "http://127.0.0.1:4242");
+        let pid = std::fs::read_to_string(&pid_file).unwrap().trim().to_string();
+        let alive = |pid: &str| {
+            std::process::Command::new("kill").args(["-0", pid]).status().unwrap().success()
+        };
+        assert!(alive(&pid), "it serves while its handle is held");
+        drop(server);
+        assert!(!alive(&pid), "dropping the handle ends it");
+
+        assert!(
+            super::EvidenceServer::start(&silent, &[], dir.path(), std::time::Duration::from_secs(10)).is_err(),
+            "a child that ends without a URL is an error"
+        );
+    }
+
     fn rule_paths(dir: &Path) -> ReaderPaths {
         ReaderPaths {
             consumer_root: dir.to_path_buf(),

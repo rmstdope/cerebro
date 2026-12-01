@@ -60,6 +60,45 @@ HTML. `visuals` is optional: images require a title, alt text and URL; tables an
 a title, nonempty column labels and rows of strings or numbers with one cell per column. Charts
 also show their data in a table. An empty attention array is not an unverified check.
 
+## Checked results
+
+The facts a machine can check are not typed by anybody. `.cerebro/cerebro/scripts/evidence-collect
+<bead-id>` runs at the reviewed code head and writes them into the file's top-level `checked`
+block, with each fact's proof under `.cerebro/evidence/<bead-id>/`:
+
+```json
+"checked": {
+  "version": 1, "commit": "<40 hex>", "patch": "<git patch-id>", "base": "<40 hex>",
+  "facts": {
+    "gate": { "passed": true, "proof": "proof/gate.log" },
+    "tests": { "items": [{ "file": "tests/x.sh", "base": "failed", "head": "passed" }], "proof": "proof/tests.log" },
+    "components": { "items": [".", "scripts"], "proof": "proof/components.txt" },
+    "ratio": { "test": 40, "production": 20, "proof": "proof/ratio.txt" },
+    "dependencies": { "items": ["serde"], "proof": "proof/dependencies.txt" },
+    "requirements": { "items": [{ "id": "SET-1", "tests": ["tests/install.sh"] }], "proof": "proof/requirements.txt" }
+  }
+}
+```
+
+- `gate`: `gate_fast` run in the tree at HEAD.
+- `tests`: each test file (`test_code_paths`) that the change adds or modifies, run with
+  `test_file_command` (`{}` is its path) in two fresh exports. The first is the base with all of
+  the change's test files laid over it, and the second is the head. Exit 125 on the head means
+  "not a test file", and the file is left out. Without `test_file_command`, `gate_fast`,
+  `test_code_paths` or `production_code_paths` declared, the collector refuses with exit 3.
+- `components`: the directories of the changed files.
+- `ratio`: non-blank added lines in test and in production paths.
+- `dependencies`: names new in a changed `Cargo.toml` or `package.json`.
+- `requirements`: `.cerebro/requirements.md` items whose `Proven by:` line names a changed test file.
+
+The server answers `/reviewed` with `{commit, patch}` from `scripts/evidence-version`, and serves
+`/proof/<name>.log|txt` from the bead's proof directory. The page shows the "Checked results"
+section above the other evidence. When the block's `patch` differs from the reviewed one, the
+results are hidden as another version's. Evidence-only and retrospective commits, a catch-up
+merge and the squash merge keep the patch, and a code commit changes it. A missing block reads as
+no checked results, and a malformed one, or no answer from `/reviewed`, reads as results that
+could not be opened. The rest of the page stays readable in both cases.
+
 For a producer or bugfix bead, the builder commits this file in the bead's pull request after the
 independent review. The builder's account and the reviewer's judgments are attributed separately;
 the review packet excludes evidence itself. The bugfixer's `base-tests` section records the

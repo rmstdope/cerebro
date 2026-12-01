@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Runs one test file on its own. This is cerebro's `test_file_command' (.cerebro/project.conf), which
+# scripts/evidence-collect calls for each test file a change adds or modifies, once on the base and
+# once on the reviewed head (cb-zeih.4):
+#
+#     bash tests/run-file <path>
+#
+#   tests/*.sh                a bash suite
+#   fleet-view/tests/*.rs     that integration target of cerebro-tui
+#   web-console/tests/*.rs    that integration target of cerebro-web
+#   anything else             exit 125, "not a test file": helpers and fixtures under tests/lib, the
+#                             browser suites, which need tests/web-console-ui's pnpm install, and
+#                             fleet-view/src/probe.rs. evidence-collect leaves these out.
+#
+# No .sh extension, so suite-runner never runs it as a suite.
+set -euo pipefail
+[[ $# -eq 1 ]] || { echo "usage: run-file <path>" >&2; exit 2; }
+case "$1" in
+  tests/*/*) ;;
+  tests/*.sh) exec bash "$1" ;;
+  fleet-view/tests/*/*|web-console/tests/*/*) ;;
+  fleet-view/tests/*.rs) stem="${1##*/}"; exec cargo test --locked -p cerebro-tui --test "${stem%.rs}" ;;
+  web-console/tests/*.rs) stem="${1##*/}"; exec cargo test --locked -p cerebro-web --test "${stem%.rs}" ;;
+esac
+echo "run-file: $1 is not a test file this runs on its own" >&2
+exit 125

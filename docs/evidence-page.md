@@ -111,3 +111,21 @@ independent review. The builder's account and the reviewer's judgments are attri
 the review packet excludes evidence itself. The bugfixer's `base-tests` section records the
 reproduction failing on the base commit. An unavailable check is stated, not filled in as a pass.
 The detailed collection and handover contract is in `skills/produce-bead`, *Evidence*.
+
+## Epic review
+
+Where `impl_review` covers epics (`review-needed epic <epic>`), the close walk in
+`scripts/epic-family.sh` does not close an epic whose pieces have all closed: it labels it
+`epic:review` and leaves it open, so it is in no release window until the navigator approves it.
+The fleet view lists it under *Needs your review*, and `o` runs
+`.cerebro/cerebro/scripts/epic-review-page <epic>`, which serves one page on a loopback port behind
+a per-run token and prints its URL.
+
+The page rolls up `scripts/epic-evidence <epic>`: the epic's outcome, one picture of every
+component the pieces' checked results name, the components more than one piece changed, then each
+piece's committed evidence in full, every claim labelled by its source. Approval is offered only
+while every piece is closed with evidence (or none, or is a child epic approved in its own review)
+and the rollup's version is still the one shown; `scripts/epic-review approve` closes the epic and
+continues the walk upward. A send-back names the pieces to reopen and one finding; `scripts/epic-review
+send-back` reopens each through `reopen-failed`, as a failed verification does, and the epic waits
+again once they close. Nothing is written until one of those succeeds.

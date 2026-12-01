@@ -109,6 +109,12 @@ closing the view loses it. A head that moved while the question or the comment w
 nothing, and the comment is kept for the next `r`. Each decision is logged to `decisions.jsonl` as
 `review` before it runs.
 
+Since cb-zeih.9 an open epic labelled `epic:review` is a row there too, `epic review` beside it:
+its pieces have all closed and `impl_review` covers epics, so the close walk left it open for the
+navigator. Selected, it reads `Evidence for the whole epic` and `o Review evidence`; `o` serves
+`scripts/epic-review-page <id>` on the same evidence worker, and the navigator approves or sends it
+back on that page. `v` and `r` on the row only say `Approve or send back from the review page.`
+
 Since cb-kcs.5.1 it runs **the four sweeps** as well, on their own ten-minute cadence and their own
 in-flight slot, and draws what they found as the Work pane's **first** section — `Sweeps {n}`, one
 truncated line per finding, a gold line for a stranded P0, and the failed script named beside the

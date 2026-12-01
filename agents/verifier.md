@@ -405,7 +405,8 @@ epic id itself), then push. Use the family helper so closure and verdict stay al
 .cerebro/cerebro/scripts/verifier-pass-epic-family <epic-id> --sha <full sha>
 ```
 
-It closes any still-open member of the family, sets `verification=passed` on the epic and every
+It closes any still-open member of the family except an epic waiting on the navigator's review
+(`epic:review`), which only their approval closes; it sets `verification=passed` on the epic and every
 child, writes `verified_at=<full sha>` on each, removes `verdict:stale` and `second-look`, and
 pushes once.
 

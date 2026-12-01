@@ -445,6 +445,11 @@ gh_called "pr merge" && fail "merged before the navigator decided"
 rm -f "$stub/bd.log"; board_set ".[0].metadata.ship_at = $((now_epoch - 30000))"; sweep
 [[ -z "$out" && "$(bead .assignee)" == ship ]] || fail "a bead waiting on the navigator spoke again, or was parked after six hours: $out"
 ! grep -q "^.*update" "$stub/bd.log" || fail "a bead already waiting was written again: $(cat "$stub/bd.log")"
+: > "$stub/view-fails"; sweep; rm -f "$stub/view-fails"
+[[ "$out" == "failed cb-x #7 gh pr view"* && "$(bead .assignee)" == ship ]] \
+  || fail "a passing fault parked a bead waiting on the navigator after six hours: $out"
+sed -i.bak 's/^impl_review .*/impl_review sometimes/' "$consumer/.cerebro/project.conf"; sweep
+[[ -z "$out" ]] || fail "a bead already waiting asked review-needed again: $out"
 pass "an implementation the navigator must review waits, labelled once, with no ceiling"
 
 fresh

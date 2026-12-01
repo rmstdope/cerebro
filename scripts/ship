@@ -242,14 +242,12 @@ age() { echo $(( $(date +%s) - $(meta ship_at) )); }
 # can show what changed since.
 await_navigator() {
   local needed evidence=no
+  awaiting_navigator && return 1
   if ! needed="$(cd "$root" && "$script_dir/review-needed" impl "$id" "$reviewed" 2>"$scratch/err")"; then
     retry_later "review-needed: $(head -n 1 "$scratch/err")"
     return 1
   fi
   [[ "$needed" == yes ]] || return 0
-  if jq -e --arg label "$impl_review_label" '(.labels // []) | index($label) != null' >/dev/null <<<"$bead"; then
-    return 1
-  fi
   if git -C "$root" cat-file -e "$reviewed:.cerebro/evidence/$id.json" 2>/dev/null; then evidence=yes; fi
   route_flags_for await_impl_review || { failed "no await_impl_review hand-off in the label policy"; return 1; }
   if ! bd --actor "$holder" -C "$root" update "$id" "${route_flags[@]}" \
@@ -262,7 +260,13 @@ await_navigator() {
   return 1
 }
 
-overdue() { (( $(age) >= ceiling_seconds )); }
+awaiting_navigator() {
+  jq -e --arg label "$impl_review_label" '(.labels // []) | index($label) != null' >/dev/null <<<"$bead"
+}
+
+# The six-hour ceiling is the fleet's patience, not the navigator's: a bead waiting on their review
+# is never parked for its age, whatever else fails meanwhile.
+overdue() { ! awaiting_navigator && (( $(age) >= ceiling_seconds )); }
 
 # Nothing to do yet: silent, until it has been six hours.
 wait_for() {

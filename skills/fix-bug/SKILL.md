@@ -55,6 +55,13 @@ when it could not be made. Read the traps it carries before you touch the code.
 
    A bead carrying `verification:failed` is a fix the navigator saw fail: read the dated failure
    note first, and what shipped for it, before choosing the test.
+
+   A bead whose newest note is `## Sent back by the navigator` (cb-zeih.6) is a fix they read and
+   did not approve: the reproduction test and the fix are already on the pull request it names.
+   Check that branch out in your tree if it is not there already, `git fetch` and
+   `git merge --ff-only origin/<branch>`, make the change their comment asks for on the same pull
+   request, add a test where it names behaviour, obtain the review it needs and hand it over again
+   (step 7); they approve the new head after reading what changed since their last approval.
 2. **Reproduce with a test before touching implementation code.** Choose the test type yourself:
    unit, integration, end-to-end, or another existing test shape in the repository.
 3. **Make the reproduction test fail for the right reason.** The failure must be the bug the bead

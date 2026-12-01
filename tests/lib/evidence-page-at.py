@@ -106,3 +106,28 @@ try:
 finally:
     process.terminate()
     process.wait(timeout=5)
+
+# A head that caught up with the default branch after the approval: the navigator is shown what
+# the builder changed since, never what the default branch brought in (cb-zeih.6 review).
+default = subprocess.run([str(scripts / "default-branch")], capture_output=True, text=True,
+                         check=True).stdout.strip()
+subprocess.run([*git, "checkout", "-q", "--", ".cerebro/evidence/cb-test.json"], check=True)
+subprocess.run([*git, "update-ref", f"refs/remotes/origin/{default}", head], check=True)
+subprocess.run([*git, "checkout", "-q", "-b", "feature"], check=True)
+approved = commit("feature work", {"app.txt": "feature\n"})
+subprocess.run([*git, "checkout", "-q", "--detach", head], check=True)
+main_moved = commit("main moved on", {"main.txt": "from main\n"})
+subprocess.run([*git, "update-ref", f"refs/remotes/origin/{default}", main_moved], check=True)
+subprocess.run([*git, "checkout", "-q", "feature"], check=True)
+subprocess.run([*git, "merge", "-q", "--no-edit", main_moved], check=True)
+caught_up = commit("after the approval", {"lib.txt": "changed\n"})
+
+process, url = serve("--at", caught_up, "--since", approved)
+try:
+    status, body = get(url, "/since")
+    assert status == 200, status
+    files = [entry["path"] for entry in json.loads(body)["files"]]
+    assert files == ["lib.txt"], files
+finally:
+    process.terminate()
+    process.wait(timeout=5)

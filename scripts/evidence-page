@@ -3,7 +3,8 @@
 
 With --at <commit> the evidence, its proof and the reviewed version are read as committed at that
 commit, never from the working tree, and --since <commit> adds /since: the code files changed from
-that commit to --at's, as {"from", "to", "files": [{"path", "added", "removed"}]} (cb-zeih.6).
+that commit to --at's, as {"from", "to", "files": [{"path", "added", "removed"}]} (cb-zeih.6). What
+the default branch brought in by a catch-up after the approval is not counted.
 """
 
 import argparse
@@ -75,11 +76,31 @@ def main():
                              text=True, timeout=30, check=True).stdout.split()
         return json.dumps({"commit": out[0], "patch": out[1]}).encode()
 
+    def approved_on_base_of_at():
+        """The approved head's changes replayed onto the default-branch commit --at is based on, so
+        a head that caught up with the default branch after the approval is compared without what
+        that catch-up brought in. Plain --since where there is no upstream to tell them apart;
+        a replay that conflicts is a failed read, never a guess."""
+        try:
+            default = subprocess.run([scripts / "default-branch"], capture_output=True, text=True,
+                                     timeout=30, check=True).stdout.strip()
+            upstream = commit_of(f"origin/{default}") if default else None
+        except (OSError, subprocess.SubprocessError):
+            upstream = None
+        if upstream is None:
+            return since
+        base_at = git("merge-base", at, upstream).decode().strip()
+        base_since = git("merge-base", since, upstream).decode().strip()
+        if base_at == base_since:
+            return since
+        return git("merge-tree", "--write-tree", f"--merge-base={base_since}", base_at,
+                   since).decode().split()[0]
+
     def changed_since():
-        """Code files changed from --since to --at, as evidence-version counts code."""
+        """Code files the builder changed after --since, up to --at, as evidence-version counts code."""
         if not since:
             raise ValueError("the approved commit is not in this checkout")
-        out = git("diff", "--no-ext-diff", "--numstat", since, at, "--", ":/",
+        out = git("diff", "--no-ext-diff", "--numstat", approved_on_base_of_at(), at, "--", ":/",
                   ":(exclude).cerebro/evidence", ":(exclude)docs/retrospectives").decode()
         files = []
         for line in out.splitlines():

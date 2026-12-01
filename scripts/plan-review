@@ -100,13 +100,17 @@ $name parked the plan for the navigator to approve or amend in the fleet view." 
       echo "plan-review: $id's plan changed since it was shown" >&2
       exit 4
     }
+    # The amendment and the approval are one write, so the board never holds an amended plan that
+    # is not approved. `bd` stores a design file byte for byte, so the file's hash is the design's.
+    amend=()
     if [[ -n "$design_file" ]]; then
-      bd -C "$root" update "$id" --design-file "$design_file" || die "could not write the amendment to $id"
-      bead="$(read_bead "$id")"
+      hash="$(git hash-object "$design_file")" || die "cannot hash the amendment"
+      amend=(--design-file "$design_file")
+    else
+      hash="$(design_hash "$bead")" || die "cannot hash $id's plan"
     fi
-    hash="$(design_hash "$bead")" || die "cannot hash $id's plan"
     route_flags_for approve_plan
-    bd -C "$root" update "$id" "${route_flags[@]}" --set-metadata "plan_approved=$hash" \
+    bd -C "$root" update "$id" ${amend[@]+"${amend[@]}"} "${route_flags[@]}" --set-metadata "plan_approved=$hash" \
       || die "could not approve $id's plan"
     bd -C "$root" dolt push || echo "plan-review: approved $id's plan but could not push the board" >&2
     if [[ -n "$design_file" ]]; then echo "amended and approved $id's plan"; else echo "approved $id's plan"; fi ;;

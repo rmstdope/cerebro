@@ -475,7 +475,7 @@ Where `plan_review` declares a bead's plan due a review, its builder parks it wi
 `Enter Open plan`. `Enter` on that row opens the plan as a full page (`plan_review.rs`), read on
 its own worker and re-read every fifteen seconds while nothing is being decided; `Enter` on any
 other row still pins the bead. The plan is drawn as written, wrapped, never summarised, and
-scrolls (`↑ ↓`, `PgUp PgDn`, `Home End`) above an action bar that stays on the last row.
+scrolls (`↑ ↓`, the wheel, `PgUp PgDn`, `Home End`) above an action bar that stays on the last row.
 
 `A` asks `Approve this plan?` with `Keep reviewing` focused; `Tab` reaches `Approve plan` and
 `Enter` chooses. `M` opens the wording for editing (`Enter` is a newline, `Tab` moves between the

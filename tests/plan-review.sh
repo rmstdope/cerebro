@@ -34,6 +34,7 @@ edit() { jq "$@" "$board" > "$board.tmp" && mv "$board.tmp" "$board"; }
 case "$sub" in
   show) jq --arg id "$1" '[ .[] | select(.id == $id) ]' "$board" ;;
   update)
+    echo update >> "$STUB_DIR/updates"
     id="$1"; shift
     current="$(jq -c --arg id "$id" '.[] | select(.id == $id)' "$board")"
     args=(--arg id "$id"); filter='.'; n=0
@@ -140,7 +141,9 @@ pass "approve: 4 and nothing written on a changed plan; 1 when not waiting or th
 amended=$'## Context\nWhy, better.\n'
 printf '%s' "$amended" > "$work_dir/amended"
 board "$plan" '["ux:agreed","planned","plan:review"]' '{}' open ""
+rm -f "$stub/updates"
 run approve cb-x --shown "$shown" --design-file "$work_dir/amended" >/dev/null || fail "amend refused"
+[[ "$(wc -l < "$stub/updates")" -eq 1 ]] || fail "an amendment and its approval are not one board write"
 jq -e --rawfile want "$work_dir/amended" '.[0].design == $want' "$stub/board.json" >/dev/null || fail "amend did not write the new wording"
 [[ "$(jq -r '.[0].metadata.plan_approved' "$stub/board.json")" == "$(hash_of "$amended")" ]] || fail "amend approved the wrong wording"
 [[ "$(labels)" == '["ux:agreed","planned","plan:approved"]' ]] || fail "amend left labels $(labels)"

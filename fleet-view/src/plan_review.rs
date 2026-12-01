@@ -426,7 +426,7 @@ impl PlanReview {
                 let text = self.shown().unwrap_or_default().to_string();
                 self.editor = Some(Editor::new(&text));
             }
-            KeyCode::Char('r' | 'R') if !loading => return self.reload(),
+            KeyCode::Char('r' | 'R') if !loading && self.body != PlanBody::Empty => return self.reload(),
             KeyCode::Tab | KeyCode::BackTab => {
                 let mut ring = vec![PageFocus::Document];
                 ring.extend(self.controls());
@@ -518,6 +518,16 @@ mod tests {
         for c in text.chars() {
             review.on_key(key(KeyCode::Char(c)));
         }
+    }
+
+    /// An empty plan offers only the way back, as agreed: `R` does nothing there.
+    #[test]
+    fn an_empty_plan_offers_only_the_way_back() {
+        let mut review = PlanReview::open("cb-x", "A bead");
+        review.on_read(Ok(None));
+        assert_eq!(review.on_key(key(KeyCode::Char('r'))), PlanAction::None);
+        assert_eq!(review.body, PlanBody::Empty);
+        assert_eq!(review.on_key(key(KeyCode::Esc)), PlanAction::Close);
     }
 
     #[test]

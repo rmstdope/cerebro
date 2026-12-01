@@ -2509,6 +2509,16 @@ impl App {
         if self.quit_refusal.is_some() || self.confirm.is_some() {
             return AppAction::None;
         }
+        // The plan review page covers the screen: the wheel scrolls it, and nothing reaches the
+        // work list beneath, whose selected row the page returns to.
+        if self.plan_review.is_some() {
+            let code = match event.kind {
+                MouseEventKind::ScrollUp => KeyCode::Up,
+                MouseEventKind::ScrollDown => KeyCode::Down,
+                _ => return AppAction::None,
+            };
+            return self.on_plan_review_key(KeyEvent::from(code));
+        }
         if self.copy_mode
             && event.kind == MouseEventKind::Down(MouseButton::Left)
             && event.modifiers.is_empty()
@@ -7991,6 +8001,21 @@ mod tests {
         assert_eq!(app.work_cursor, Some(WorkCursor::Bead("cb-wait".into())));
         assert_eq!(app.focus, PaneFocus::Work);
         assert!(!app.plan_recheck_due(Instant::now()), "nothing to re-read once it is closed");
+    }
+
+    /// The page covers the screen, so the mouse never reaches the work list hidden beneath it:
+    /// the row that opened the page is still the one selected when it closes.
+    #[test]
+    fn the_mouse_never_reaches_the_work_list_behind_the_plan_page() {
+        let mut app = plan_review_app();
+        app.note_layout(split_facts());
+        app.on_key(key(KeyCode::Enter), 10, at(0));
+        let (cursor, focus) = (app.work_cursor.clone(), app.focus);
+        for event in [wheel(false, 30, 30), wheel(true, 30, 30), mouse_press(1, 1), mouse_press(30, 30)] {
+            assert_eq!(app.on_mouse(event, no_metrics(), None, at(0)), AppAction::None);
+        }
+        assert!(app.plan_review.is_some());
+        assert_eq!((app.work_cursor.clone(), app.focus), (cursor, focus));
     }
 
     /// The cb-lz5 queue sits between `Being planned` and `Unplanned`, and behaves like every

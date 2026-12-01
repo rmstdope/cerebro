@@ -1,0 +1,308 @@
+<!doctype html>
+<!--
+  The house frame of a detailed drawing (cb-buko; the agreed look is docs/ui/cb-buko-tabs.html and
+  cb-buko-states.html). scripts/ux-sheet fills the two marker lines below; nothing else writes here.
+  Every class starts with `ux-' and only `body' is styled by element, so what is drawn inside a tab
+  keeps the product's own look.
+-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The evidence page · A page to judge a change from its evidence</title>
+<style>
+  body{margin:0;padding:1px 8px;background:#f4f4f5}
+  .ux-page{max-width:980px;margin:14px auto 30px;background:#fff;border:1px solid #e4e4e7;border-radius:10px}
+  .ux-head,.ux-tabs,.ux-intro{font-family:system-ui,-apple-system,sans-serif;line-height:normal;text-align:left;color:#18181b}
+  .ux-head{padding:14px 16px 0}
+  .ux-work{font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:.04em}
+  .ux-heading{margin:2px 0 10px;font-size:19px}
+  .ux-tabrow{position:relative}
+  .ux-tabrow::before,.ux-tabrow::after{content:"";position:absolute;top:0;bottom:1px;width:44px;pointer-events:none;opacity:0}
+  .ux-tabrow::before{left:0;background:linear-gradient(to left,rgba(255,255,255,0),#fff)}
+  .ux-tabrow::after{right:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}
+  .ux-tabrow.ux-more-left::before,.ux-tabrow.ux-more-right::after{opacity:1}
+  .ux-tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e7;padding:0 16px;overflow-x:auto}
+  .ux-tab{flex:none;border:0;border-radius:0;background:none;margin:0;font:inherit;font-size:14px;padding:8px 12px;color:#52525b;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+  .ux-tab[aria-selected="true"]{color:#18181b;border-bottom-color:#7c3aed;font-weight:600}
+  .ux-tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;font-weight:600}
+  .ux-rec{background:#ede9fe;color:#5b21b6}
+  .ux-agreed{background:#dcfce7;color:#166534}
+  .ux-panel[hidden]{display:none!important}
+  .ux-intro{padding:12px 16px 4px}
+  .ux-name{margin:0;font-size:16px}
+  .ux-cost{margin:3px 0 0;font-size:13px;color:#52525b}
+  .ux-why{margin:3px 0 0;font-size:13px;color:#5b21b6}
+  .ux-draw{padding:12px 16px 16px}
+</style></head><body>
+
+<style>
+.evi-page{max-width:980px;margin:0 auto;background:#fff;color:#222;font:16px/1.5 system-ui,sans-serif}
+.evi-page *{box-sizing:border-box}
+.evi-title{padding:18px 20px 10px;border-bottom:1px solid #ddd}
+.evi-title p{margin:0;color:#666;font-size:14px}
+.evi-title h2{margin:2px 0 8px;font-size:26px}
+.evi-nav{position:sticky;top:0;z-index:2;background:#f3f8fc;border-bottom:1px solid #1971c2;padding:10px 16px}
+.evi-links{display:flex;flex-wrap:wrap;gap:4px 12px}
+.evi-links a,.evi-menu-list a{color:#145da0}
+.evi-links a[aria-current="location"],.evi-menu-list a[aria-current="location"]{font-weight:700;text-decoration-thickness:2px}
+.evi-menu-button,.evi-menu-list{display:none}
+.evi-body{padding:18px 20px}
+.evi-attention{display:flex;flex-direction:column;gap:12px;margin-bottom:24px}
+.evi-panel,.evi-card{border:1px solid #aaa;padding:12px}
+.evi-panel h3,.evi-group h3,.evi-section h4{margin:0 0 8px}
+.evi-panel p,.evi-card p{margin:8px 0}
+.evi-decision{border-left:4px solid #1971c2}
+.evi-gap{border-left:4px solid #c92a2a}
+.evi-group{margin:24px 0}
+.evi-section{margin:16px 0}
+.evi-card{margin:8px 0}
+.evi-source{display:inline-block;background:#e8f2fb;color:#145da0;padding:2px 8px;font-size:14px;font-weight:600}
+.evi-proof{display:inline-block;margin-top:3px;color:#145da0}
+.evi-muted{color:#555}
+.evi-empty{border-left:4px solid #c92a2a;background:#fff8f8;padding:10px}
+.evi-error{border-left:4px solid #c92a2a;background:#fff8f8;padding:14px;margin:16px 0}
+.evi-notice{border-left:4px solid #1971c2;background:#e8f2fb;padding:14px;margin:16px 0}
+.evi-button{background:#fff;border:1px solid #1971c2;padding:8px 12px;color:#145da0;font:inherit}
+.evi-loading{border-left:4px solid #1971c2;background:#f3f8fc;padding:12px}
+.evi-menu-list{flex-direction:column;gap:4px;max-height:60vh;overflow:auto;background:#fff;border:1px solid #aaa;padding:10px;margin-top:8px}
+@media(max-width:640px){
+  .evi-links{display:none}
+  .evi-menu-button{display:inline-block}
+  .evi-menu-open .evi-menu-list{display:flex}
+  .evi-body{padding:14px}
+  .evi-title h2{font-size:23px}
+}
+</style>
+<div class="ux-page">
+<header class="ux-head">
+<div class="ux-work">A page to judge a change from its evidence</div>
+<h1 class="ux-heading">The evidence page</h1>
+</header>
+<div class="ux-tabrow"><div class="ux-tabs" role="tablist">
+<button type="button" class="ux-tab" role="tab" data-ux-tab="1" id="ux-tab-1" aria-controls="ux-panel-1" aria-selected="true" tabindex="0">Normal page</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="2" id="ux-tab-2" aria-controls="ux-panel-2" aria-selected="false" tabindex="-1">Menu open</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="3" id="ux-tab-3" aria-controls="ux-panel-3" aria-selected="false" tabindex="-1">No evidence</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="4" id="ux-tab-4" aria-controls="ux-panel-4" aria-selected="false" tabindex="-1">Loading</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="5" id="ux-tab-5" aria-controls="ux-panel-5" aria-selected="false" tabindex="-1">Couldn&#39;t read</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="6" id="ux-tab-6" aria-controls="ux-panel-6" aria-selected="false" tabindex="-1">New evidence available</button>
+</div></div>
+<section class="ux-panel" role="tabpanel" id="ux-panel-1" aria-labelledby="ux-tab-1">
+<div class="ux-intro">
+<h2 class="ux-name">Normal page</h2>
+</div>
+<div class="ux-draw">
+<div class="evi-page">
+  <header class="evi-title"><p>[Change title]</p><h2>Evidence for this change</h2></header>
+  <nav class="evi-nav" aria-label="On this page">
+    <div class="evi-links">
+      <a href="#normal-decisions">Decisions for you</a><a href="#normal-unverified">What was not verified</a>
+      <a href="#normal-outcome">Does it solve the problem?</a><a href="#normal-abstraction">Right abstraction</a>
+      <a href="#normal-architecture">Architecture</a><a href="#normal-behavior">Testability and behavior</a>
+      <a href="#normal-base-tests">Tests failing on the base commit</a><a href="#normal-security" aria-current="location">Security</a>
+      <a href="#normal-assumptions">Assumptions</a><a href="#normal-errors">Errors and observability</a>
+      <a href="#normal-concerns">Concerns</a><a href="#normal-acceptance">Acceptance evidence</a>
+      <a href="#normal-requirements">Requirements</a><a href="#normal-departures">Departures</a>
+      <a href="#normal-blast-radius">Blast radius</a><a href="#normal-reversibility">Reversibility</a>
+      <a href="#normal-review">Reviewer findings</a>
+    </div>
+    <button class="evi-button evi-menu-button" type="button">Jump to a section · Security ⌄</button>
+    <div class="evi-menu-list">
+      <a href="#open-decisions">Decisions for you</a><a href="#open-unverified">What was not verified</a>
+      <a href="#open-outcome">Does it solve the problem?</a><a href="#open-abstraction">Right abstraction</a>
+      <a href="#open-architecture">Architecture</a><a href="#open-behavior">Testability and behavior</a>
+      <a href="#open-base-tests">Tests failing on the base commit</a><a href="#open-security" aria-current="location">Security</a>
+      <a href="#open-assumptions">Assumptions</a><a href="#open-errors">Errors and observability</a>
+      <a href="#open-concerns">Concerns</a><a href="#open-acceptance">Acceptance evidence</a>
+      <a href="#open-requirements">Requirements</a><a href="#open-departures">Departures</a>
+      <a href="#open-blast-radius">Blast radius</a><a href="#open-reversibility">Reversibility</a>
+      <a href="#open-review">Reviewer findings</a>
+    </div>
+  </nav>
+  <main class="evi-body">
+    <div class="evi-attention">
+      <section class="evi-panel evi-decision" id="normal-decisions">
+        <h3>Decisions for you</h3>
+        <article class="evi-card">
+          <span class="evi-source">Producer's own account</span>
+          <h4>Should the evidence page show empty sections?</h4>
+          <p>Why it needs a decision: empty sections help distinguish a missing claim from a completed check.</p>
+          <a class="evi-proof" href="#change-summary" target="_blank" rel="noopener">Open the change summary ↗</a>
+        </article>
+      </section>
+      <section class="evi-panel evi-gap" id="normal-unverified">
+        <h3>What was not verified</h3>
+        <article class="evi-card">
+          <span class="evi-source">Producer's own account</span>
+          <h4>Performance on a large change</h4>
+          <p>Why: the checks used a small example only.</p>
+          <a class="evi-proof" href="#test-run" target="_blank" rel="noopener">Open the test run ↗</a>
+        </article>
+      </section>
+    </div>
+    <section class="evi-group">
+      <h3>The change</h3>
+      <section class="evi-section" id="normal-outcome">
+        <h4>Does it solve the problem?</h4>
+        <article class="evi-card"><span class="evi-source">Producer's own account</span><p>The page brings the evidence together so the team can judge the change without reading code.</p><a class="evi-proof" href="#change-summary" target="_blank" rel="noopener">Open the change summary ↗</a></article>
+      </section>
+      <section class="evi-section" id="normal-abstraction"><h4>Right abstraction</h4><article class="evi-card"><span class="evi-source">Independent reviewer</span><p>The evidence is organized around the team's questions.</p><a class="evi-proof" href="#review-note" target="_blank" rel="noopener">Open the review note ↗</a></article></section>
+      <section class="evi-section" id="normal-architecture"><h4>Architecture</h4><article class="evi-card"><span class="evi-source">Producer's own account</span><p>The change fits the existing design.</p><a class="evi-proof" href="#architecture" target="_blank" rel="noopener">Open the architecture map ↗</a></article></section>
+    </section>
+    <section class="evi-group">
+      <h3>Behavior and safety</h3>
+      <section class="evi-section" id="normal-behavior"><h4>Testability and behavior</h4><article class="evi-card"><span class="evi-source">Independent reviewer</span><p>The evidence describes behavior rather than implementation details.</p><a class="evi-proof" href="#review-note" target="_blank" rel="noopener">Open the review note ↗</a></article></section>
+      <section class="evi-section" id="normal-base-tests"><h4>Tests failing on the base commit</h4><article class="evi-card"><span class="evi-source">Script-checked</span><p>New tests failed on the base commit.</p><a class="evi-proof" href="#test-run" target="_blank" rel="noopener">Open the test run ↗</a></article></section>
+      <section class="evi-section" id="normal-security"><h4>Security</h4><article class="evi-card"><span class="evi-source">Independent reviewer</span><p>No new exposure was found.</p><a class="evi-proof" href="#review-note" target="_blank" rel="noopener">Open the review note ↗</a></article></section>
+      <section class="evi-section" id="normal-assumptions"><h4>Assumptions</h4><article class="evi-card"><span class="evi-source">Producer's own account</span><p>The page is opened by a team member who can read the linked evidence.</p><a class="evi-proof" href="#change-summary" target="_blank" rel="noopener">Open the change summary ↗</a></article></section>
+      <section class="evi-section" id="normal-errors"><h4>Errors and observability</h4><article class="evi-card"><span class="evi-source">Script-checked</span><p>A missing or unreadable evidence file is reported clearly.</p><a class="evi-proof" href="#test-run" target="_blank" rel="noopener">Open the test run ↗</a></article></section>
+      <section class="evi-section" id="normal-concerns"><h4>Concerns</h4><article class="evi-card"><span class="evi-source">Independent reviewer</span><p>No unresolved concerns remain.</p><a class="evi-proof" href="#review-note" target="_blank" rel="noopener">Open the review note ↗</a></article></section>
+    </section>
+    <section class="evi-group">
+      <h3>Coverage</h3>
+      <section class="evi-section" id="normal-acceptance"><h4>Acceptance evidence</h4><article class="evi-card"><span class="evi-source">Script-checked</span><p>Each agreed outcome points to evidence.</p><a class="evi-proof" href="#test-run" target="_blank" rel="noopener">Open the acceptance check ↗</a></article></section>
+      <section class="evi-section" id="normal-requirements"><h4>Requirements</h4><article class="evi-card"><span class="evi-source">Script-checked</span><p>Requirements are traced to the checks that prove them.</p><a class="evi-proof" href="#test-run" target="_blank" rel="noopener">Open the requirements check ↗</a></article></section>
+    </section>
+    <section class="evi-group">
+      <h3>Impact and review</h3>
+      <section class="evi-section" id="normal-departures"><h4>Departures</h4><article class="evi-card"><span class="evi-source">Producer's own account</span><p>No agreed experience or plan was changed.</p><a class="evi-proof" href="#change-summary" target="_blank" rel="noopener">Open the change summary ↗</a></article></section>
+      <section class="evi-section" id="normal-blast-radius"><h4>Blast radius</h4><article class="evi-card"><span class="evi-source">Producer's own account</span><p>The change affects the evidence page and its linked sections.</p><a class="evi-proof" href="#change-summary" target="_blank" rel="noopener">Open the change summary ↗</a></article></section>
+      <section class="evi-section" id="normal-reversibility"><h4>Reversibility</h4><article class="evi-card"><span class="evi-source">Producer's own account</span><p>The page can be changed without affecting the evidence it describes.</p><a class="evi-proof" href="#change-summary" target="_blank" rel="noopener">Open the change summary ↗</a></article></section>
+      <section class="evi-section" id="normal-review"><h4>Reviewer findings and resolution</h4><article class="evi-card"><span class="evi-source">Independent reviewer</span><p>Findings were addressed; none remain open.</p><a class="evi-proof" href="#review-note" target="_blank" rel="noopener">Open the review note ↗</a></article></section>
+    </section>
+  </main>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-2" aria-labelledby="ux-tab-2" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Menu open</h2>
+</div>
+<div class="ux-draw">
+<div class="evi-page evi-menu-open">
+  <header class="evi-title"><p>[Change title]</p><h2>Evidence for this change</h2></header>
+  <nav class="evi-nav" aria-label="On this page">
+    <div class="evi-links"><a href="#open-security">Security</a><a href="#open-review">Reviewer findings</a></div>
+    <button class="evi-button evi-menu-button" type="button">Jump to a section · Security ⌄</button>
+    <div class="evi-menu-list">
+      <a href="#open-decisions">Decisions for you</a><a href="#open-unverified">What was not verified</a>
+      <a href="#open-outcome">Does it solve the problem?</a><a href="#open-abstraction">Right abstraction</a>
+      <a href="#open-architecture">Architecture</a><a href="#open-behavior">Testability and behavior</a>
+      <a href="#open-base-tests">Tests on base</a><a href="#open-security" aria-current="location">Security</a>
+      <a href="#open-assumptions">Assumptions</a><a href="#open-errors">Errors and observability</a>
+      <a href="#open-concerns">Concerns</a><a href="#open-acceptance">Acceptance evidence</a>
+      <a href="#open-requirements">Requirements</a><a href="#open-departures">Departures</a>
+      <a href="#open-blast-radius">Blast radius</a><a href="#open-reversibility">Reversibility</a>
+      <a href="#open-review">Reviewer findings</a>
+    </div>
+  </nav>
+  <main class="evi-body"><h3 id="open-security">Security</h3><p>The list closes after a choice and the page moves to its heading.</p></main>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-3" aria-labelledby="ux-tab-3" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">No evidence</h2>
+</div>
+<div class="ux-draw">
+<div class="evi-page">
+  <header class="evi-title"><p>[Change title]</p><h2>Evidence for this change</h2></header>
+  <nav class="evi-nav" aria-label="On this page"><div class="evi-links"><a href="#empty-decisions">Decisions for you</a><a href="#empty-unverified">What was not verified</a><a href="#empty-security">Security</a></div><button class="evi-button evi-menu-button" type="button">Jump to a section · Security ⌄</button></nav>
+  <main class="evi-body">
+    <div class="evi-attention">
+      <section class="evi-panel" id="empty-decisions"><h3>Decisions for you</h3><p>None listed.</p></section>
+      <section class="evi-panel" id="empty-unverified"><h3>What was not verified</h3><p>None listed.</p></section>
+    </div>
+    <h3>Behavior and safety</h3>
+    <section class="evi-section evi-empty" id="empty-security"><h4>Security</h4><strong>No evidence supplied</strong><p>This section has no evidence to review.</p></section>
+  </main>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-4" aria-labelledby="ux-tab-4" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Loading</h2>
+</div>
+<div class="ux-draw">
+<div class="evi-page">
+  <header class="evi-title"><p>[Change title]</p><h2>Evidence for this change</h2></header>
+  <main class="evi-body"><div class="evi-loading" role="status">Opening the evidence…</div><p class="evi-muted">The sections appear when they are ready.</p></main>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-5" aria-labelledby="ux-tab-5" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Couldn&#39;t read</h2>
+</div>
+<div class="ux-draw">
+<div class="evi-page">
+  <header class="evi-title"><p>[Change title]</p><h2>Evidence for this change</h2></header>
+  <main class="evi-body">
+    <section class="evi-error">
+      <h3>Evidence could not be opened</h3>
+      <p>The evidence for this change could not be read.</p>
+      <p>Try opening it again. If it still does not work, ask the team to check it.</p>
+      <button class="evi-button" type="button">Try again</button>
+    </section>
+  </main>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-6" aria-labelledby="ux-tab-6" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">New evidence available</h2>
+</div>
+<div class="ux-draw">
+<div class="evi-page">
+  <header class="evi-title"><p>[Change title]</p><h2>Evidence for this change</h2></header>
+  <nav class="evi-nav" aria-label="On this page"><div class="evi-links"><a href="#new-security">Security</a></div><button class="evi-button evi-menu-button" type="button">Jump to a section · Security ⌄</button></nav>
+  <main class="evi-body">
+    <div class="evi-notice"><strong>New evidence is available.</strong><p>Reload to read it.</p><button class="evi-button" type="button">Reload this page</button></div>
+    <section class="evi-section" id="new-security"><h3>Security</h3><article class="evi-card"><span class="evi-source">Independent reviewer</span><p>The evidence you were reading stays here until reload.</p></article></section>
+  </main>
+</div>
+</div>
+</section>
+</div>
+<script>
+// Tabs: one panel on screen, the left and right arrow keys move between them, nothing persists.
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.ux-tabs > .ux-tab'));
+  if (!tabs.length) return;
+  var row = tabs[0].parentNode, wrap = row.parentNode;
+  function selected(){ return tabs.findIndex(function(t){ return t.getAttribute('aria-selected') === 'true'; }); }
+  // A faded edge on whichever side has tabs out of view.
+  function fade(){
+    wrap.classList.toggle('ux-more-left', row.scrollLeft > 1);
+    wrap.classList.toggle('ux-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  }
+  // Scrolls the row alone: scrollIntoView would move the page too.
+  function reveal(tab){
+    var t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 16;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 16;
+    fade();
+  }
+  function select(i){
+    tabs.forEach(function(t, n){
+      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.tabIndex = n === i ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = n !== i;
+    });
+    reveal(tabs[i]);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener('click', function(){ select(i); }); });
+  document.addEventListener('keydown', function(e){
+    var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // A control a drawing carries (a field, a button, a slider) keeps its own arrows.
+    if (e.target.closest && e.target.closest('.ux-draw')) return;
+    e.preventDefault();
+    var focused = tabs.indexOf(document.activeElement) >= 0;
+    var i = (selected() + step + tabs.length) % tabs.length;
+    select(i);
+    if (focused) tabs[i].focus({preventScroll: true});
+  });
+  row.addEventListener('scroll', fade);
+  window.addEventListener('resize', fade);
+  window.addEventListener('load', function(){ reveal(tabs[selected()]); });
+  reveal(tabs[selected()]);
+})();
+</script></body></html>

@@ -1,0 +1,348 @@
+{
+  "version": 1,
+  "title": "An epic is closed and released only after the navigator approves its rolled-up evidence",
+  "decisions": [
+    {
+      "question": "Should an epic left open and unlabelled by a failed close walk be prevented from closing through the sweep's x or the verifier's family pass?",
+      "reason": "Both are explicit navigator acts today; gating them changes who may close an epic. The reviewer accepted this as the navigator's judgement.",
+      "source": "producer",
+      "link": {
+        "label": "Open the full re-read review ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317897928"
+      }
+    }
+  ],
+  "unverified": [
+    {
+      "check": "Human check in a consumer with impl_review epics: close an epic's last child, see it under Needs your review, open the page with o, approve it, and send another back",
+      "reason": "Left to the verifier; the scripts, the server and the page are proven by suites with a stubbed bd and a routed browser page.",
+      "source": "producer",
+      "link": {
+        "label": "Open pull request #648 ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/648"
+      }
+    },
+    {
+      "check": "The real bd's --if-status behaviour and a real reopen failing after bd reopen",
+      "reason": "The suites stub bd; the reviewer did not check these against the real bd either.",
+      "source": "producer",
+      "link": {
+        "label": "Open the delta review ↗",
+        "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317959303"
+      }
+    }
+  ],
+  "sections": {
+    "outcome": [
+      {
+        "text": "Where impl_review covers epics, the close walk labels an epic whose pieces have all closed epic:review and leaves it open, so it is out of release. Only scripts/epic-review approve, from the page the fleet view opens with o, closes it and continues the walk.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      },
+      {
+        "text": "Outcome met: with impl_review covering epics the walk labels instead of closing, only epic-review approve closes, the sweep skips labelled epics, and the release step names waiting epics.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317959303"
+        }
+      }
+    ],
+    "abstraction": [
+      {
+        "text": "Good: epic-evidence reads, epic-review writes, epic-review-page is a thin authenticated proxy that runs no shell; it reuses route_flags_for, reopen-failed, epic_family_children, epic_family_close_parents and brief_bounded, and review-needed epic is one more mode, not a copy.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the full re-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317897928"
+        }
+      }
+    ],
+    "architecture": [
+      {
+        "text": "New scripts epic-evidence, epic-review and epic-review-page; templates/epic-review.html; the fleet view's Needs your review gains the epic row and o opens the page. .cerebro/architecture.md's scripts and fleet-view rows are updated as a map-only change; security.md is unchanged.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      },
+      {
+        "text": "Layers fit: the fleet view only routes o to a script and the decision lives in bash; labels.rs twins the new label; the architecture map and CLAUDE.md rows match the code.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the full re-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317897928"
+        }
+      }
+    ],
+    "behavior": [
+      {
+        "text": "Suites: tests/epic-review.sh, tests/epic-evidence.sh, tests/epic-review-page.sh (with tests/lib/epic-review-page-server.py), tests/close-parents.sh, tests/epic-review-render (Playwright, in tests/web-console-ui), and fleet-view Rust cases for the row, the partition and o.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      },
+      {
+        "text": "Strong on exit codes, refusals that write nothing, the walk's gate, approval retry, partial send-back, child-epic refusal and the server's token, Host, body and timeout checks; the delta's cases are behavioural and deterministic.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317959303"
+        }
+      }
+    ],
+    "security": [
+      {
+        "text": "Sound: loopback bind, 32-byte token compared with compare_digest, exact Host and Origin checks, JSON content type, 64 KiB body cap, validated bead ids, argv with no shell, the finding passed via a temp file, evidence rendered as text nodes with only http(s) links.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the full re-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317897928"
+        }
+      }
+    ],
+    "errors": [
+      {
+        "text": "Exit statuses are settled before advisories. A partial send-back exits 6 and names what moved; a decision the server stopped waiting for is answered 504 and the page says it cannot tell whether it was saved; a refused approval offers a reload, not a retry.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      },
+      {
+        "text": "Better after the delta: three distinct stderr messages, and every outcome that might have written is pushed; remaining weak spot is a 409 card shown after a failed version read, where the reload advice is safe.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317959303"
+        }
+      }
+    ],
+    "concerns": [
+      {
+        "text": "One extra review-needed read (a bd show and a project-conf read) per parent in every close walk; the walk's || true in ship can leave an unlabelled open epic (left to the navigator).",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the full re-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317897928"
+        }
+      }
+    ],
+    "assumptions": [
+      {
+        "text": "Epics whose last child closed before this lands are not labelled retroactively; the existing epic sweep still offers them.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      }
+    ],
+    "acceptance": [
+      {
+        "text": "Every agreed state and string is shown by tests/epic-review-render: loading, nothing ready, some unreadable with Try again, changed evidence with Reload, approval failure and success, send-back failure and success, contents links moving focus, confirmation focus and Escape, narrow width in one column.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "text": "No requirement in .cerebro/requirements.md is newly proven by this bead.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      }
+    ],
+    "departures": [
+      {
+        "text": "Detail added inside the agreed shape and recorded in the plan's Decided by me after review: a partial send-back card, a could-not-tell card for timeouts, a no-longer-waits card for a refused approval, and child epics not offered for send-back.",
+        "source": "producer",
+        "link": {
+          "label": "Open the answers to the first review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317546430"
+        }
+      }
+    ],
+    "blast-radius": [
+      {
+        "text": "Every consumer whose impl_review covers epics: epics stop closing on their last child and wait in Needs your review. Consumers with impl_review none or critical-only for beads are unaffected. Agent files are unchanged; skills/beads-workflow's routing table gains the epic:review label.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      }
+    ],
+    "reversibility": [
+      {
+        "text": "Revert the PR; an epic left with epic:review can be closed by hand (bd close) or by the epic sweep once the label is removed.",
+        "source": "producer",
+        "link": {
+          "label": "Open pull request #648 ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648"
+        }
+      }
+    ],
+    "review": [
+      {
+        "text": "First review requested changes (7 findings): partial outcomes reported as nothing changed, unlabelled shared concerns and drifted wording, ways to close without review, an unchecked child-epic approval line, a timeout that left grandchildren, the 30 s fetch, singular wording.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the first review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317254943"
+        }
+      },
+      {
+        "text": "Answered: 1, 2, 4, 5 changed; 3 partly (child epics excluded, the navigator's explicit acts left); 6 and 7 kept with reasons.",
+        "source": "producer",
+        "link": {
+          "label": "Open the answers to the first review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317546430"
+        }
+      },
+      {
+        "text": "Full re-read after the rebase requested changes: a piece half-reopened by a failing reopen-failed was reported as nothing sent back (blocking); a refused approval offered a futile retry; the ship walk question carried over.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the full re-read review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317897928"
+        }
+      },
+      {
+        "text": "Answered: the piece is read back and named, exit 6; a refused approval now offers only a reload; the walk question is a decision for the navigator.",
+        "source": "producer",
+        "link": {
+          "label": "Open the answers to the re-read ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317885493"
+        }
+      },
+      {
+        "text": "Delta review approved, with two non-blocking suggestions: an exit 6 naming no piece showed an empty list; the 409 card can follow a failed version read.",
+        "source": "reviewer",
+        "link": {
+          "label": "Open the delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317959303"
+        }
+      },
+      {
+        "text": "Answered: the empty case now says it cannot tell whether anything was saved; the second kept, since reloading is right either way.",
+        "source": "producer",
+        "link": {
+          "label": "Open the answers to the delta review ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7317960318"
+        }
+      },
+      {
+        "text": "After the delta review, the evidence collection's gate caught a race where the server answered a send-back before removing the finding's temp file; the server now removes it first. Judged to need no follow-up review: three lines reordered in one handler.",
+        "source": "producer",
+        "link": {
+          "label": "Open the note on the race fix ↗",
+          "url": "https://github.com/rmstdope/cerebro/pull/648#issuecomment-7318175938"
+        }
+      }
+    ]
+  },
+  "checked": {
+    "version": 1,
+    "commit": "62f2f0f6bb50ff23edf131466c4598cd4165fa89",
+    "patch": "84e27643547fb1eda864e9d8e161d3f486b04f32",
+    "base": "59c8dc104ad3ae0baf14557a7aeac8762844a3c8",
+    "facts": {
+      "gate": {
+        "passed": true,
+        "proof": "proof/gate.log"
+      },
+      "tests": {
+        "items": [
+          {
+            "file": "tests/close-parents.sh",
+            "base": "failed",
+            "head": "passed"
+          },
+          {
+            "file": "tests/epic-evidence.sh",
+            "base": "failed",
+            "head": "passed"
+          },
+          {
+            "file": "tests/epic-review-page.sh",
+            "base": "failed",
+            "head": "passed"
+          },
+          {
+            "file": "tests/epic-review.sh",
+            "base": "failed",
+            "head": "passed"
+          },
+          {
+            "file": "tests/label-routes.sh",
+            "base": "failed",
+            "head": "passed"
+          },
+          {
+            "file": "tests/review-needed.sh",
+            "base": "failed",
+            "head": "passed"
+          },
+          {
+            "file": "tests/sweep-epics.sh",
+            "base": "failed",
+            "head": "passed"
+          },
+          {
+            "file": "tests/verifier-pass-epic-family.sh",
+            "base": "failed",
+            "head": "passed"
+          }
+        ],
+        "proof": "proof/tests.log"
+      },
+      "components": {
+        "items": [
+          ".",
+          ".cerebro",
+          "agents",
+          "docs",
+          "fleet-view/src",
+          "scripts",
+          "templates",
+          "tests",
+          "tests/lib"
+        ],
+        "proof": "proof/components.txt"
+      },
+      "ratio": {
+        "test": 913,
+        "production": 760,
+        "proof": "proof/ratio.txt"
+      },
+      "dependencies": {
+        "items": [],
+        "proof": "proof/dependencies.txt"
+      },
+      "requirements": {
+        "items": [
+          {
+            "id": "BRD-4",
+            "tests": [
+              "tests/label-routes.sh"
+            ]
+          }
+        ],
+        "proof": "proof/requirements.txt"
+      }
+    }
+  }
+}

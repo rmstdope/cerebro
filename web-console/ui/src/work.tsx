@@ -16,7 +16,7 @@ export const lanesOf = (work: Work): Lane[] => [
   { name: "Backlog", icon: Inbox, beads: [...work.unplanned, ...work.paused] },
   { name: "Designing UX", icon: PenTool, beads: work.being_planned },
   { name: "UX designed", icon: ClipboardCheck, beads: [...work.ux_agreed, ...work.planned] },
-  { name: "In progress", icon: Loader, beads: [...(work.reviews ?? []), ...work.claimed] },
+  { name: "In progress", icon: Loader, beads: work.claimed },
   { name: "Unverified", icon: ShieldQuestion, beads: [...work.merged, ...(work.second_look_beads ?? [])] },
 ];
 
@@ -286,7 +286,7 @@ function Facts({ fields, summary }: { fields: RecordFields; summary: [string, Re
 
 /// A bead's text as markdown. Raw HTML in it is shown as text, never rendered: beads carry what
 /// GitHub issues and agents wrote.
-export function Text({ source }: { source: string }) {
+function Text({ source }: { source: string }) {
   return <div className="bead-text text-sm leading-relaxed break-words">
     <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" /> }}>{source}</Markdown>
   </div>;

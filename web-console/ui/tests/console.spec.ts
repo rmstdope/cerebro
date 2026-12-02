@@ -373,7 +373,6 @@ test("groups the board by epic, filters it, and opens a bead", async ({ page }) 
   await page.route("/api/work", route => route.fulfill({ json: { state: "fresh", value: { ...emptyWork,
     unplanned: [bead("cb-9.1", "Command palette"), bead("cb-7", "Loose bug", { issue_type: "bug", priority: null })],
     claimed: [bead("cb-9.2", "Live session view", { status: "in_progress", assignee: "Storm", priority: 1 })],
-    reviews: [bead("cb-9.3", "Held for review", { status: "in_progress", assignee: "ship", labels: ["shipping", "impl:review"] })],
     epics: { "cb-9": "Web console" },
   } } }));
   await page.goto("/");
@@ -384,7 +383,6 @@ test("groups the board by epic, filters it, and opens a bead", async ({ page }) 
   await expect(backlog.getByText("No epic")).toBeVisible();
   await expect(backlog.getByText("unranked")).toBeVisible();
   await expect(page.getByRole("region", { name: "In progress" })).toContainText("Storm");
-  await expect(page.getByRole("region", { name: "In progress" })).toContainText("Held for review");
 
   await page.getByRole("group", { name: "Type" }).getByRole("button", { name: "bug", exact: true }).click();
   await expect(backlog.getByText("Command palette")).toHaveCount(0);

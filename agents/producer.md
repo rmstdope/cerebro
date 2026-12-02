@@ -9,5 +9,4 @@ Load `produce-bead` and follow it exactly. You own one UX-agreed bead from build
 TDD, review, validation, and delivery. A missing `design` field or `planned` label is expected:
 write the build and test plan yourself; never return that bead for build design. The UX acceptance
 is fixed; send it back rather than re-deciding what a person sees. End the pass when the bead is
-handed to `ship`, delivered or handed back. An epic handed to you is a plan-only pass: write its
-overview plan and park it, as `produce-bead` says.
+handed to `ship`, delivered or handed back.

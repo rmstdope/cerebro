@@ -19,8 +19,6 @@
 #   anything else    -> said on stderr and read as `review`: a typo never merges unreviewed.
 #
 # What the checks say, and whether a merge happened, are `scripts/pr-ship.sh`'s, as in `ship`.
-# A pull request that changes a rule document (`rules-gate --documents`) is never merged here, under
-# either: it is said as `rules change #<n> <title>: left for the team`, and `--merge` refuses it.
 #
 # The rest of the sweep is the same under either:
 #
@@ -92,7 +90,7 @@ esac
 # --- the reads, before anything is done ------------------------------------------------------------
 
 if ! prs="$(gh pr list --author app/dependabot --state open --limit 200 \
-             --json number,title,url,headRefName,headRefOid,files)"; then
+             --json number,title,url,headRefName,headRefOid)"; then
   echo "dependabot-sweep: gh pr list failed - cannot see the Dependabot pull requests" >&2
   exit 1
 fi
@@ -104,9 +102,6 @@ if ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$prs" || ! jq -e 'type == "arra
   echo "dependabot-sweep: gh or bd did not print a JSON list" >&2
   exit 1
 fi
-
-# A change to these is the navigator's to decide (`rules-gate`, cb-zeih.1), never the sweep's.
-rule_documents="$("$script_dir/rules-gate" --documents | jq -R . | jq -cs .)"
 
 errfile="$(mktemp)"
 trap 'rm -f "$errfile"' EXIT
@@ -156,13 +151,7 @@ bead_body() {
 # itself refuses a head other than <sha>, so a rebase after the checks were read cannot slip an
 # unchecked or unreviewed head through. <sha> `-` (gh listed none) holds it to nothing.
 merge() {
-  local merged=0 why head_flag=() rules
-  rules="$(jq -r --argjson n "$1" --argjson docs "$rule_documents" \
-    '.[] | select(.number == $n) | [(.files // [])[].path | select(IN($docs[]))] | join(" ")' <<<"$prs")"
-  if [[ -n "$rules" ]]; then
-    say "rules change #$1 $2: left for the team ($rules)"
-    return 1
-  fi
+  local merged=0 why head_flag=()
   [[ "$3" == - ]] || head_flag=(--match-head-commit "$3")
   pr_merge "$1" "$errfile" --delete-branch ${head_flag[@]+"${head_flag[@]}"} </dev/null || merged=$?
   case "$merged" in

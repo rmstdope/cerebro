@@ -13,11 +13,6 @@ pub const STAGE_LABEL: &str = "ux:agreed";
 pub const SKIP_LABEL: &str = "ux:none";
 /// A producer's plan (`plan_label`).
 pub const PLAN_LABEL: &str = "planned";
-/// A builder's plan waiting for the navigator to approve or amend it, cb-zeih.7
-/// (`plan_review_label`).
-pub const PLAN_REVIEW_LABEL: &str = "plan:review";
-/// The navigator approved the plan (`plan_approved_label`).
-pub const PLAN_APPROVED_LABEL: &str = "plan:approved";
 /// The experience is missing something only a designer may decide (`ui_question_label`).
 pub const UI_QUESTION_LABEL: &str = "needs-ui-decision";
 /// A failed verification found the agreed experience at fault (`plan_revise_label`).
@@ -38,20 +33,12 @@ pub const BUGFIX_LABEL: &str = "bugfix";
 pub const SHIP_LABEL: &str = "shipping";
 /// A UX agent's agreed drawing on its way to the default branch (`drawing_label`).
 pub const DRAWING_LABEL: &str = "mockup:shipping";
-/// A shipping bead waiting on the navigator's implementation review, cb-zeih.6
-/// (`impl_review_label`).
-pub const IMPL_REVIEW_LABEL: &str = "impl:review";
-/// An epic waiting on the navigator's review of its rolled-up evidence, cb-zeih.9
-/// (`epic_review_label`).
-pub const EPIC_REVIEW_LABEL: &str = "epic:review";
 
 /// Each policy variable and the const that twins it, for the contract test.
-pub const POLICY: [(&str, &str); 16] = [
+pub const POLICY: [(&str, &str); 12] = [
     ("stage_label", STAGE_LABEL),
     ("skip_label", SKIP_LABEL),
     ("plan_label", PLAN_LABEL),
-    ("plan_review_label", PLAN_REVIEW_LABEL),
-    ("plan_approved_label", PLAN_APPROVED_LABEL),
     ("ui_question_label", UI_QUESTION_LABEL),
     ("plan_revise_label", PLAN_REVISE_LABEL),
     ("human_label", HUMAN_LABEL),
@@ -61,6 +48,4 @@ pub const POLICY: [(&str, &str); 16] = [
     ("bugfix_label", BUGFIX_LABEL),
     ("ship_label", SHIP_LABEL),
     ("drawing_label", DRAWING_LABEL),
-    ("impl_review_label", IMPL_REVIEW_LABEL),
-    ("epic_review_label", EPIC_REVIEW_LABEL),
 ];

@@ -16,9 +16,6 @@
 # ends each close reason and may be empty. It prints `closed <parent>` for each, and
 # `open <parent>: <ids>` for the one the walk stops at; a bead with no parent prints nothing. A
 # failed read or close returns 1 with the reason on stderr, leaving that parent and those above it.
-# A parent `review-needed epic` says waits on the navigator's review of its rolled-up evidence
-# (cb-zeih.9) is not closed: it is labelled `epic:review` (the `await_epic_review` hand-off), the
-# walk prints `review <parent>` and stops; `epic-review approve` closes it and walks on.
 # Callers run it under `||`, where errexit is off, so every command in it checks itself.
 
 epic_family_children() {
@@ -36,8 +33,7 @@ epic_family_children() {
 
 epic_family_close_parents() {
   local root="$1" current="$2" delivery="$3" actor="${4:-}" caller="${0##*/}"
-  local here review shown parent children open flags=()
-  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  local shown parent children open flags=()
   [[ -z "$actor" ]] || flags=(--actor "$actor")
   while :; do
     if ! shown="$(bd -C "$root" show "$current" --json)" \
@@ -50,19 +46,6 @@ epic_family_close_parents() {
     open="$(jq -r 'map(select(.status != "closed") | .id) | join(" ")' <<<"$children")" || return 1
     if [[ -n "$open" ]]; then
       echo "open $parent: $open"
-      return 0
-    fi
-    if ! review="$("$here/review-needed" epic "$parent")" || [[ "$review" != yes && "$review" != no ]]; then
-      echo "$caller: cannot tell whether $parent waits on the navigator's epic review" >&2
-      return 1
-    fi
-    if [[ "$review" == yes ]]; then
-      if ! ( source "$here/candidate-label-policy.sh" && route_flags_for await_epic_review &&
-             bd ${flags[@]+"${flags[@]}"} -C "$root" update "$parent" "${route_flags[@]}" >/dev/null ); then
-        echo "$caller: bd update failed for $parent" >&2
-        return 1
-      fi
-      echo "review $parent"
       return 0
     fi
     if ! bd ${flags[@]+"${flags[@]}"} -C "$root" close "$parent" \

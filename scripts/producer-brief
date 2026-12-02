@@ -170,7 +170,8 @@ traps() {
 }
 
 # One project.conf key. `project-conf' says on stderr where a value came from, and a value it
-# detected rather than read is marked; a read that failed is never "none".
+# detected rather than read is marked; a read that failed is never "none", since empty
+# `navigator_gates' is what lets an agent merge on its own.
 conf() {
   local key="$1" absent="$2" out line value="" note=""
   if ! out="$("$script_dir/project-conf" "$key" 2>&1)"; then
@@ -246,6 +247,5 @@ $(traps)
 $(conf gate_fast "not declared")
 $(conf gate_full "not declared")
 $(conf prewarm "not declared")
-$(conf plan_review "not declared")
-$(conf impl_review "not declared")
+$(conf navigator_gates "none declared")
 EOF

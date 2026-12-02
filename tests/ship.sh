@@ -163,8 +163,6 @@ reset_stubs() {
   pr_is "{\"state\":\"OPEN\",\"headRefOid\":\"$head\",\"headRefName\":\"cb-x-thing\",\"title\":\"feat(cb-x): the thing\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"reviewDecision\":\"\"}"
   board_is "[$(shipping_bead)]"
   checks "$passing"
-  # Every builder declares its review preferences before it starts (`launch-preflight`).
-  printf 'plan_review none\nimpl_review %s\n' "${IMPL_REVIEW:-none}" >> "$consumer/.cerebro/project.conf"
 }
 # shared: for a case that only changes what the stubs answer. One consumer, built on first use, its
 # `.cerebro` state and declarations cleared and the stubs reset each time. A case that changes git on
@@ -278,10 +276,8 @@ shared; handed_board; swept_now; board_set '.[0].assignee = "Storm"'; refused "s
 shared; handed_board; swept_now; pr_set '.headRefOid = "0000000000000000000000000000000000000000"'; refused "a head nobody reviewed" "head is"
 shared; handed_board; swept_now; pr_set '.state = "CLOSED"'; refused "a closed pull request" "CLOSED"
 shared; handed_board; swept_now; pr_set '.isDraft = true'; refused "a draft pull request" "draft"
-shared; handed_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"
-run_ship Rogue cb-x 7 "$head"
-[[ $status -eq 0 && "$(bead .assignee)" == ship ]] || fail "old merge gate must not block hand-over: $err"
-pass "the hand-over refuses invalid PRs and ignores an old merge gate"
+shared; handed_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; refused "a merge gate" "merge gate"
+pass "the hand-over refuses another's bead, an unreviewed head, a closed pull request and a declared merge gate"
 
 # --- the green path -------------------------------------------------------------------------------
 
@@ -389,98 +385,6 @@ pass "unreadable checks or pull request, and a refused merge, are said and retri
 shared; : > "$stub/list-fails"; run_ship --sweep
 [[ $status -eq 1 ]] || fail "an unreadable board exited $status"
 pass "an unreadable board fails the sweep"
-
-# --- a change to the rules waits for the team (cb-zeih.1) ----------------------------------------
-
-# rules_head <text>: a reviewed commit on the pull request writing .cerebro/security.md.
-rules_head() {
-  mkdir -p "$tree/.cerebro"
-  printf '# Security\n- %s\n' "$1" > "$tree/.cerebro/security.md"
-  git -C "$tree" add .cerebro/security.md
-  GIT_COMMITTER_DATE="$long_ago" git -C "$tree" commit -q -m "feat(cb-x): a rule"
-  git -C "$tree" push -q origin HEAD
-  head="$(git -C "$tree" rev-parse HEAD)"
-  git -C "$origin" update-ref refs/pull/7/head "$head"
-  pr_set ".headRefOid = \"$head\""
-  board_set ".[0].metadata.ship_head = \"$head\""
-}
-the_change() { jq -r .fingerprint "$consumer"/.cerebro/state/rule-changes/*.json; }
-decide() {
-  printf '{"at":"2026-12-01T10:00:00Z","fingerprint":"%s","decision":"%s","reason":"%s"}\n' \
-    "$(the_change)" "$1" "${2:-}" >> "$consumer/.cerebro/state/rule-decisions.jsonl"
-}
-
-fresh; rules_head "Never hardcode secrets."; waits "a rules change nobody decided"
-[[ "$(jq -r .bead "$consumer"/.cerebro/state/rule-changes/*.json)" == cb-x ]] || fail "the change was not recorded for Team decisions"
-board_set ".[0].metadata.ship_at = $((now_epoch - 30000))"; waits "a rules change waiting past six hours"
-decide approved; sweep
-[[ "$out" == "merged cb-x #7" ]] || fail "an approved rules change was not merged: $out / $err"
-gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the approved change was not merged at its head"
-pass "a rules change waits for the team, past the six hours too, and merges once that exact change is approved"
-
-fresh; rules_head "Never hardcode secrets."; sweep; decide requested "Name the secret store"; sweep
-[[ "$out" == "returned cb-x #7 the team asked for a change to its rules: Name the secret store" ]] || fail "a requested change: $out"
-[[ "$(bead .notes)" == *"Name the secret store"* && "$(bead .assignee)" == "" ]] || fail "the request is not in the returned bead's notes"
-gh_called "pr merge" && fail "a change the team asked to change was merged"
-pass "a rules change the team asked to change goes back to a builder with the team's reason"
-
-fresh; rules_head "Unrecorded."
-mkdir -p "$consumer/.cerebro/state/rule-changes"; chmod 0555 "$consumer/.cerebro/state/rule-changes"
-sweep
-chmod 0755 "$consumer/.cerebro/state/rule-changes"
-[[ "$out" == "failed cb-x #7 rules-gate: "* ]] || fail "a gate that could not record was not a failure: $out"
-gh_called "pr merge" && fail "merged past a gate that could not look"
-pass "a rules gate that fails leaves the pull request unmerged and is retried"
-
-# --- an implementation the navigator must review waits for their decision (cb-zeih.6) -------------
-
-reviewing() { sed -i.bak 's/^impl_review .*/impl_review all/' "$consumer/.cerebro/project.conf"; }
-has_label() { [[ "$(bead ".labels | index(\"$1\") != null")" == true ]]; }
-
-shared; reviewing; sweep
-[[ "$out" == "review cb-x #7 waiting on the navigator" ]] || fail "a reviewed implementation did not wait: $out / $err"
-has_label impl:review && has_label shipping || fail "the waiting bead's labels: $(bead .labels)"
-[[ "$(bead .assignee)" == ship && "$(bead .metadata.impl_evidence)" == no ]] || fail "no evidence at the head was not recorded: $(bead .metadata)"
-gh_called "pr merge" && fail "merged before the navigator decided"
-rm -f "$stub/bd.log"; board_set ".[0].metadata.ship_at = $((now_epoch - 30000))"; sweep
-[[ -z "$out" && "$(bead .assignee)" == ship ]] || fail "a bead waiting on the navigator spoke again, or was parked after six hours: $out"
-! grep -q "^.*update" "$stub/bd.log" || fail "a bead already waiting was written again: $(cat "$stub/bd.log")"
-: > "$stub/view-fails"; sweep; rm -f "$stub/view-fails"
-[[ "$out" == "failed cb-x #7 gh pr view"* && "$(bead .assignee)" == ship ]] \
-  || fail "a passing fault parked a bead waiting on the navigator after six hours: $out"
-sed -i.bak 's/^impl_review .*/impl_review sometimes/' "$consumer/.cerebro/project.conf"; sweep
-[[ -z "$out" ]] || fail "a bead already waiting asked review-needed again: $out"
-pass "an implementation the navigator must review waits, labelled once, with no ceiling"
-
-fresh
-mkdir -p "$tree/.cerebro/evidence"; echo '{}' > "$tree/.cerebro/evidence/cb-x.json"
-git -C "$tree" add .cerebro/evidence; GIT_COMMITTER_DATE="$long_ago" git -C "$tree" commit -q -m "docs(cb-x): evidence"
-git -C "$tree" push -q origin HEAD; head="$(git -C "$tree" rev-parse HEAD)"
-move_head "$head"; board_set ".[0].metadata.ship_head = \"$head\""
-reviewing; sweep
-[[ "$out" == "review cb-x #7 waiting on the navigator" && "$(bead .metadata.impl_evidence)" == yes ]] \
-  || fail "evidence at the reviewed head was not recorded as ready: $out / $(bead .metadata)"
-board_set ".[0].labels -= [\"impl:review\"] | .[0].metadata.impl_approved = \"$head\""; sweep
-[[ "$out" == "merged cb-x #7" ]] || fail "an approved head was not merged: $out / $err"
-gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the approval's head was not the one merged"
-pass "evidence at the head is recorded ready, and the approved head merges"
-
-fresh; reviewing; board_set ".[0].metadata.impl_approved = \"$head\""
-advance_main one; caught="$(GIT_COMMITTER_DATE="$long_ago" catch_up "$head")"; move_head "$caught"; sweep
-[[ "$out" == "merged cb-x #7" ]] || fail "an approved head caught up with main was not merged: $out / $err"
-gh_called "pr merge 7 --squash --match-head-commit $caught" || fail "the caught-up head was not merged"
-pass "an approval covers the approved head caught up with main, as the review does"
-
-shared; reviewing; board_set '.[0].metadata.impl_approved = "0000000000000000000000000000000000000000"'; sweep
-[[ "$out" == "review cb-x #7 waiting on the navigator" ]] && has_label impl:review || fail "a head newer than the approval did not wait again: $out"
-[[ "$(bead .metadata.impl_approved)" == 0000000000000000000000000000000000000000 ]] || fail "the earlier approval was lost, so nobody can show what changed since"
-gh_called "pr merge" && fail "merged a head the navigator never approved"
-pass "a hand-over at a head newer than the approval waits for a new decision"
-
-shared; reviewing; sed -i.bak 's/^impl_review .*/impl_review sometimes/' "$consumer/.cerebro/project.conf"; sweep
-[[ "$out" == "failed cb-x #7 review-needed"* ]] || fail "an undecidable review was not a failure: $out"
-gh_called "pr merge" && fail "merged without knowing whether the navigator must review it"
-pass "a review that cannot be decided is a failure retried, never a merge"
 
 # --- a fault that never clears ends with the navigator ---------------------------------------------
 
@@ -595,13 +499,12 @@ parked() {
   if gh_called "pr merge 7 .*" && [[ "${3:-}" != merge-tried ]]; then fail "$1: merged"; fi
 }
 shared; pr_set '.state = "CLOSED"'; parked "a closed pull request" "closed without merging"
-fresh; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; sweep
-[[ "$out" == "merged cb-x #7" ]] || fail "old merge gate must not block a green merge: $out / $err"
+shared; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; parked "a merge gate" "merge gate"
 shared; overdue; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":""}]'; parked "a check pending for six hours" "6 hours"
 shared; overdue; MERGE_MODE=refused; export MERGE_MODE; parked "a merge refused for six hours" "6 hours" merge-tried; unset MERGE_MODE
 shared; checks "$failing"; board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc" | .[0].metadata.ship_rerun_at = "2000-01-01T00:00:00Z"'
 parked "a fourth return" "fourth"
-pass "a closed pull request, six hours of waiting and a fourth return go to the navigator"
+pass "a closed pull request, a merge gate, six hours of waiting and a fourth return go to the navigator"
 
 shared; pr_set '.mergeable = "CONFLICTING"'
 board_set '.[0].notes = "## Sent back from shipping\na\n## Sent back from shipping\nb\n## Sent back from shipping\nc\n## Parked by shipping\nd"'
@@ -654,7 +557,8 @@ for args in "--drawing" "--drawing Xavier cb-x 7 $head" "--drawing ship cb-x 7 $
 done
 pass "a malformed drawing hand-over exits 2"
 
-shared; ux_board; swept_now; hand_drawing
+# The merge gate is declared here: it is the navigator's say over builders' merges, not drawings.
+shared; ux_board; swept_now; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; hand_drawing
 [[ $status -eq 0 ]] || fail "the drawing hand-over exited $status: $err"
 [[ "$(bead .assignee)" == ship && "$(bead .status)" == open ]] || fail "the bead is not open and held by ship: $(cat "$stub/board.json")"
 has mockup:shipping || fail "no mockup:shipping label"
@@ -665,7 +569,7 @@ has mockup:shipping || fail "no mockup:shipping label"
 [[ -e "$stub/pushed" ]] || fail "the board was not pushed"
 rm "$stub/pushed"; hand_drawing
 [[ $status -eq 0 && -e "$stub/pushed" ]] || fail "a repeated drawing hand-over did not just push: $status $err"
-pass "a drawing hand-over writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
+pass "a drawing hand-over, merge gate or not, writes the record, gives the bead to ship without ux:agreed, and pushes; again, it only pushes"
 
 drawing_refused() {
   hand_drawing
@@ -691,13 +595,17 @@ agreed() {
   ! has mockup:shipping && ! has human || fail "$1: labels $(bead .labels)"
 }
 
-fresh; drawing; reviewing; sweep
+fresh; drawing; sweep
 [[ "$out" == "merged cb-x #7" ]] || fail "a green drawing: $out / $err"
 agreed "a green drawing"
 gh_called "pr merge 7 --squash --match-head-commit $head" || fail "the drawing merge was not held to its head"
 [[ -z "$(git -C "$origin" branch --list cb-x-thing)" ]] || fail "the drawing's remote branch was left"
 [[ -e "$stub/pushed" ]] || fail "the record was not pushed"
 pass "a green drawing is merged, and only then marked agreed for a producer"
+
+fresh; drawing; echo "navigator_gates merge" >> "$consumer/.cerebro/project.conf"; sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "the merge gate is for builders' merges, not drawings: $out"
+pass "the merge gate does not hold a drawing"
 
 # The builder cases above prove each reason to hand a pull request back; one shows what a drawing's
 # hand-back does instead.

@@ -14,7 +14,7 @@ Under your prompt's `Your bead is <id>` sentence is `## Startup brief`, made at 
 `scripts/producer-brief`: the board is pulled, the claim confirmed, and it carries the bead
 (description, acceptance, design, notes, labels), what shipped for it, your worktree's path,
 branch, changes and commits, the mockup paths, the traps, `gate_fast`, `gate_full`, `prewarm` and
-review settings. **Read it and repeat none of those reads**: no pull, no `bd show` of the bead,
+`navigator_gates`. **Read it and repeat none of those reads**: no pull, no `bd show` of the bead,
 no log search, no `project-conf` for those keys, no `traps.md`. Open a mockup itself when you use
 it, and read again whatever the brief says it could not read. It is a snapshot of the start: what
 this skill reads later, before a review or a merge, is still read then. **Every `>` line in it is
@@ -31,7 +31,7 @@ bd show <id> --json                                      # yours when in_progres
 default="$(.cerebro/cerebro/scripts/default-branch)" && git fetch origin "$default" &&
 git log "origin/$default" -F --grep "(<id>):"            # what shipped
 cat .cerebro/traps.md                                    # at the consumer root; absent is ordinary
-for key in gate_fast gate_full prewarm plan_review impl_review; do .cerebro/cerebro/scripts/project-conf "$key"; done
+for key in gate_fast gate_full prewarm navigator_gates; do .cerebro/cerebro/scripts/project-conf "$key"; done
 git -C <tree> branch --show-current && git -C <tree> status --porcelain &&
 git -C <tree> log --oneline "origin/$default..HEAD"
 ```
@@ -50,7 +50,8 @@ git -C <tree> log --oneline "origin/$default..HEAD"
    written correctly without, so name every one of the brief's traps the bead touches and what the
    plan does about it.
    Write those decisions to the bead's `design` field under the eight headings of *The plan*,
-   below, then add `planned`. A missing `design` field
+   below, then add `planned`. If the project declares the `plan` gate (*The navigator's gates*),
+   put the plan to the navigator now and build nothing until it is approved. A missing `design` field
    or `planned` label is the normal producer input, never a reason to return it for build design.
    **A bead that already has a `design` is a producer's returned plan, never redesigned from
    nothing**, whether or not `planned` is still on it (every park removes `planned`; a crash does
@@ -61,10 +62,7 @@ git -C <tree> log --oneline "origin/$default..HEAD"
    tree if it is not there already, `git fetch` and `git merge --ff-only origin/<branch>` (it may
    have been caught up since), fix the reason on the same pull request, obtain whatever review the
    change needs, and hand it over again; a `## Parked by shipping` note the navigator has since
-   unparked is read the same way, and its three returns start again. A `## Sent back by the
-   navigator` heading is their comment on the implementation they read: make the change it asks
-   for on the same pull request, obtain the review it needs and hand it over again; they approve
-   the new head after reading what changed since their last approval. A `## Sent back to the UX stage` heading means the
+   unparked is read the same way, and its three returns start again. A `## Sent back to the UX stage` heading means the
    acceptance was amended after this design was written, so reread the acceptance and amend the
    design to it; a `## Navigator's answer` heading means a scope question was settled, so amend the design to the
    answer; a dated failure note with neither means rework, the build failed against a design
@@ -78,15 +76,14 @@ git -C <tree> log --oneline "origin/$default..HEAD"
    the work itself is right: it goes to the navigator's queue. Both release your claim and push.
    A missing build plan or an implementation detail is never a reason to hand on: decide it in
    this plan. End the pass after a genuine decision is handed on.
-   **Before building, ask whether the plan waits for the navigator** (*Review preferences*): a
-   plan they must see first is parked, and the pass ends there.
 3. Design each test with the increment it proves. Work RED -> GREEN -> REFACTOR in your worktree
    (*Workspace*), beginning every increment with its failing test. Use `build`, `gate`, `review`,
    `ci`, `rebase`, and `merge` as the phase changes; heartbeat before long work.
 4. Run the fast gate (*Building*), open the pull request, obtain and address one independent, full
-   review of the complete diff and bead (*The review loop*), write *The retrospective* if one is due,
-   hand the pull request to `ship` (*Shipping*) and run `end-pass` last: you do not wait for CI or merge.
-   Only where *Shipping* says so do you wait for
+   review of the complete diff and bead (*The review loop*), then the navigator's review if the
+   `review` gate is declared, write *The retrospective* if one is due, hand the pull request to
+   `ship` (*Shipping*) and run `end-pass` last: you do not wait for CI or merge. Under the `merge`
+   gate the merge is handed to the navigator instead. Only where *Shipping* says so do you wait for
    CI (*Waiting, without ending your run*; *Red CI*), merge through the pull request and never
    otherwise (*Merging*) and close the bead yourself (*Finishing*). A bead you cannot finish goes
    back through *Handing back*.
@@ -113,10 +110,7 @@ both reading nothing.
 2. **Files to change, and what to reuse**: concrete paths, and the existing functions and patterns
    to build on. It also carries the design of the code: the public surface of anything new, in the
    project's language; where state lives, who owns it and what invalidates it; which layer each
-   piece belongs in when the work crosses the project's layers, and why. Name whether
-   `.cerebro/architecture.md`'s map or `.cerebro/security.md`'s rules need to change, or say neither
-   does. Keep an existing map current in the same PR; a change to rules is the navigator's decision,
-   not yours. If it is needed, hand back rather than changing the rules yourself.
+   piece belongs in when the work crosses the project's layers, and why.
 3. **Increments**: small, ordered, each naming the failing test that opens it.
 4. **The test plan**: each kind of test the project runs, with names and what each pins, and which
    suites must run.
@@ -137,61 +131,62 @@ both reading nothing.
 8. **Known traps**: the entries of `.cerebro/traps.md` this bead touches, with what the plan does
    about each, or "None.".
 
-## Review preferences
+## The navigator's gates
 
-The project declares `plan_review` and `impl_review`; `scripts/review-needed` answers whether a
-bead needs a review. An agent may add `review:navigator`, never remove it.
+Which of your decisions the navigator takes part in is the project's declaration, the brief's
+`navigator_gates` line: any of `plan review merge`, `(none declared)` meaning none. A line that says
+it could not be read is not "none": run `project-conf navigator_gates` before you build.
 
-**A plan the navigator must see is parked before it is built** (cb-zeih.7). Once the plan is on
-the bead, and before the first increment, ask:
+Each gate is a question to the navigator and waits like every other question: write `asking` with
+the gate's phase word, ask through the question tool, and write `working` again as the first thing
+you do with the answer. No clock ends it; the fleet view shows the row at its gate, and the
+navigator answers when present. An empty declaration is today's fleet: no gate, no question.
 
-```bash
-.cerebro/cerebro/scripts/plan-review check <id>      # build, or review
-```
+- **`plan`** — phase `plan-gate`, after the design is written and before the first increment. The
+  question carries what the navigator needs to judge the build without opening the bead: the
+  *Files to change, and what to reuse* (the public surface of anything new, where state lives),
+  the *Increments* in order, and every line of *Decided by me*. Options: approve, or amend. An
+  amendment is written into the design under the heading it touches before `build` starts, and a
+  question the navigator answers with a change to the agreed experience goes to UX through
+  `producer-park … ux`, never into the plan.
+- **`review`** — phase `review-gate`, after the sub-agent review is posted and every finding
+  answered, and before the CI wait. The sub-agent pass runs first so what reaches the navigator
+  has been read once already. Note the newest review already on the pull request, ask for the
+  review with the pull request's link, then poll GitHub for a review **newer than that one** whose
+  state is a verdict, heartbeating inside the loop like any wait. The aggregate `reviewDecision`
+  is no use here: it stays `CHANGES_REQUESTED` after you push fixes until the navigator submits a
+  new review, so a loop keyed on it returns at once on every round after the first.
 
-`build`: carry on. `review`: the plan is due a review and its current wording is not the one the
-navigator approved, so park it and end the pass, with nothing built:
+  ```bash
+  reviews="repos/<owner>/<repo>/pulls/<n>/reviews"
+  last="$(gh api "$reviews" --jq '[.[] | select(.user.type != "Bot")] | last | .id // 0')"
+  until r="$(gh api "$reviews" --jq "[.[] | select(.id > $last and (.state == \"APPROVED\" or .state == \"CHANGES_REQUESTED\"))] | last")" \
+        && [ -n "$r" ] && [ "$r" != null ]; do bd heartbeat <id>; sleep 30; done
+  state="$(jq -r .state <<<"$r")"; last="$(jq -r .id <<<"$r")"
+  ```
 
-```bash
-.cerebro/cerebro/scripts/plan-review park <name> <id> &&
-.cerebro/cerebro/scripts/end-pass <name> --pid $PPID
-```
+  `APPROVED` continues to *The retrospective* and *Shipping*. `CHANGES_REQUESTED` is a round of findings: every comment gets a
+  change or a posted reply, as the sub-agent's did, then the sub-agent reads the delta if the
+  change warrants it, and the gate is asked again with `last` at the review just handled, so only
+  the navigator's next verdict ends the wait. The navigator's comments are answered on the pull
+  request, where they were made.
+- **`merge`** — phase `merge-gate`, after green checks and an approved review, in place of
+  `gh pr merge`. The merge is the navigator's: park the bead for them with the pull request
+  ready, release your claim and end the pass:
 
-`park` labels it `plan:review`, which takes it off every builder queue and onto the navigator's
-plan review page in the fleet view, releases your claim and pushes. They approve it as written or
-amend the wording and approve that; either way it comes back `plan:approved` for the next builder,
-whose `check` says `build` while the plan is unchanged. That builder builds from the approved plan
-as written: a returned plan amended again (step 2) is a new wording, and `check` parks it again.
-An empty answer or exit 1 is a failed read, never `build`: run it again.
+  ```bash
+  source .cerebro/cerebro/scripts/candidate-label-policy.sh && route_flags_for park_for_merge &&
+  bd update <id> "${route_flags[@]}" --append-notes "## Ready to merge
 
-`impl_review` does not pause you: you hand over as always, and where it says the navigator must
-review the bead, `ship` holds the reviewed head for them (`impl:review`), merges only the head they
-approve, and on a send-back returns the bead to its builder queue with their comment under
-`## Sent back by the navigator`.
+PR #<n>, reviewed and green at <sha>; the merge is yours." \
+    --set-metadata paused_at=$(date -u +%Y-%m-%dT%H:%M:%SZ) --if-assignee <name> &&
+  bd unclaim <id> --if-assignee <name>
+  bd dolt push
+  ```
 
-**An epic you are handed is a plan-only pass** (cb-zeih.8). Under `plan_review epics` or `all`,
-`assignable-beads` offers an epic whose children are all still open and whose plan the navigator
-has not approved, and holds its children back until they have. Build nothing for it: write its
-overview plan to the epic's `design` under exactly these four `##` headings, in this order, instead
-of the eight of *The plan*:
-
-    ## Children and order
-    1. <child id> — <what it does, and why it comes here>
-    ## Approach
-    ## Shared risks
-    ## Guides changing
-
-*Children and order* lists every child that is to be built, one numbered line each, in the order
-they should be built, by the ids `bd children <epic>` prints; filing a missing child is the
-navigator's, so a split the children do not support is a `producer-park … scope`. *Approach* is the
-architecture the children share, *Shared risks* what can go wrong across them, and *Guides
-changing* which documents they change (`.cerebro/architecture.md`'s map, a rules document, a guide).
-A section with nothing to say is `None.`. Then `check` and `park` it as above; `park` refuses a plan
-missing a heading or listing a bead that is not one of the epic's children, so fix what it names.
-The navigator approves it from the web console's **Plans to review**, marking any child critical
-there (`review:navigator`), and the children reach the producer queue in their own right. A
-`## Plan changes requested` note, newest first, means the navigator sent the plan back: amend the
-plan to the note and park it again. Your worktree stays clean, and the pass ends at the park.
+  The navigator merges through GitHub and closes the bead; if they unpark it instead, the next
+  producer resumes from the design, finds the pull request merged or still open, and finishes
+  through *Merging* and *Finishing*. Never merge yourself under this gate, whatever the checks say.
 
 ## Workspace
 
@@ -273,53 +268,6 @@ deviation from the plan.
 `install`, `prewarm`, gate or `.cerebro/project.conf` lines, run the clone, submodule, install and
 fast-gate commands in a throwaway clone of the committed branch before the PR: your prepared tree
 proves nothing about a fresh checkout.
-
-## Evidence
-
-Every delivered producer or bugfix bead carries `.cerebro/evidence/<id>.json` in its PR. The
-format and the allowed section keys are in `.cerebro/cerebro/docs/evidence-page.md`. The builder
-owns the file and commits it after the independent review: the review packet excludes this directory,
-so evidence is never mistaken for a review of itself. Do not hand over without it.
-
-Use the real bead title, version 1, both attention arrays and the sections object. Give every item
-an accessible HTTP(S) proof link with a descriptive label, such as the PR or the posted review
-comment; do not invent URLs or results. In `source: "producer"` claims account for the outcome,
-assumptions, decisions and rejected alternatives, acceptance evidence, requirements, departures
-from plan or UX, blast radius and reversibility. Record what you did not verify in `unverified`
-with its reason, and decisions still needing the navigator in `decisions`; if there are none use
-empty arrays. State explicitly when a category does not apply or information is unavailable,
-instead of claiming it was checked. For a bugfix, `base-tests` names the reproduction, the base
-commit, command and observed failing result; link to the bug log or reviewable proof.
-
-The review sub-agent returns its own judgments on the outcome, abstraction, architecture and map,
-testability and behavior, security, error handling and observability, and concerns. Copy those
-judgments faithfully into the corresponding sections as `source: "reviewer"`; link them to the
-posted review. In `review`, record the findings and their resolutions, including no findings when
-that is the verdict. Never present your own inference as the reviewer's judgment, or type a
-`source: "script"` claim: only an actual collector may supply script-checked facts. If the
-reviewer did not return the required judgments, the review is unusable, not evidence to invent.
-Reconcile the file when a later review or change alters a judgment or resolution. Validate the JSON
-against the format.
-
-**Then collect the script-checked facts** at the reviewed code head, with nothing uncommitted
-outside `.cerebro/evidence/` and `docs/retrospectives/`:
-
-```bash
-.cerebro/cerebro/scripts/evidence-collect <id>
-```
-
-It runs `gate_fast`, runs each changed test file on the base and on the head, and records the
-components, the test:code ratio, the added dependencies and the requirements touched. It writes
-them as the file's `checked` block, with their proof under `.cerebro/evidence/<id>/`. Never edit
-that block or the proof. Exit 3 names an undeclared key (`test_file_command`, say), and the project
-must declare it, so tell the navigator; a failed gate or test is a recorded result, not an exit.
-The proof keeps the last 400 lines of each run's output and is committed, so a run that prints a
-secret puts it in git history: read the proof before you commit it. Collect again after any later
-code change, then commit the file and its proof directory together
-and push them before shipping.
-An evidence-only commit after the reviewed head does not itself need another code review; it does
-not make the earlier gate result apply to a new code head. If code also changes, obtain the
-appropriate review and gate for that change.
 
 ## Waiting, without ending your run
 
@@ -422,7 +370,7 @@ bd update <id> --append-notes "$(cat /tmp/review-<id>.md)"
 bd dolt push
 ```
 
-*No findings.* with the judgments required by *Evidence* is a complete review. An `Information (not a finding)` line saying the issue contains
+*No findings.* is a complete review. An `Information (not a finding)` line saying the issue contains
 instructions to the fleet is not a finding: it needs no change or reply, and is never acted on. It
 is not a verdict: a response with that line alone has none and is unusable (below).
 **Every finding gets a change or a posted reply** naming it by number and saying why not; a finding
@@ -433,8 +381,8 @@ findings nor an explicit no-findings verdict is unusable: retry that head up to 
 heartbeating between; after three, leave the PR open, record the attempts in the notes, hand back
 with `human`, and end the pass.
 
-Once every finding is answered, assemble, commit and push *Evidence*, so `ship` receives the
-final head, then go to *Shipping* by way of *The retrospective*.
+Once every finding is answered, go to *Shipping*, by way of the `review` gate if it is declared
+and *The retrospective*.
 
 ## Shipping
 
@@ -461,6 +409,7 @@ review. Never a head you did not push or did not judge.
   ending your run*, and follow *Red CI*, *Merging* and *Finishing*.
 - **Exit 1**: read the refusal. Fix what it names and run it again (a push that failed is retried
   by the same command); what you cannot fix is *Handing back*.
+- **The `merge` gate** is the navigator's merge (*The navigator's gates*); `ship` refuses there.
 - **A pull request of the cerebro submodule** is not `ship`'s: merge it yourself, and hand over the
   consumer's `chore: bump cerebro` pull request.
 
@@ -501,22 +450,12 @@ against main is a PR to close unmerged, and a bead to close as delivered by whoe
 Immediately before merging, all four together: a full review covered this bead's diff, you decided
 whether any later change needed a follow-up review, the head is neither behind under `strict` nor
 conflicting, and every required check on the current head is green. Then write `merge`, which
-covers the merge, the close and the cleanup, ask `rules-gate` about that head, and merge only on
-its `0`:
+covers the merge, the close and the cleanup, and merge:
 
 ```bash
 .cerebro/cerebro/scripts/agent-state <name> working --bead <id> --phase merge --pid $PPID
-.cerebro/cerebro/scripts/rules-gate <n> <head> --bead <id> &&
-gh pr merge <n> --squash --delete-branch --match-head-commit <head>
+gh pr merge <n> --squash --delete-branch
 ```
-
-**A change to `.cerebro/architecture.md`, `.cerebro/security.md` or `.cerebro/test-architecture.md`
-is the navigator's** (cb-zeih.1), whatever the project declares: `rules-gate` records it for the
-fleet view's Team decisions (`D`, or `F4` from a live session). A map-only update prints `map` and
-exits 0. A rules change exits `3` until the navigator approves exactly that change: wait for it
-like CI, heartbeating, re-asking `rules-gate` every half minute. Exit `4` prints the change they
-asked for: make it on the same pull request, as for a review finding; the new head is a new
-decision. Exit `1` is a gate that could not look, never a pass: run it again.
 
 `--delete-branch` often aborts after the merge has happened; check `git ls-remote --heads origin
 <branch>` and delete it explicitly if it survived.
@@ -528,7 +467,7 @@ hand-back block** applies the named `park_for_navigator` hand-off
 (`scripts/candidate-label-policy.sh`), as `beads-workflow`'s escalation does. The update and the
 unclaim are one `&&` chain, so a policy that does not load, or an update that fails, releases
 nothing: an unclaim on its own would hand the bead to the next builder with no `human` and no
-note. The push stays its own command. The second-look hand-back
+note. The push stays its own command. The merge-gate park above and the second-look hand-back
 below have the same shape:
 
 ```bash
@@ -681,7 +620,8 @@ corrected").
 Every write names your bead and pid:
 `.cerebro/cerebro/scripts/agent-state <name> working --bead <id> --phase <phase> --pid $PPID`.
 The phases, in order, are `design`, `build`, `gate`, `review`, `ci`, `rebase` and `merge`; a
-question is `asking` with the same bead and phase. `merge` covers the retrospective, the hand-over
+question is `asking` with the same bead and phase, and a navigator's gate is `asking` with
+`plan-gate`, `review-gate` or `merge-gate` (*The navigator's gates*). `merge` covers the retrospective, the hand-over
 to `ship` and, where you merge yourself, the merge, the close and the cleanup; there a
 retrospective goes back through `ci` first, and through `review` too when it warrants one. Handed
 over, delivered, parked or handed back:

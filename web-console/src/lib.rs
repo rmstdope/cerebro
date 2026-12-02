@@ -1,5 +1,4 @@
 pub mod time;
-mod plans;
 
 use std::{
     collections::{BTreeSet, VecDeque},
@@ -191,11 +190,6 @@ impl ReadOnlyService {
             .route("/api/time", get(time_report))
             .route("/api/beads/{id}", get(bead_record))
             .route("/api/beads/{id}/priority", post(bead_priority))
-            .route("/api/plans", get(plans::list))
-            .route("/api/plans/{id}", get(plans::plan))
-            .route("/api/plans/{id}/critical", post(plans::critical))
-            .route("/api/plans/{id}/approve", post(plans::approve))
-            .route("/api/plans/{id}/send-back", post(plans::send_back))
             .route("/api/agents/{name}/{action}", post(agent_action))
             .route("/api/sessions/{name}", get(session_output))
             .route(

@@ -31,13 +31,8 @@ Nothing merges red. Before delivery, a producer obtains and addresses one indepe
 of the complete diff and bead. If its changes are substantial enough to make another review useful,
 the producer chooses the right follow-up scope and obtains it; minor, self-contained answers need
 not create a review loop. Unresolved findings, a red or missing check, or a reviewer that cannot
-produce a usable result go to the navigator. This repository declares its review preferences in
-`.cerebro/project.conf`; a plan due a review there is parked for the navigator's approval
-(`scripts/plan-review`), and where `impl_review` says the navigator must review a bead, `ship` holds
-the reviewed head for them (`impl:review`) and merges only the head they approved in the fleet view's
-*Needs your review* (`scripts/impl-review`). Where it covers epics, an epic whose pieces have all
-closed waits open (`epic:review`) until the navigator approves its rolled-up evidence
-(`scripts/epic-review`).
+produce a usable result go to the navigator. This repository declares no `navigator_gates`, so its
+producers decide the plan, obtain the review and merge on their own.
 
 ## Work tracking
 
@@ -201,12 +196,6 @@ The crate is a pure core over a small impure edge, so the tests exercise the cor
   `partition_beads`.
 - `sweeps.rs`, `give.rs` — pure decisions: what the four sweeps find (held to
   `tests/lib/sweep-findings.json`) and the `a` key's agent list. `probe.rs` is test support.
-- `team_decisions.rs` — the Team decisions queue derived from `rules-gate`'s records and the
-  navigator's decisions, and the screen's keys.
-- `review.rs` — *Needs your review* (cb-zeih.6): which beads `ship` holds for the navigator, the
-  agreed words and the send-back comment editor.
-- `plan_review.rs` — the plan review page (cb-zeih.7): its states, keys, dialogs and amendment
-  editor, and every word it shows; `lifecycle::decide_plan` writes its decision.
 - `app.rs` — display state, pane sizes, the resize decision, the per-pane cadences and workers.
 - `ui.rs` — pure over `App` plus an injected clock; widths are terminal cells, never bytes.
 - `lifecycle.rs`, `triggers.rs`, `supervisor.rs` — what to do about a row, when to start one, and
@@ -234,8 +223,7 @@ Rules a change must keep:
 - **Only a supervising view writes anything**: session starts and ends, the triage and sweep
   lines, the worktree tidies, the ship sweep, the logs, and the hosted sessions' output logs under
   `.cerebro/state/sessions/` (read by `cerebro-web`). Board writes (`x`, the priority keys, `a`) are the navigator's own
-  act, run on the one write worker in the order pressed, and are deliberately outside the lease;
-  so is a decision in Team decisions, appended to `.cerebro/state/rule-decisions.jsonl`.
+  act, run on the one write worker in the order pressed, and are deliberately outside the lease.
 - `ui::draw` reads no file, runs no program and asks no clock, so a `TestBackend` case is an
   assertion about the screen and not about the machine.
 - A decision that also has a bash implementation is held to a shared table under `tests/lib/`
@@ -297,23 +285,6 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/sweep-paused.sh`, `sweep-verdicts.sh`, `sweep-epics.sh`, `sweep-assignees.sh` — what
   the fleet view's Sweeps section finds, each held to `tests/lib/sweep-findings.json`;
   `scripts/verifier-epic-candidates` — when an epic family is Psylocke's to sweep.
-- `scripts/rules-gate` — which documents are the project's rules (`architecture.md`, `security.md`,
-  `test-architecture.md`, whatever the project declares), whether a pull request's change to them
-  is a map update or a rules change, and whether the navigator approved exactly that change. Every
-  fleet-controlled merge asks it: `ship`, `dependabot-sweep`, a builder's own merge and Sage's.
-- `scripts/plan-review` — whether a builder's plan waits for the navigator (`check`), the park
-  (`park`), and the navigator's approval of exactly the wording shown, amended or not (`approve`,
-  run by the fleet view's plan review page). It is also the one parser of an epic's overview plan
-  and its decisions (`epics`, `epic`, `critical`, `send-back`, `approve --hash`), which the web
-  console's Plans to review serves (cb-zeih.8); `scripts/assignable-beads` offers the epic for that
-  plan and holds its children until it is approved.
-- `scripts/impl-review` — the navigator's approval or send-back of the implementation `ship` holds
-  for them, saved only at the head they saw; `scripts/evidence-page --at <head> --since <approved>`
-  serves the evidence they read it from.
-- `scripts/epic-evidence` — an epic's rolled-up evidence and its version (cb-zeih.9);
-  `scripts/epic-review` — the navigator's approval (closing the epic) or send-back (reopening the
-  chosen pieces through `reopen-failed`) of it, saved only at the version they saw;
-  `scripts/epic-review-page` serves the page they decide on, and is the one caller of both.
 - `scripts/ship` — a reviewed pull request from a builder's hand-over to merged and closed, or back
   on the board, and a UX agent's drawing from `ux-deliver`'s hand-over to merged and `ux:agreed`;
   `scripts/pr-ship.sh` — what a pull request's checks say, and a merge believed only when GitHub
@@ -333,8 +304,7 @@ Each of these answers one question in one place. Add a caller, never a second co
   `verifier-pass-epic-family`, `ship` (those four through `scripts/epic-family.sh`),
   `sweep-epics.sh` and the fleet view's `model.rs` all answer.
 - `scripts/close-parents` — a closed bead's parents closed where no member is left open; its walk,
-  in `scripts/epic-family.sh`, is the one `ship` takes too, and labels an epic `epic:review`
-  instead of closing it where `review-needed epic` says the navigator reviews it.
+  in `scripts/epic-family.sh`, is the one `ship` takes too.
 - `scripts/worktree-safety.sh` — whether a worktree can go without losing anything.
 - `scripts/session-marker.sh` — the marker sentence; `scripts/marker-readers` checks every
   reader subscribes to `tests/lib/session-args.cases`.

@@ -603,17 +603,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &App, now: DateTime<Utc>) {
         );
         return;
     }
-    if let Some(review) = &app.plan_review {
-        draw_plan_review(frame, area, review);
-        return;
-    }
-    if app.decisions.open {
-        let header = Rect { height: 1, ..area };
-        let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
-        frame.render_widget(Paragraph::new(decisions_header(app, header.width)), header);
-        draw_decisions(frame, body, app, now);
-        return;
-    }
     let current_fleet_lines = displayed_fleet_document(app, now, fleet_width(area));
     let (header, fleet_rect, work_rect, session_rect) =
         split(area, current_fleet_lines.len(), work_content_lines(app, now, area), app.panes);
@@ -1114,11 +1103,6 @@ fn hint_clauses(app: &App) -> Vec<HintClause> {
         clauses.push(HintClause { text: "a give", rank: HintRank::Optional });
     }
     clauses.push(HintClause { text: "h health", rank: HintRank::Optional });
-    // cb-zeih.1: offered while something waits, beside the count it opens; on an ordinary day it
-    // costs the header nothing.
-    if decisions_count(app).is_some() {
-        clauses.push(HintClause { text: "D open decisions", rank: HintRank::Cursor });
-    }
     // cb-bch.1, at the same `Optional` rank as `h health` above and for the same reason: the
     // ordinary hundred-column screen has about one cell of slack, so an unconditional clause at
     // any higher rank drops a whole tier of hints the navigator asked by name to keep. It is
@@ -1166,7 +1150,7 @@ fn header_line(app: &App, width: u16) -> Line<'static> {
     if app.session_has_keyboard() {
         let name = app.selected.clone().unwrap_or_else(|| "The session".to_string());
         return Line::from(Span::raw(format!(
-            "{name} has the keyboard | F1 Fleet, F2 Work, F3 Session, F4 Team decisions"
+            "{name} has the keyboard | F1 Fleet, F2 Work, F3 Session"
         )));
     }
     let mut spans = header_state_spans(app);
@@ -1190,11 +1174,6 @@ fn header_line(app: &App, width: u16) -> Line<'static> {
 /// uses, rather than through a second sum that would drift from it.
 fn header_state_spans(app: &App) -> Vec<Span<'static>> {
     let mut spans = vec![Span::raw(supervision_title(&app.supervision))];
-    // The persistent count beside the queue (cb-zeih.1): there while anything waits, never an
-    // interruption.
-    if let Some(count) = decisions_count(app) {
-        spans.push(Span::styled(format!(" | Team decisions · {count}"), Style::default().fg(GOLD)));
-    }
     // A notice takes the place `refreshing...` or a failure would have had: it is transient, gone
     // on the next keystroke, while a stale pane goes on saying so in its own title anyway. The
     // quit refusal and the kill confirmation come first because both own the keyboard while they
@@ -1728,89 +1707,9 @@ fn work_document(app: &App, now: DateTime<Utc>, width: usize) -> Vec<Line<'stati
                 format!("  {}", truncate_cells(text, width.saturating_sub(2))),
                 health_tone_style(*tone),
             )),
-            app::WorkBodyLine::ReviewHeader { count } => Line::from(Span::styled(
-                match count {
-                    Some(count) => format!("{}  {count}", crate::review::SECTION),
-                    None => crate::review::SECTION.to_string(),
-                },
-                Style::default().add_modifier(Modifier::BOLD),
-            )),
-            app::WorkBodyLine::ReviewLine { text, tone } => {
-                let (indent, style) = match tone {
-                    app::ReviewTone::Detail => (REVIEW_INDENT, Style::default()),
-                    app::ReviewTone::Dim => (REVIEW_INDENT, dim()),
-                    app::ReviewTone::Error => (REVIEW_INDENT, Style::default().fg(RED)),
-                    app::ReviewTone::Good => (REVIEW_INDENT, Style::default().fg(GREEN)),
-                    app::ReviewTone::Keys => (REVIEW_INDENT, Style::default().fg(GOLD)),
-                    app::ReviewTone::Comment => (COMMENT_INDENT, Style::default()),
-                };
-                let room = width.saturating_sub(indent.len());
-                // The comment keeps its END in view, where the cursor is, and so does the version
-                // line, whose new version is its last word; anything else keeps its start.
-                let text = if matches!(tone, app::ReviewTone::Comment | app::ReviewTone::Detail) {
-                    tail_cells(text, room)
-                } else {
-                    truncate_cells(text, room)
-                };
-                Line::from(vec![Span::raw(indent), Span::styled(text, style)])
-            }
-            app::WorkBodyLine::ReviewActions { open_new, approve, send_back } => {
-                let room = width.saturating_sub(REVIEW_INDENT.len());
-                Line::from(vec![
-                    Span::raw(REVIEW_INDENT),
-                    Span::styled(review_actions(*open_new, *approve, *send_back, room), Style::default().fg(GOLD)),
-                ])
-            }
         });
     }
     lines
-}
-
-/// Where a review's own lines start: under its row's title rather than its id.
-const REVIEW_INDENT: &str = "    ";
-/// The comment being written, one step further in than the line that names it.
-const COMMENT_INDENT: &str = "      ";
-
-/// The selected review's keys in ROOM cells: the agreed words where they fit, then shorter
-/// spellings of the same keys, so a narrow pane shortens the hint and never drops a key.
-fn review_actions(open_new: bool, approve: bool, send_back: bool, room: usize) -> String {
-    use crate::review::{APPROVE, OPEN, OPEN_NEW, SEND_BACK};
-    let tiers: [[(&str, bool); 3]; 3] = [
-        [(if open_new { OPEN_NEW } else { OPEN }, true), (APPROVE, approve), (SEND_BACK, send_back)],
-        [(if open_new { "o new evidence" } else { "o evidence" }, true), (APPROVE, approve), ("r back", send_back)],
-        [("o", true), ("v", approve), ("r", send_back)],
-    ];
-    let mut last = String::new();
-    for (index, tier) in tiers.iter().enumerate() {
-        let gap = if index == 0 { "   " } else { " \u{b7} " };
-        let words: Vec<&str> = tier.iter().filter(|(_, shown)| *shown).map(|(word, _)| *word).collect();
-        last = words.join(gap);
-        if last.width() <= room {
-            return last;
-        }
-    }
-    truncate_cells(&last, room)
-}
-
-/// TEXT's last cells, at most ROOM of them, with an ellipsis where its start was cut.
-fn tail_cells(text: &str, room: usize) -> String {
-    if text.width() <= room {
-        return text.to_string();
-    }
-    if room == 0 {
-        return String::new();
-    }
-    let mut kept: Vec<char> = Vec::new();
-    let mut used = 1;
-    for c in text.chars().rev() {
-        let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
-        if used + w > room {
-            break;
-        }
-        used += w;
-        kept.push(c);
-    }
-    std::iter::once('\u{2026}').chain(kept.into_iter().rev()).collect()
 }
 
 /// The colour one Health tone reads in. `model.rs` owns the words; this owns the colour.
@@ -2388,514 +2287,6 @@ fn state_spans(
     spans
 }
 
-// --- Team decisions (cb-zeih.1) ---
-
-/// Below this width the list and one change are never side by side: one opens at a time.
-const DECISIONS_SIDE_BY_SIDE: u16 = 100;
-
-/// The count the header carries beside the queue, while there is one to carry.
-fn decisions_count(app: &App) -> Option<usize> {
-    app.rule_queue.content.value().map(|queue| queue.count()).filter(|count| *count > 0)
-}
-
-fn clock_minutes(at: DateTime<Utc>) -> String {
-    at.format("%H:%M").to_string()
-}
-
-/// When a decision was made: its time on the day it was made, else its date.
-fn decided_when(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    if at.date_naive() == now.date_naive() {
-        clock_minutes(at)
-    } else {
-        at.format("%Y-%m-%d").to_string()
-    }
-}
-
-fn change_line(change: &crate::team_decisions::Change) -> String {
-    let lines = if change.lines == 1 { "1 line".to_string() } else { format!("{} lines", change.lines) };
-    if change.bead.is_empty() {
-        format!("#{} · {lines}", change.pr)
-    } else {
-        format!("#{} · {} · {lines}", change.pr, change.bead)
-    }
-}
-
-fn outcome(record: &crate::team_decisions::DecisionRecord, now: DateTime<Utc>) -> String {
-    use crate::team_decisions::Verdict;
-    let word = match record.verdict {
-        Verdict::Approved => "Approved",
-        Verdict::Requested(_) => "Change requested",
-        Verdict::Seen => "Shared",
-    };
-    format!("{word} · {}", decided_when(record.at, now))
-}
-
-fn decisions_header(app: &App, width: u16) -> Line<'static> {
-    use crate::team_decisions::ViewFocus;
-    let view = &app.decisions;
-    let esc = if view.from_session && view.focus == ViewFocus::List {
-        "Esc return to the live session"
-    } else {
-        "Esc back"
-    };
-    let decidable = matches!(app.rule_queue.content, PaneContent::Fresh { .. })
-        && view.decidable(app.rule_queue.content.value().unwrap_or(&Default::default()));
-    let keys: Vec<&str> = match view.focus {
-        ViewFocus::List => vec!["↑ ↓ choose", "Enter open", "v View all decisions", "g Try again", esc],
-        ViewFocus::History => vec!["↑ ↓ choose", "Enter open", esc],
-        ViewFocus::Detail if decidable => {
-            vec!["↑ ↓ scroll", "a Approve rules", "c Ask for a change", esc]
-        }
-        ViewFocus::Detail => vec!["↑ ↓ scroll", esc],
-        ViewFocus::Request => vec!["Enter Send request", "Esc Cancel"],
-    };
-    let mut spans = vec![Span::styled(
-        format!("Team decisions · {}", app.rule_queue.content.value().map_or(0, |q| q.count())),
-        Style::default().add_modifier(Modifier::BOLD),
-    )];
-    let used: usize = spans.iter().map(|span| span.content.width()).sum();
-    let mut hints = String::new();
-    for key in keys {
-        let clause = format!("{HINT_SEPARATOR}{key}");
-        if used + hints.width() + clause.width() > width as usize {
-            break;
-        }
-        hints.push_str(&clause);
-    }
-    spans.push(Span::styled(hints, dim()));
-    Line::from(spans)
-}
-
-fn bold_line(text: &str) -> Line<'static> {
-    Line::from(Span::styled(text.to_string(), Style::default().add_modifier(Modifier::BOLD)))
-}
-
-/// The list side: the waiting changes in their two groups, the recent outcomes, and every state
-/// the read can be in. Loading and a failed first read are never drawn as an empty queue.
-fn decisions_list_lines(app: &App, now: DateTime<Utc>) -> Vec<Line<'static>> {
-    use crate::team_decisions::{label, ViewFocus};
-    let view = &app.decisions;
-    let mut lines = Vec::new();
-    if let Some(notice) = view.notice.filter(|_| view.focus != ViewFocus::Request) {
-        let color = if notice == crate::team_decisions::Notice::SendFailed { RED } else { GREEN };
-        lines.push(Line::from(Span::styled(notice.text().to_string(), Style::default().fg(color))));
-        lines.push(Line::default());
-    }
-    let queue = match &app.rule_queue.content {
-        PaneContent::Loading => {
-            lines.push(Line::from(Span::styled("Loading changes…".to_string(), dim())));
-            return lines;
-        }
-        PaneContent::Unavailable { .. } => {
-            lines.push(Line::from(Span::styled("Couldn't load changes.".to_string(), Style::default().fg(RED))));
-            lines.push(Line::from(Span::styled("Try again".to_string(), Style::default().fg(BLUE))));
-            return lines;
-        }
-        PaneContent::Stale { value, read_at, .. } => {
-            lines.push(Line::from(Span::styled(
-                format!(
-                    "Couldn't refresh these changes. Showing the last saved list from {}. Try again.",
-                    clock_minutes(*read_at)
-                ),
-                Style::default().fg(GOLD),
-            )));
-            lines.push(Line::default());
-            value
-        }
-        PaneContent::Fresh { value, .. } => value,
-    };
-    if view.focus == ViewFocus::History {
-        lines.push(bold_line("View all decisions"));
-        if queue.decided.is_empty() {
-            lines.push(Line::from(Span::styled("No decisions yet.".to_string(), dim())));
-        }
-        let selected = view.history_selected_in(queue).map(|d| d.change.fingerprint.clone());
-        for decided in &queue.decided {
-            let mark = if Some(&decided.change.fingerprint) == selected.as_ref() { "› " } else { "  " };
-            lines.push(Line::from(vec![
-                Span::raw(format!("{mark}{}  #{}  ", label(&decided.change), decided.change.pr)),
-                Span::styled(outcome(&decided.record, now), dim()),
-            ]));
-        }
-        lines.push(Line::default());
-        lines.push(Line::from(Span::styled(
-            "Past decisions stay available after new changes arrive or the page is reopened.".to_string(),
-            dim(),
-        )));
-        return lines;
-    }
-    lines.push(bold_line("Changes that need your attention"));
-    if queue.count() == 0 {
-        lines.push(Line::from("No changes need your decision."));
-    }
-    let selected = view.selected_in(queue).map(|c| c.fingerprint.clone());
-    for (title, group, status) in [
-        ("Rules needing your decision", &queue.rules, "Rule change · waiting for your decision"),
-        ("Map updates", &queue.maps, "Map update · visible to the team"),
-    ] {
-        if group.is_empty() {
-            continue;
-        }
-        lines.push(Line::default());
-        lines.push(bold_line(title));
-        for change in group {
-            let chosen = Some(&change.fingerprint) == selected.as_ref();
-            let style = if chosen { Style::default().fg(BLUE).add_modifier(Modifier::BOLD) } else { Style::default() };
-            lines.push(Line::from(Span::styled(
-                format!("{}{}", if chosen { "› " } else { "  " }, label(change)),
-                style,
-            )));
-            lines.push(Line::from(Span::styled(format!("    {}", change_line(change)), dim())));
-            lines.push(Line::from(Span::styled(format!("    {status}"), dim())));
-        }
-    }
-    if !queue.decided.is_empty() {
-        lines.push(Line::default());
-        lines.push(bold_line("Recently decided"));
-        for decided in queue.recent() {
-            lines.push(Line::from(vec![
-                Span::raw(format!("  {}  #{}  ", label(&decided.change), decided.change.pr)),
-                Span::styled(outcome(&decided.record, now), dim()),
-            ]));
-        }
-        lines.push(Line::from(Span::styled("View all decisions (v)".to_string(), Style::default().fg(BLUE))));
-    }
-    lines
-}
-
-/// One change: what it is, every changed line, and - while it waits and the list is fresh - the
-/// two decisions, or the note box.
-fn decisions_detail_lines(app: &App, now: DateTime<Utc>) -> Vec<Line<'static>> {
-    use crate::team_decisions::{label, ChangeKind, Notice, Shown, ViewFocus};
-    let view = &app.decisions;
-    let empty = Default::default();
-    let queue = app.rule_queue.content.value().unwrap_or(&empty);
-    let Some(shown) = view.shown(queue) else {
-        return vec![Line::from(Span::styled("Enter open".to_string(), dim()))];
-    };
-    let change = shown.change();
-    let mut lines = vec![bold_line(&label(change)), Line::from(Span::styled(change_line(change), dim()))];
-    lines.push(Line::from(Span::styled(
-        match shown {
-            Shown::Waiting(c) if c.kind == ChangeKind::Rules => "Rule change · waiting for your decision".to_string(),
-            Shown::Waiting(_) => "Map update · visible to the team".to_string(),
-            Shown::Decided(decided) => outcome(&decided.record, now),
-        },
-        dim(),
-    )));
-    if let Shown::Decided(crate::team_decisions::Decided {
-        record: crate::team_decisions::DecisionRecord {
-            verdict: crate::team_decisions::Verdict::Requested(reason), ..
-        },
-        ..
-    }) = shown
-    {
-        lines.push(Line::from(format!("“{reason}”")));
-    }
-    lines.push(Line::default());
-    lines.push(bold_line("What changed"));
-    for line in change.diff.lines() {
-        let style = match line.chars().next() {
-            Some('+') if !line.starts_with("+++") => Style::default().fg(GREEN),
-            Some('-') if !line.starts_with("---") => Style::default().fg(RED),
-            _ => dim(),
-        };
-        lines.push(Line::from(Span::styled(line.to_string(), style)));
-    }
-    if !matches!(shown, Shown::Waiting(c) if c.kind == ChangeKind::Rules) {
-        return lines;
-    }
-    lines.push(Line::default());
-    lines.push(Line::from("Your decision applies to this exact change. New edits need a new decision."));
-    if !matches!(app.rule_queue.content, PaneContent::Fresh { .. }) {
-        lines.push(Line::from(Span::styled(
-            "Decisions are unavailable until the list refreshes.".to_string(),
-            Style::default().fg(GOLD),
-        )));
-        return lines;
-    }
-    if view.focus != ViewFocus::Request {
-        lines.push(Line::from(vec![
-            Span::styled("[a] Approve rules".to_string(), Style::default().fg(BLUE)),
-            Span::raw("   "),
-            Span::styled("[c] Ask for a change".to_string(), Style::default().fg(BLUE)),
-        ]));
-        return lines;
-    }
-    lines.push(Line::default());
-    lines.push(bold_line("What should change?"));
-    lines.push(if view.draft.is_empty() {
-        Line::from(Span::styled("> Describe what needs to change".to_string(), dim()))
-    } else {
-        Line::from(format!("> {}", view.draft))
-    });
-    let failed = view.notice == Some(Notice::SendFailed);
-    if failed {
-        lines.push(Line::from(Span::styled(Notice::SendFailed.text().to_string(), Style::default().fg(RED))));
-    }
-    lines.push(Line::from(vec![
-        Span::styled(
-            if failed { "[Enter] Try again" } else { "[Enter] Send request" }.to_string(),
-            Style::default().fg(BLUE),
-        ),
-        Span::raw("   "),
-        Span::styled("[Esc] Cancel".to_string(), Style::default().fg(BLUE)),
-    ]));
-    lines
-}
-
-/// The plan review page's regions (cb-zeih.7): the heading, the bordered document, the lines
-/// said above the actions, and the action bar, which stays on the last row however long the plan.
-struct PlanRects {
-    header: Rect,
-    document: Rect,
-    banner: Rect,
-    actions: Rect,
-}
-
-fn plan_rects(area: Rect, review: &crate::plan_review::PlanReview) -> PlanRects {
-    let banner_lines = 2 * u16::from(review.changed) + u16::from(review.error.is_some());
-    let header = Rect { height: area.height.min(1), ..area };
-    let actions = Rect { y: area.bottom().saturating_sub(1), height: area.height.min(1), ..area };
-    let middle = area.height.saturating_sub(2);
-    let banner_height = banner_lines.min(middle);
-    let document = Rect { y: area.y + 1, height: middle - banner_height, ..area };
-    let banner = Rect { y: document.bottom(), height: banner_height, ..area };
-    PlanRects { header, document, banner, actions }
-}
-
-/// The document's own lines at WIDTH cells: the plan as written, wrapped and never rewritten, or
-/// the state's two sentences.
-fn plan_document_lines(review: &crate::plan_review::PlanReview, width: usize) -> Vec<Line<'static>> {
-    use crate::plan_review::{self as plan, PlanBody};
-    let state = |title: &str, body: &str| {
-        vec![
-            Line::from(Span::styled(title.to_string(), Style::default().add_modifier(Modifier::BOLD))),
-            Line::from(""),
-            Line::from(Span::styled(body.to_string(), dim())),
-        ]
-    };
-    match &review.body {
-        PlanBody::Loading => state(plan::LOADING_TITLE, plan::LOADING_BODY),
-        PlanBody::Empty => state(plan::EMPTY_TITLE, plan::EMPTY_BODY),
-        PlanBody::Failed => state(plan::FAILED_TITLE, plan::FAILED_BODY),
-        PlanBody::Ready(text) => text
-            .split('\n')
-            .flat_map(|line| {
-                let heading = line.starts_with('#');
-                crate::app::wrap_cells(line, width).into_iter().map(move |row| {
-                    if heading {
-                        Line::from(Span::styled(row, Style::default().add_modifier(Modifier::BOLD)))
-                    } else {
-                        Line::from(row)
-                    }
-                })
-            })
-            .collect(),
-    }
-}
-
-/// The open plan's document height and viewport, from the frame just drawn, for
-/// `PlanReview::note_geometry`. `None` with no page open.
-pub fn plan_review_metrics(app: &App, area: Rect) -> Option<(usize, usize)> {
-    let review = app.plan_review.as_ref()?;
-    let inner = plan_rects(area, review).document.inner(ratatui::layout::Margin::new(1, 1));
-    let lines = plan_document_lines(review, usize::from(inner.width)).len();
-    Some((lines, usize::from(inner.height)))
-}
-
-fn draw_plan_review(frame: &mut Frame<'_>, area: Rect, review: &crate::plan_review::PlanReview) {
-    use crate::plan_review::{self as plan, EditorFocus, PageFocus, PlanBody};
-    let rects = plan_rects(area, review);
-    let mut heading = vec![Span::styled(
-        plan::HEADING.to_string(),
-        Style::default().add_modifier(Modifier::BOLD),
-    )];
-    heading.push(Span::styled(format!("  {} · {}", review.id, review.title), dim()));
-    frame.render_widget(Paragraph::new(Line::from(heading)), rects.header);
-
-    let block = |title: &str, focused: bool| {
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(if focused { BorderType::Thick } else { BorderType::Plain })
-            .border_style(if focused { Style::default().fg(BLUE) } else { dim() })
-            .title(Line::from(Span::styled(format!(" {title} "), plain_title_style(focused))))
-    };
-    let button = |label: &str, focused: bool| {
-        let style = if focused {
-            Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD)
-        } else {
-            Style::default().fg(BLUE)
-        };
-        Span::styled(format!(" {label} "), style)
-    };
-    let bar = |spans: Vec<Span<'static>>| {
-        let mut line = Vec::new();
-        for (n, span) in spans.into_iter().enumerate() {
-            if n > 0 {
-                line.push(Span::raw("  "));
-            }
-            line.push(span);
-        }
-        let paragraph = Paragraph::new(Line::from(line));
-        if review.saving { paragraph.style(dim()) } else { paragraph }
-    };
-
-    if let Some(editor) = &review.editor {
-        let inner = rects.document.inner(ratatui::layout::Margin::new(1, 1));
-        let (rows, (row, col)) =
-            plan::editor_rows(&editor.text, editor.cursor, usize::from(inner.width));
-        let skip = row.saturating_sub(usize::from(inner.height).saturating_sub(1));
-        let typing = editor.focus == EditorFocus::Text && review.dialog.is_none();
-        let lines: Vec<Line<'static>> = rows
-            .into_iter()
-            .enumerate()
-            .skip(skip)
-            .take(usize::from(inner.height))
-            .map(|(n, text)| {
-                if !(typing && n == row) {
-                    return Line::from(text);
-                }
-                // The cursor is a reversed cell, drawn rather than placed, so the frame stays pure.
-                let split = text.char_indices().scan(0usize, |cells, (i, ch)| {
-                    let at = *cells;
-                    *cells += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-                    Some((i, at))
-                }).find(|(_, at)| *at >= col).map_or(text.len(), |(i, _)| i);
-                let (before, rest) = text.split_at(split);
-                let mut chars = rest.chars();
-                let under = chars.next().map_or(" ".to_string(), String::from);
-                Line::from(vec![
-                    Span::raw(before.to_string()),
-                    Span::styled(under, Style::default().add_modifier(Modifier::REVERSED)),
-                    Span::raw(chars.as_str().to_string()),
-                ])
-            })
-            .collect();
-        frame.render_widget(
-            Paragraph::new(lines).block(block(plan::AMEND_TITLE, typing)),
-            rects.document,
-        );
-        frame.render_widget(
-            bar(vec![
-                button(plan::CANCEL, editor.focus == EditorFocus::Cancel),
-                button(plan::SAVE_AMENDMENT, editor.focus == EditorFocus::Save),
-            ]),
-            rects.actions,
-        );
-    } else {
-        let inner_width = rects.document.width.saturating_sub(2);
-        let lines = plan_document_lines(review, usize::from(inner_width));
-        let scroll = review.scroll.min(usize::from(u16::MAX)) as u16;
-        frame.render_widget(
-            Paragraph::new(lines)
-                .scroll((scroll, 0))
-                .block(block(&review.title, review.focus == PageFocus::Document)),
-            rects.document,
-        );
-        let label = |control: PageFocus| match control {
-            PageFocus::Approve => plan::ACTION_APPROVE,
-            PageFocus::Amend => plan::ACTION_AMEND,
-            PageFocus::Reload => plan::RELOAD_PLAN,
-            PageFocus::TryAgain => plan::ACTION_RETRY,
-            PageFocus::Return if review.changed || review.body == PlanBody::Empty => {
-                plan::RETURN_TO_LIST
-            }
-            PageFocus::Return | PageFocus::Document => plan::ACTION_RETURN,
-        };
-        let spans = review
-            .controls()
-            .into_iter()
-            .map(|control| button(label(control), review.focus == control))
-            .collect();
-        frame.render_widget(bar(spans), rects.actions);
-    }
-
-    let mut said = Vec::new();
-    if review.changed {
-        said.push(Line::from(Span::styled(
-            plan::CHANGED_TITLE.to_string(),
-            Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
-        )));
-        said.push(Line::from(Span::styled(plan::CHANGED_BODY.to_string(), Style::default().fg(GOLD))));
-    }
-    if let Some(error) = &review.error {
-        said.push(Line::from(Span::styled(
-            format!("{}: {error}", plan::SAVE_FAILED),
-            Style::default().fg(RED),
-        )));
-    }
-    frame.render_widget(Paragraph::new(said), rects.banner);
-
-    if let Some(dialog) = review.dialog {
-        let (title, body, keep, act, acting) = match dialog {
-            plan::Dialog::Approve { confirm } => {
-                (plan::CONFIRM_TITLE, plan::CONFIRM_BODY, plan::KEEP_REVIEWING, plan::APPROVE_PLAN, confirm)
-            }
-            plan::Dialog::Leave { discard } => {
-                (plan::LEAVE_TITLE, plan::LEAVE_BODY, plan::KEEP_EDITING, plan::DISCARD_CHANGES, discard)
-            }
-        };
-        let width = area.width.saturating_sub(4).min(60);
-        let height = area.height.min(7);
-        let rect = Rect {
-            x: area.x + (area.width - width) / 2,
-            y: area.y + (area.height - height) / 2,
-            width,
-            height,
-        };
-        let lines = vec![
-            Line::from(Span::styled(title.to_string(), Style::default().add_modifier(Modifier::BOLD))),
-            Line::from(""),
-            Line::from(body.to_string()),
-            Line::from(""),
-            Line::from(vec![button(keep, !acting), Span::raw("  "), button(act, acting)]),
-        ];
-        frame.render_widget(ratatui::widgets::Clear, rect);
-        frame.render_widget(
-            Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }).block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Thick)
-                    .border_style(Style::default().fg(BLUE)),
-            ),
-            rect,
-        );
-    }
-}
-
-fn draw_decisions(frame: &mut Frame<'_>, body: Rect, app: &App, now: DateTime<Utc>) {
-    use crate::team_decisions::ViewFocus;
-    use ratatui::widgets::Wrap;
-    let view = &app.decisions;
-    let detail_open = matches!(view.focus, ViewFocus::Detail | ViewFocus::Request);
-    let title = |text: &str, focused: bool| {
-        Line::from(Span::styled(format!(" {text} "), plain_title_style(focused)))
-    };
-    let block = |text: &str, focused: bool| {
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(if focused { BorderType::Thick } else { BorderType::Plain })
-            .border_style(if focused { Style::default().fg(BLUE) } else { dim() })
-            .title(title(text, focused))
-    };
-    let list = Paragraph::new(decisions_list_lines(app, now))
-        .wrap(Wrap { trim: false })
-        .block(block("Team decisions", !detail_open));
-    let detail = Paragraph::new(decisions_detail_lines(app, now))
-        .wrap(Wrap { trim: false })
-        .scroll((view.detail_scroll.min(u16::MAX as usize) as u16, 0))
-        .block(block("Change", detail_open));
-    if body.width < DECISIONS_SIDE_BY_SIDE {
-        frame.render_widget(if detail_open { detail } else { list }, body);
-        return;
-    }
-    let [left, right] =
-        Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)]).areas(body);
-    frame.render_widget(list, left);
-    frame.render_widget(detail, right);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2964,116 +2355,6 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw(frame, app, now())).unwrap();
         terminal.backend().buffer().clone()
-    }
-
-    fn plan_page(body: crate::plan_review::PlanBody) -> App {
-        let mut review = crate::plan_review::PlanReview::open("cb-wait", "Plan approvals");
-        review.body = body;
-        let mut app = App::default();
-        app.plan_review = Some(review);
-        app
-    }
-
-    fn ready_page(text: &str) -> App {
-        plan_page(crate::plan_review::PlanBody::Ready(text.into()))
-    }
-
-    fn page_key(app: &mut App, code: crossterm::event::KeyCode) {
-        app.plan_review.as_mut().unwrap().on_key(crossterm::event::KeyEvent::from(code));
-    }
-
-    #[test]
-    fn the_plan_page_shows_the_whole_plan_as_written_under_its_heading() {
-        let plan = "## Context\nWhy it exists.\n\n## Increments\n1. First, with a `test`.";
-        let screen = lines(&render(&ready_page(plan), 80, 20)).join("\n");
-        assert!(screen.lines().next().unwrap().starts_with("Plan review  cb-wait · Plan approvals"));
-        for line in plan.lines().filter(|l| !l.is_empty()) {
-            assert!(screen.contains(line), "{line:?} drawn as written:\n{screen}");
-        }
-        let actions = screen.lines().last().unwrap();
-        for word in ["A Approve", "M Amend", "Esc Return to work list"] {
-            assert!(actions.contains(word), "{word:?} in the action bar: {actions:?}");
-        }
-        assert!(!screen.contains("Fleet"), "the page is the whole screen");
-    }
-
-    #[test]
-    fn a_long_plan_scrolls_while_its_actions_stay_on_the_last_row() {
-        let plan: String = (1..=60).map(|n| format!("line {n}\n")).collect();
-        let mut app = ready_page(plan.trim_end());
-        let area = Rect::new(0, 0, 60, 16);
-        let (content, viewport) = plan_review_metrics(&app, area).unwrap();
-        assert_eq!((content, viewport), (60, 12));
-        page_key(&mut app, crossterm::event::KeyCode::End);
-        app.plan_review.as_mut().unwrap().note_geometry(content, viewport);
-        let screen = lines(&render(&app, 60, 16));
-        assert!(screen.join("\n").contains("line 60"), "scrolled to the end");
-        assert!(!screen.join("\n").contains("line 48 "), "and the top scrolled away");
-        assert!(screen[15].contains("A Approve"), "the actions are still the last row");
-    }
-
-    #[test]
-    fn each_state_says_its_own_words_and_offers_its_own_actions() {
-        use crate::plan_review::PlanBody;
-        let cases = [
-            (PlanBody::Loading, ["Loading plan…", "The plan will appear here when it is ready."], "Esc Return to work list"),
-            (PlanBody::Empty, ["No plan to review yet", "Your work is still here. Return to the work list and check again later."], "Return to work list"),
-            (PlanBody::Failed, ["Couldn't open this plan", "Your work is still here. Try again, or return to the work list."], "R Try again"),
-        ];
-        for (body, words, action) in cases {
-            let screen = lines(&render(&plan_page(body.clone()), 100, 14));
-            let text = screen.join("\n");
-            for word in words {
-                assert!(text.contains(word), "{body:?}: {word:?}\n{text}");
-            }
-            assert!(screen[13].contains(action), "{body:?}: {action:?} in {:?}", screen[13]);
-            assert!(!screen[13].contains("A Approve"), "{body:?} cannot be approved");
-        }
-    }
-
-    #[test]
-    fn a_changed_plan_says_so_and_offers_only_reload_and_return() {
-        let mut app = ready_page("plan");
-        app.plan_review.as_mut().unwrap().on_recheck(Ok(Some("other".into())));
-        let screen = lines(&render(&app, 80, 14));
-        let text = screen.join("\n");
-        assert!(text.contains("This plan changed while you were reading."));
-        assert!(text.contains("Reload it before approving or amending."));
-        assert!(screen[13].contains("Reload plan") && screen[13].contains("Return to work list"));
-        assert!(!screen[13].contains("A Approve") && !screen[13].contains("M Amend"));
-    }
-
-    #[test]
-    fn the_approval_confirmation_and_a_failed_save_are_drawn_over_the_page() {
-        let mut app = ready_page("plan");
-        page_key(&mut app, crossterm::event::KeyCode::Char('a'));
-        let text = lines(&render(&app, 80, 20)).join("\n");
-        for word in ["Approve this plan?", "Whoever builds it can begin with these details.", "Keep reviewing", "Approve plan"] {
-            assert!(text.contains(word), "{word:?}\n{text}");
-        }
-        page_key(&mut app, crossterm::event::KeyCode::Esc);
-        app.plan_review.as_mut().unwrap().error = Some("bd refused".into());
-        let text = lines(&render(&app, 80, 20)).join("\n");
-        assert!(text.contains("Couldn't save the plan decision: bd refused"));
-        assert!(!text.contains("Approve this plan?"), "Esc closed the confirmation");
-    }
-
-    #[test]
-    fn the_amendment_is_edited_in_place_and_leaving_with_edits_asks_first() {
-        use crossterm::event::KeyCode;
-        let mut app = ready_page("## Context\nWhy.");
-        page_key(&mut app, KeyCode::Char('m'));
-        page_key(&mut app, KeyCode::Char('X'));
-        let screen = lines(&render(&app, 60, 12));
-        let text = screen.join("\n");
-        assert!(text.contains("Amend plan"));
-        assert!(text.contains("X## Context"), "the typed text is there:\n{text}");
-        assert!(screen[11].contains("Cancel") && screen[11].contains("Save amendment"));
-        page_key(&mut app, KeyCode::Esc);
-        let text = lines(&render(&app, 60, 12)).join("\n");
-        for word in ["Leave without saving?", "Your changes will be lost.", "Keep editing", "Discard changes"] {
-            assert!(text.contains(word), "{word:?}\n{text}");
-        }
     }
 
     fn mouse_press(column: u16, row: u16) -> MouseEvent {
@@ -3646,194 +2927,6 @@ mod tests {
     }
 
 
-    // --- Team decisions (cb-zeih.1) ---
-
-    fn rule(fingerprint: &str, kind: &str, pr: u64, minute: i64, diff: &str) -> crate::team_decisions::Change {
-        let mut change = crate::team_decisions::parse_change(&format!(
-            r#"{{"fingerprint":"{fingerprint}","kind":"{kind}","pr":{pr},"head":"h","bead":"cb-x","files":["{}"],"diff":"","lines":1,"at":"2026-01-01T10:00:00Z"}}"#,
-            if kind == "map" { ".cerebro/architecture.md" } else { ".cerebro/security.md" }
-        ))
-        .unwrap();
-        change.diff = diff.to_string();
-        change.at = at(minute * 60);
-        change
-    }
-
-    fn decisions_app(
-        changes: Vec<crate::team_decisions::Change>,
-        decisions: &[crate::team_decisions::DecisionRecord],
-    ) -> App {
-        let mut app = populated();
-        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
-        app.finish_decisions_refresh(Ok(crate::team_decisions::derive(changes, decisions)), at(600));
-        app
-    }
-
-    fn opened(mut app: App) -> App {
-        app.decisions.open(false);
-        app
-    }
-
-    fn screen(app: &App, width: u16) -> String {
-        lines(&render(app, width, 30)).join("\n")
-    }
-
-    #[test]
-    fn the_header_counts_what_waits_and_offers_d() {
-        let app = decisions_app(vec![rule("a", "rules", 1, 1, "+x"), rule("b", "map", 2, 2, "+y")], &[]);
-        let rendered = lines(&render(&app, 200, 20));
-        assert!(rendered[0].contains("Team decisions · 2"), "{:?}", rendered[0]);
-        assert!(rendered[0].contains("D open decisions"), "{:?}", rendered[0]);
-        let quiet = decisions_app(vec![], &[]);
-        assert!(!lines(&render(&quiet, 200, 20))[0].contains("Team decisions ·"));
-    }
-
-    #[test]
-    fn the_queue_puts_rules_before_map_updates_newest_first() {
-        let app = opened(decisions_app(
-            vec![
-                rule("m", "map", 1, 9, "+m"),
-                rule("old", "rules", 2, 1, "+o"),
-                rule("new", "rules", 3, 5, "+n"),
-            ],
-            &[],
-        ));
-        let text = screen(&app, 120);
-        for words in [
-            "Team decisions · 3",
-            "Changes that need your attention",
-            "Rule change · waiting for your decision",
-            "Map update · visible to the team",
-            "↑ ↓ choose",
-            "Enter open",
-            "Esc back",
-        ] {
-            assert!(text.contains(words), "{words}: {text}");
-        }
-        let at = |w: &str| text.find(w).unwrap_or_else(|| panic!("{w}: {text}"));
-        assert!(at("Rules needing your decision") < at("#3"));
-        assert!(at("#3") < at("#2"), "newest rules change first");
-        assert!(at("#2") < at("Map updates"));
-        assert!(at("Map updates") < at("#1"));
-    }
-
-    #[test]
-    fn a_rule_change_shows_every_changed_line_and_the_two_decisions() {
-        let diff: String = (0..40).map(|i| format!("+line {i}\n")).collect();
-        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, &diff)], &[]));
-        app.decisions.on_key(
-            crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter),
-            &app.rule_queue.content.clone(),
-        );
-        let text = screen(&app, 120);
-        for words in [
-            "What changed",
-            "+line 0",
-            "Approve rules",
-            "Ask for a change",
-            "Esc back",
-        ] {
-            assert!(text.contains(words), "{words}: {text}");
-        }
-        // Scrolled to the end, the last line and the exact-change sentence are there too.
-        app.decisions.detail_scroll = 40;
-        let text = screen(&app, 240);
-        assert!(text.contains("+line 39"), "{text}");
-        assert!(text.contains("Your decision applies to this exact change. New edits need a new decision."), "{text}");
-    }
-
-    #[test]
-    fn asking_for_a_change_shows_the_note_box() {
-        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, "+x")], &[]));
-        let content = app.rule_queue.content.clone();
-        for code in [crossterm::event::KeyCode::Enter, crossterm::event::KeyCode::Char('c')] {
-            app.decisions.on_key(crossterm::event::KeyEvent::from(code), &content);
-        }
-        let text = screen(&app, 200);
-        for words in ["What should change?", "Describe what needs to change", "Send request", "Cancel"] {
-            assert!(text.contains(words), "{words}: {text}");
-        }
-        app.decisions.notice = Some(crate::team_decisions::Notice::SendFailed);
-        app.decisions.draft = "tighten it".into();
-        let text = screen(&app, 240);
-        assert!(text.contains("Couldn't send your request. Nothing has changed. Try again."), "{text}");
-        assert!(text.contains("tighten it"), "{text}");
-        assert!(text.contains("Try again"), "{text}");
-    }
-
-    #[test]
-    fn the_empty_queue_shows_recent_outcomes_and_the_way_to_the_rest() {
-        use crate::team_decisions::{DecisionRecord, Verdict};
-        let decided = DecisionRecord { at: at(700), fingerprint: "a".into(), verdict: Verdict::Approved };
-        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, "+x")], &[decided]));
-        app.decisions.notice = Some(crate::team_decisions::Notice::Approved);
-        let text = screen(&app, 200);
-        for words in [
-            "Rules approved. This change can move ahead.",
-            "No changes need your decision.",
-            "Recently decided",
-            "Approved · ",
-            "View all decisions",
-        ] {
-            assert!(text.contains(words), "{words}: {text}");
-        }
-        app.decisions.focus = crate::team_decisions::ViewFocus::History;
-        let text = screen(&app, 240);
-        assert!(text.contains("Past decisions stay available after new changes arrive or the page is reopened."), "{text}");
-        assert!(text.contains("Security rules"), "{text}");
-    }
-
-    #[test]
-    fn loading_and_failure_are_never_an_empty_queue() {
-        let mut app = opened(populated());
-        let text = screen(&app, 120);
-        assert!(text.contains("Loading changes…"), "{text}");
-        assert!(!text.contains("No changes need your decision."), "{text}");
-
-        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
-        app.finish_decisions_refresh(Err(bd_failure()), at(600));
-        let text = screen(&app, 120);
-        assert!(text.contains("Couldn't load changes."), "{text}");
-        assert!(text.contains("Try again"), "{text}");
-        assert!(!text.contains("No changes need your decision."), "{text}");
-    }
-
-    #[test]
-    fn a_failed_refresh_keeps_the_saved_list_and_holds_decisions() {
-        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, "+x")], &[]));
-        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
-        app.finish_decisions_refresh(Err(bd_failure()), at(900));
-        let content = app.rule_queue.content.clone();
-        app.decisions.on_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter), &content);
-        let text = screen(&app, 240);
-        let saved = clock_minutes(at(600));
-        assert!(
-            text.contains(&format!("Couldn't refresh these changes. Showing the last saved list from {saved}. Try again.")),
-            "{text}"
-        );
-        assert!(text.contains("Decisions are unavailable until the list refreshes."), "{text}");
-        assert!(text.contains("#1"), "{text}");
-    }
-
-    #[test]
-    fn a_narrow_screen_shows_one_change_at_a_time() {
-        let mut app = opened(decisions_app(vec![rule("a", "rules", 1, 1, "+x")], &[]));
-        let content = app.rule_queue.content.clone();
-        app.decisions.on_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter), &content);
-        let narrow = screen(&app, 80);
-        assert!(narrow.contains("What changed"), "{narrow}");
-        assert!(!narrow.contains("Rules needing your decision"), "{narrow}");
-        let wide = screen(&app, 120);
-        assert!(wide.contains("What changed") && wide.contains("Rules needing your decision"), "{wide}");
-    }
-
-    #[test]
-    fn opened_from_a_live_session_esc_says_where_it_goes() {
-        let mut app = opened(decisions_app(vec![], &[]));
-        app.decisions.from_session = true;
-        assert!(screen(&app, 120).contains("Esc return to the live session"));
-    }
-
     #[test]
     fn a_focused_live_session_replaces_the_header() {
         let mut app = supervising();
@@ -3843,7 +2936,7 @@ mod tests {
         let rendered = lines(&render(&app, 120, 20));
         assert_eq!(
             rendered[0],
-            "Xavier has the keyboard | F1 Fleet, F2 Work, F3 Session, F4 Team decisions"
+            "Xavier has the keyboard | F1 Fleet, F2 Work, F3 Session"
         );
 
         // Unfocused, the ordinary header is back untouched - ownership span, hints and all.
@@ -5586,7 +4679,7 @@ mod tests {
         // The Session pane gets the same cue from the same helper, at no extra cost.
         let mut app = App::with_supervision(SupervisionMode::Supervising);
         app.finish_refresh(Ok(vec![row("Storm", "producer", RowState::Idle)]), at(0));
-        let rendered = body(&render(&app, 99, 14));
+        let rendered = body(&render(&app, 99, 12));
         assert!(
             rendered.iter().any(|line| line.contains("Rows 1–2 of 4")),
             "the session body carries its own range cue: {rendered:?}"
@@ -5718,7 +4811,6 @@ mod tests {
 
         // The order work moves in, read backwards - and the Work pane is below the Fleet one.
         let order = [
-            "Needs your review  0",
             "Claimed 1",
             "Planned, unclaimed 0",
             "Being planned 2",
@@ -5746,8 +4838,8 @@ mod tests {
         );
         assert_eq!(rendered[index_of(&rendered, "Being planned 2") - 1], "");
 
-        // The pane title carries no aggregate count: every header already has one.
-        assert_eq!(rendered[index_of(&rendered, "Needs your review  0") - 1], "Work");
+        // The pane title carries no aggregate count: all six headers already have one.
+        assert_eq!(rendered[index_of(&rendered, "Claimed 1") - 1], "Work");
     }
 
     #[test]
@@ -5829,38 +4921,6 @@ mod tests {
     }
 
     #[test]
-    fn a_review_row_keeps_its_actions_at_every_width() {
-        let mut review = bead("cb-1", Some(2), &"Approve the long implementation ".repeat(3));
-        review.status = "in_progress".into();
-        review.labels = vec!["shipping".into(), "impl:review".into()];
-        review.metadata = serde_json::json!({
-            "ship_head": "b2c3d4e5f60718293a4b5c6d7e8f901234567890",
-            "impl_approved": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
-            "impl_evidence": "yes",
-        });
-        let mut app = work_app(WorkBuckets { reviews: vec![review], ..WorkBuckets::default() });
-        app.work_cursor = Some(crate::app::WorkCursor::Bead("cb-1".into()));
-
-        let wide = body(&render(&app, 99, 60));
-        assert_eq!(wide[index_of(&wide, "Needs your review")], "Needs your review  1");
-        assert!(line_with(&wide, "Changed since approval")
-            .ends_with("Changed since approval of a1b2c3d — review b2c3d4e"));
-        assert_eq!(
-            line_with(&wide, "v approve").trim(),
-            "o open new evidence   v approve   r send back"
-        );
-
-        // Narrow: the title is cut, the actions shorten, and none of them is hidden.
-        let narrow = body(&render(&app, 44, 60));
-        let row = line_with(&narrow, "cb-1");
-        assert!(row.contains('…') && row.ends_with("changed") && row.width() <= 42, "{row:?}");
-        assert_eq!(line_with(&narrow, "a1b2c3d").trim(), "… approval of a1b2c3d — review b2c3d4e");
-        assert_eq!(line_with(&narrow, "v approve").trim(), "o new evidence · v approve · r back");
-        let tiny = body(&render(&app, 40, 60));
-        assert!(tiny.iter().any(|line| line.trim() == "o · v · r"), "{tiny:?}");
-    }
-
-    #[test]
     fn work_rows_truncate_only_titles() {
         let app = work_app(WorkBuckets {
             unplanned: vec![
@@ -5870,7 +4930,7 @@ mod tests {
             ],
             ..WorkBuckets::default()
         });
-        let rendered = body(&render(&app, 60, 46));
+        let rendered = body(&render(&app, 60, 40));
         let inner = 60 - 2;
 
         let long = line_with(&rendered, "cb-001");
@@ -5973,9 +5033,7 @@ mod tests {
             index_of(&rendered, "Loading work...") > index_of(&rendered, "Loading fleet..."),
             "{rendered:?}"
         );
-        // The reviews open the pane (cb-zeih.6), loading on their own line.
-        assert_eq!(rendered[index_of(&rendered, "Needs your review") - 1], "Work");
-        assert_eq!(rendered[index_of(&rendered, "Needs your review") + 1], "    Loading reviews...");
+        assert_eq!(rendered[index_of(&rendered, "Loading work...") - 1], "Work");
         assert!(!rendered[0].contains("refreshing..."), "nothing is in flight yet");
     }
 
@@ -6037,7 +5095,7 @@ mod tests {
                 .collect(),
             ..WorkBuckets::default()
         });
-        let rendered = body(&render(&app, 44, 66));
+        let rendered = body(&render(&app, 44, 60));
 
         assert!(line_with(&rendered, "Unplanned").contains("Unplanned 31"));
         assert_eq!(rendered[index_of(&rendered, "Unplanned 31") + 9], "  +23 more");
@@ -6155,7 +5213,7 @@ mod tests {
         app.finish_refresh(Ok(vec![working("Xavier", "planner", "plan", "cb-kcs")]), at(86_400 + 6));
         let rendered = body(&render(&app, 100, 30));
         assert!(line_with(&rendered, "Fleet 1").contains("Fleet 1"));
-        assert_eq!(rendered[index_of(&rendered, "Needs your review  0") - 1], "Work");
+        assert_eq!(rendered[index_of(&rendered, "Claimed 0") - 1], "Work");
     }
 
     #[test]

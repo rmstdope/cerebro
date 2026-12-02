@@ -54,13 +54,12 @@ case "$sub" in
     done
     jq --arg status "$status" '[ .[] | select($status == "" or .status == $status) ]' "$board" ;;
   ready)
-    with=(); without=(); unassigned=false; no_type=""
+    with=(); without=(); unassigned=false
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --label) with+=("$2"); shift 2 ;;
         --exclude-label) without+=("$2"); shift 2 ;;
-        --exclude-type) no_type="$2"; shift 2 ;;
-        -n) shift 2 ;;
+        --exclude-type|-n) shift 2 ;;
         --unassigned) unassigned=true; shift ;;
         *) shift ;;
       esac
@@ -68,8 +67,8 @@ case "$sub" in
     json_list() { printf '%s\n' "$@" | jq -R . | jq -s 'map(select(. != ""))'; }
     jq --argjson with "$(json_list ${with[@]+"${with[@]}"})" \
        --argjson without "$(json_list ${without[@]+"${without[@]}"})" \
-       --argjson unassigned "$unassigned" --arg no_type "$no_type" '
-      [ .[] | select(.status == "open" and .issue_type != $no_type)
+       --argjson unassigned "$unassigned" '
+      [ .[] | select(.status == "open")
         | (.labels // []) as $ls
         | select(all($with[]; . as $l | $ls | index($l)))
         | select(any($without[]; . as $l | $ls | index($l)) | not)
@@ -86,8 +85,7 @@ case "$sub" in
         --priority=*) filter="$filter | .priority = ${1#--priority=}"; shift ;;
         --if-assignee) if_assignee="$2"; guarded=true; shift 2 ;;
         --if-status) if_status="$2"; shift 2 ;;
-        --set-metadata) filter="$filter | .metadata[\"${2%%=*}\"] = \"${2#*=}\""; shift 2 ;;
-        --append-notes) shift 2 ;;
+        --append-notes|--set-metadata) shift 2 ;;
         *) shift ;;
       esac
     done
@@ -330,53 +328,6 @@ for case in 'task|["ux:agreed","planned"]|producer' 'task|["ux:none","planned"]|
 done
 pass "hand_to_ship, return_from_ship, park_from_ship: no queue while shipping, then the builder's or the navigator's"
 
-# --- the navigator's implementation review: nobody's while waiting; sent back, the builder's --------
-
-has_impl_review() { jq -e '.[0].labels | index("impl:review") != null' "$stub/board.json" >/dev/null; }
-for case in 'task|["ux:agreed","planned"]|producer' 'bug|["bugfix"]|bugfixer'; do
-  IFS='|' read -r type labels queue <<<"$case"
-  board='[{"id":"cb-x","status":"in_progress","assignee":"Storm","priority":1,"issue_type":"'"$type"'","labels":'"$labels"'}]'
-  with_board "$board"
-  apply_route cb-x hand_to_ship --assignee ship --if-assignee Storm
-  apply_route cb-x await_impl_review --if-assignee ship
-  has_impl_review || fail "await_impl_review added no impl:review label"
-  got="$(offered_by cb-x)"
-  [[ -z "$got" ]] || fail "a $type waiting on the navigator's review is offered by [$got]; it is ship's"
-  apply_route cb-x approve_impl --if-assignee ship
-  ! has_impl_review || fail "approve_impl left impl:review on"
-  jq -e '.[0].labels | index("shipping")' "$stub/board.json" >/dev/null || fail "approve_impl took the bead off shipping"
-
-  with_board "$board"
-  apply_route cb-x hand_to_ship --assignee ship --if-assignee Storm
-  apply_route cb-x await_impl_review --if-assignee ship
-  apply_route cb-x send_back_impl --if-assignee ship
-  bd_env bd unclaim cb-x --if-assignee ship || fail "the send-back's guarded unclaim refused ship's claim"
-  got="$(offered_by cb-x)"
-  [[ "$got" == "$queue" ]] || fail "a $type the navigator sends back is offered by [$got], not by the $queue queue alone"
-  ! has_impl_review || fail "send_back_impl left impl:review on"
-
-  for transition in return_from_ship park_from_ship; do
-    with_board "$board"
-    apply_route cb-x hand_to_ship --assignee ship --if-assignee Storm
-    apply_route cb-x await_impl_review --if-assignee ship
-    apply_route cb-x "$transition" --if-assignee ship
-    ! has_impl_review || fail "$transition left impl:review on a $type"
-  done
-done
-pass "await_impl_review, approve_impl, send_back_impl: ship's while waiting, the builder's when sent back"
-
-# --- the navigator's epic review (cb-zeih.9): the label that holds an epic open ---------------------
-
-has_epic_review() { jq -e '.[0].labels | index("epic:review") != null' "$stub/board.json" >/dev/null; }
-for transition in approve_epic send_back_epic; do
-  with_board '[{"id":"cb-e","status":"open","priority":1,"issue_type":"epic","labels":["ux:agreed","planned"]}]'
-  apply_route cb-e await_epic_review
-  has_epic_review || fail "await_epic_review added no epic:review label"
-  apply_route cb-e "$transition"
-  ! has_epic_review || fail "$transition left epic:review on"
-done
-pass "await_epic_review puts epic:review on; approve_epic and send_back_epic take it off"
-
 # --- a drawing on its way to main: nobody's until merged, then the producer's (cb-8pdv) -------------
 
 drawing_label=mockup:shipping
@@ -418,53 +369,6 @@ for transition in park_for_ui_decision send_to_ux revise_plan agree_experience; 
   ! has_label "$drawing_label" || fail "$transition left a pending drawing on the bead"
 done
 pass "a newer UX decision cancels a pending drawing"
-
-# --- a plan waiting on the navigator: in no queue; approved, its builder's (cb-zeih.7) --------------
-
-for case in 'task|["ux:agreed","planned"]|producer' 'task|["ux:none","planned"]|producer' 'bug|["bugfix"]|bugfixer'; do
-  IFS='|' read -r type labels queue <<<"$case"
-  with_board '[{"id":"cb-x","status":"in_progress","assignee":"Storm","priority":1,"issue_type":"'"$type"'","labels":'"$labels"'}]'
-  apply_route cb-x await_plan_review --if-assignee Storm
-  bd_env bd unclaim cb-x --if-assignee Storm || fail "the plan park's guarded unclaim refused its own claim"
-  got="$(offered_by cb-x)"
-  [[ -z "$got" ]] || fail "a $type whose plan waits on the navigator is offered by [$got]; it is the navigator's"
-  apply_route cb-x approve_plan
-  got="$(offered_by cb-x)"
-  [[ "$got" == "$queue" ]] || fail "a $type whose plan was approved is offered by [$got], not by the $queue queue alone"
-  has_label plan:approved && ! has_label plan:review || fail "approve_plan left $(jq -c '.[0].labels' "$stub/board.json")"
-  apply_route cb-x await_plan_review
-  ! has_label plan:approved || fail "a plan parked again kept an approval of an older plan"
-done
-pass "await_plan_review and approve_plan: the navigator's, then the builder's alone"
-
-for transition in send_to_ux revise_plan; do
-  with_board '[{"id":"cb-x","status":"open","assignee":"","priority":1,"issue_type":"task","labels":["ux:agreed","planned","plan:approved"]}]'
-  apply_route cb-x "$transition"
-  ! has_label plan:approved || fail "$transition back to UX kept the approval of a plan UX is about to change"
-  got="$(offered_by cb-x)"
-  [[ "$got" == "ux" ]] || fail "a $transition of an approved plan is offered by [$got], not by the UX queue alone"
-done
-pass "a bead sent back to UX loses its plan approval"
-
-# --- an epic's plan (cb-zeih.8): parked, the navigator's; sent back, a producer's; approved, its
-# children's ------------------------------------------------------------------------------------------
-
-printf 'plan_review epics\n' > "$consumer/.cerebro/project.conf"
-with_board '[{"id":"cb-e","status":"in_progress","assignee":"Storm","priority":1,"issue_type":"epic","labels":["planned"]},
-             {"id":"cb-e.1","status":"open","assignee":"","priority":1,"issue_type":"task","parent":"cb-e","labels":["ux:agreed"]}]'
-apply_route cb-e await_plan_review --if-assignee Storm
-bd_env bd unclaim cb-e --if-assignee Storm || fail "the epic plan park's guarded unclaim refused its own claim"
-[[ -z "$(offered_by cb-e)" && -z "$(offered_by cb-e.1)" ]] \
-  || fail "a parked epic plan or its child is offered by [$(offered_by cb-e)] [$(offered_by cb-e.1)]"
-apply_route cb-e request_plan_changes
-[[ "$(offered_by cb-e)" == producer ]] || fail "an epic plan sent back is offered by [$(offered_by cb-e)], not by the producer queue alone"
-[[ -z "$(offered_by cb-e.1)" ]] || fail "a child of an epic sent back is offered by [$(offered_by cb-e.1)]"
-apply_route cb-e await_plan_review
-apply_route cb-e approve_plan --set-metadata plan_approved=abc
-[[ -z "$(offered_by cb-e)" ]] || fail "an approved epic plan is offered by [$(offered_by cb-e)]"
-[[ "$(offered_by cb-e.1)" == producer ]] || fail "a child of an approved epic plan is offered by [$(offered_by cb-e.1)], not by the producer queue alone"
-rm -f "$consumer/.cerebro/project.conf"
-pass "await_plan_review, request_plan_changes and approve_plan on an epic: navigator's, producer's, then its children's"
 
 # --- several transitions in one call: every one's flags; one unknown name refuses them all ----------
 

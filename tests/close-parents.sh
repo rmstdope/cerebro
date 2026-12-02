@@ -26,12 +26,6 @@ case "$sub" in
   children)
     [[ -e "$STUB_DIR/children-fails" ]] && { echo "bd: database is locked" >&2; exit 1; }
     jq --arg id "$1" '[ .[] | select(.parent == $id) ]' "$board" ;;
-  update)
-    id="$1"; shift
-    [[ "$*" == *"--add-label epic:review"* ]] || { echo "close-parents stub: unexpected bd update $*" >&2; exit 1; }
-    [[ -e "$STUB_DIR/update-fails" ]] && { echo "bd: update refused" >&2; exit 1; }
-    jq --arg id "$id" 'map(if .id == $id then .labels = ((.labels // []) + ["epic:review"] | unique) else . end)' "$board" > "$board.tmp"
-    mv "$board.tmp" "$board" ;;
   close)
     [[ -e "$STUB_DIR/close-fails" ]] && { echo "bd: close refused" >&2; exit 1; }
     printf '%s|%s\n' "$1" "$3" >> "$STUB_DIR/closed"
@@ -42,8 +36,7 @@ esac
 STUB
 chmod +x "$stub/bd"
 
-consumer="$(consumer_new repo --link close-parents consumer-root root-hints.sh epic-family.sh \
-  review-needed project-conf candidate-label-policy.sh)"
+consumer="$(consumer_new repo --link close-parents consumer-root root-hints.sh epic-family.sh)"
 
 # A bead closed under a feature under an epic; an open event under each is no member of a family.
 family() {
@@ -94,27 +87,6 @@ for fault in children close; do
   [ "$status" -eq 1 ] && [ -z "$(closed)" ] && [ -n "$err" ] || fail "a failed bd $fault: exit $status, $out / $err"
 done
 pass "exits 1, saying why, when the family cannot be read or a parent cannot be closed"
-
-# An epic waits on the navigator's review of its rolled-up evidence (cb-zeih.9) when impl_review
-# covers epics: labelled epic:review, left open, and the walk stops there. A feature still closes.
-printf 'impl_review critical\n' > "$consumer/.cerebro/project.conf"
-family; run cp-e.1.1 42
-[ "$status" -eq 0 ] && [ "$out" = $'closed cp-e.1\nreview cp-e' ] || fail "an epic under review: exit $status, $out / $err"
-[ "$(closed)" = "cp-e.1|All children closed; last was cp-e.1.1, delivered in PR #42" ] || fail "the epic was closed: $(closed)"
-jq -e '.[] | select(.id == "cp-e") | .status == "open" and (.labels | index("epic:review"))' "$stub/board.json" >/dev/null \
-  || fail "the epic is not open and labelled epic:review: $(cat "$stub/board.json")"
-pass "an epic due a review is labelled epic:review and left open; the walk stops there"
-
-family; : > "$stub/update-fails"; run cp-e.1.1
-[ "$status" -eq 1 ] && [ -n "$err" ] || fail "a failed label write: exit $status, $out"
-pass "exits 1 when the epic's review label cannot be written"
-
-printf 'impl_review sometimes\n' > "$consumer/.cerebro/project.conf"
-family; run cp-e.1.1
-[ "$status" -eq 1 ] && [ -z "$(closed)" ] && [ -n "$err" ] \
-  || fail "an unanswerable review question: exit $status, closed $(closed)"
-pass "a parent whose review question cannot be answered is neither closed nor labelled"
-rm -f "$consumer/.cerebro/project.conf"
 
 family
 for args in "" "cp-e.1.1 seven" "cp-e.1.1 42 more" "--help"; do

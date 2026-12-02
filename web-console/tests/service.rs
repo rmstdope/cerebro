@@ -229,7 +229,7 @@ async fn work_snapshot_is_available_through_a_read_request() {
             .to_vec(),
     )
     .unwrap();
-    assert!(body.starts_with(r#"{"state":"fresh","value":{"reviews":[],"claimed":[],"planned":[],"being_planned":[],"ux_agreed":[],"unplanned":[],"paused":[],"merged":[],"needs_navigator":[],"linked":[],"assignable":[],"bugfixable":[],"second_look":[],"second_look_beads":[],"candidates":{},"epics":{}},"updated_at":""#));
+    assert!(body.starts_with(r#"{"state":"fresh","value":{"claimed":[],"planned":[],"being_planned":[],"ux_agreed":[],"unplanned":[],"paused":[],"merged":[],"needs_navigator":[],"linked":[],"assignable":[],"bugfixable":[],"second_look":[],"second_look_beads":[],"candidates":{},"epics":{}},"updated_at":""#));
 
     commands.fail();
     let response = service
@@ -252,7 +252,7 @@ async fn work_snapshot_is_available_through_a_read_request() {
             .to_vec(),
     )
     .unwrap();
-    assert!(body.starts_with(r#"{"state":"stale","value":{"reviews":[],"claimed":[],"planned":[],"being_planned":[],"ux_agreed":[],"unplanned":[],"paused":[],"merged":[],"needs_navigator":[],"linked":[],"assignable":[],"bugfixable":[],"second_look":[],"second_look_beads":[],"candidates":{},"epics":{}},"error":"could not run "#));
+    assert!(body.starts_with(r#"{"state":"stale","value":{"claimed":[],"planned":[],"being_planned":[],"ux_agreed":[],"unplanned":[],"paused":[],"merged":[],"needs_navigator":[],"linked":[],"assignable":[],"bugfixable":[],"second_look":[],"second_look_beads":[],"candidates":{},"epics":{}},"error":"could not run "#));
 }
 
 #[tokio::test]

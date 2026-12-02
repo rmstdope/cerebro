@@ -150,7 +150,7 @@ closed on purpose), park the work (*When nobody answers*) with that reason.
 | commit, branch, pull request, worktree, the board | *nothing at all* — it is not mentioned |
 | label, field, status | filed / recorded |
 | the navigator | the team |
-| user | the brief's `audience_noun` |
+| user | what the project calls the people who use it (the brief's `audience_noun`) |
 
 The product's name is the brief's `project_name`.
 
@@ -224,7 +224,7 @@ Offer no choice of work. **Nothing is waiting** — say so and end the pass:
 ## Sketching the idea first
 
 The brief's `ux_sketches` line says whether sketches are on; without a brief,
-`project-conf ux_sketches` (absent means on). **Anything but `on` is off**, and then this section
+`project-conf ux_sketches on` (absent means on). **Anything but `on` is off**, and then this section
 does not apply — nor for work with nothing a person can see. With it on, the concept (layout, flow,
 what is on the screen) is agreed in rough sketches before any detailed drawing.
 
@@ -383,12 +383,13 @@ Bash timeout:
 bd dolt pull
 .cerebro/cerebro/scripts/ux-deliver <your-name> --bead <id> --acceptance <scratchpad>/<id>-record.md \
   --mockup <scratchpad>/<bead-id>-<name>-agreed.html=<id>-<name>.html \
-  --mockup <scratchpad>/<id>-prototype[-r<n>].html=<id>-prototype.html \
+  --mockup <scratchpad>/<id>-prototype.html=<id>-prototype.html \
   --mockup <scratchpad>/<id>-sketches-<round>.html=<id>-sketches.html
 ```
 
-One `--mockup` per kept page: add the states page; the prototype (its last revision) only when
-one was agreed; the sketches only when an idea was agreed in sketches. It commits from its own
+One `--mockup` per kept page: add the states page; the prototype only when one was agreed, with
+its last revision (`…-r2.html`) as the source; the sketches only when an idea was agreed in
+sketches. It commits from its own
 worktree (never `cd` into it), opens the `docs/`-only pull
 request and hands it to `scripts/ship`: **you wait on no checks**. After the merge the work is
 marked agreed (clearing `needs-ui-decision` and `plan:revise`). Its exit status:

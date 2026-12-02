@@ -10,6 +10,50 @@ and approach are the agents' to decide. You make every decision about what peopl
 about what gets built in which order: you rank the work, agree each user experience before it is
 built, and verify it once it has merged.
 
+## How you and the fleet work together
+
+A piece of work is a bead on the board, and it moves from one agent to the next. Yellow boxes are
+where you take part; blue are the board's queues; grey run without you. Anything an agent cannot
+settle alone is parked in *Waiting on you*, which the fleet view shows.
+
+<!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart. -->
+```mermaid
+flowchart TD
+    issues["GitHub issues"] --> moira["<b>Moira</b> · user feedback<br/><i>triages each issue with you</i>"]
+    you["<b>You</b><br/><i>ask for work</i>"] --> cerebro
+    forge["<b>Forge</b> · architect<br/><b>Sage</b> · QA<br/><i>agree requirements with you</i>"]
+
+    moira -- "files a bead" --> unranked
+    cerebro["<b>Cerebro</b> · orchestrator<br/><i>files it with you</i>"] -- "files a bead" --> unranked
+    forge -- "files a finding" --> unranked
+
+    unranked[("Unranked")] -- "<b>Cerebro</b> ranks it with you" --> ranked[("Ranked")]
+
+    ranked -- "a person will see it" --> ux["<b>UX agent</b><br/><i>agrees the drawings with you</i>"]
+    ranked -- "nothing to see" --> agreed
+    ranked -- "a bug" --> bishop["<b>Bishop</b> · bugfixer<br/>reproduces, fixes"]
+    ux -- "experience recorded" --> agreed[("UX-agreed")]
+    agreed --> producer["<b>Producer</b><br/>plans, tests, builds,<br/>has it reviewed<br/><i>optional gates with you:<br/>plan, review, merge</i>"]
+
+    producer -- "reviewed pull request" --> ship["<b>ship</b><br/>merges once green"]
+    bishop -- "reviewed pull request" --> ship
+    ship -- "merged and closed" --> psylocke["<b>Psylocke</b> · verifier<br/><i>you give the verdict</i>"]
+    psylocke -- "passed" --> verified(["Verified"])
+    psylocke -- "failed: the build" --> agreed
+    psylocke -- "failed: the experience" --> ux
+
+    ux & producer & bishop & ship -. "parked" .-> waiting[("Waiting on you")]
+
+    external["Outside pull request"] --> cypher["<b>Cypher</b> · reviewer<br/><i>recommends; you merge</i>"]
+
+    classDef withyou fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#1f2937
+    classDef queue fill:#e0e7ff,stroke:#4338ca,color:#1f2937
+    classDef machine fill:#f3f4f6,stroke:#6b7280,color:#1f2937
+    class you,waiting,moira,cerebro,forge,ux,psylocke,cypher,producer withyou
+    class unranked,ranked,agreed queue
+    class ship,bishop machine
+```
+
 ## Prerequisites
 
 The fleet is bash and Rust on top of programs it does not ship. Have these on `PATH`:

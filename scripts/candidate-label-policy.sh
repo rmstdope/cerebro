@@ -5,7 +5,7 @@
 # `assignable-beads`, `bugfix-candidates`, `second-look-beads`), `ship`, the fleet view's sweeps
 # (`sweep-paused.sh`, `sweep-verdicts.sh`), the scripts that write a route (`producer-park`,
 # `reopen-failed`, `verifier-pass-epic-family`, `ux-deliver`) and `dependabot-sweep`, which files
-# beads, and `impl-review`, the navigator's decision on an implementation; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
+# beads; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
 # verifier's verdict, Cerebro's unpark and send-back, the UX agent's park, `beads-workflow`'s
 # escalation); and by the agent snippets that file or list beads (Forge's board queries and filing,
 # Sage's filing, Moira's filing). The fleet view's Rust twins every `*_label` here with one const
@@ -31,14 +31,9 @@ stage_label="ux:agreed"
 skip_label="ux:none"
 # A producer's plan, added under its claim and kept on a bead it gives back as rework.
 plan_label="planned"
-# A builder's plan waiting for the navigator to approve or amend it (cb-zeih.7): in no fleet queue.
-plan_review_label="plan:review"
-# The navigator approved the plan; metadata `plan_approved` holds the hash of the wording approved,
-# so `scripts/plan-review check` lets the next builder build without asking again.
-plan_approved_label="plan:approved"
 # Every label that carries a bead past the UX stage. The UX queue refuses a bead with any of them,
-# a producer is offered one with the first two, and sending a bead back to UX removes them all.
-past_ux_labels=("$stage_label" "$skip_label" "$plan_label" "$plan_review_label" "$plan_approved_label")
+# a producer is offered one with the first two, and sending a bead back to UX removes all three.
+past_ux_labels=("$stage_label" "$skip_label" "$plan_label")
 
 # The experience is missing something only a designer may decide: the UX queue admits a failed bead
 # carrying it, `plan:revise` or `mockup:shipping`.
@@ -60,12 +55,6 @@ ship_label="shipping"
 # A UX agent's agreed drawing on its way to the default branch (cb-8pdv): open, held by `ship`, or
 # parked with the navigator. No stage label until it is merged, so no producer is offered it.
 drawing_label="mockup:shipping"
-# A shipping bead whose pull request waits on the navigator's implementation review (cb-zeih.6):
-# still `shipping` and held by `ship`, so nobody's queue; the fleet view lists it for a decision.
-impl_review_label="impl:review"
-# An epic whose children are all closed, waiting on the navigator's review of its rolled-up evidence
-# (cb-zeih.9): open, in nobody's queue, out of release; the fleet view lists it for a decision.
-epic_review_label="epic:review"
 
 # route_flags_for <transition>... - sets the array `route_flags` to the `bd update` flags of one or
 # more named hand-offs, in order (`route_flags_for unpark send_to_ux`). The flags are the whole label
@@ -86,7 +75,7 @@ epic_review_label="epic:review"
 #   park_for_navigator    to the navigator: the work itself is in question. `planned` off, `human` on;
 #                         unparked (`human` off) it goes back to a producer. `producer-park … scope`;
 #                         `beads-workflow`'s escalation and produce-bead's hand-back, by hand.
-#   park_for_merge        legacy hand-off for sessions started before the merge gate was retired:
+#   park_for_merge        to the navigator, at the `merge` gate: `human` on and nothing else, so the
 #                         plan stays and, unparked, a producer finishes it. produce-bead.
 #   hand_to_verifier      to the verifier: a producer found nothing left to build. `planned` off,
 #                         `second-look` on; a fresh verdict takes it back off. produce-bead.
@@ -104,32 +93,10 @@ epic_review_label="epic:review"
 #                         the UX queue. `ship --sweep`.
 #   hand_to_ship          from a builder to `scripts/ship`: `shipping` on and nothing else; the
 #                         caller reassigns the claim to `ship`. `ship <Name> <id> …`.
-#   return_from_ship      from `ship` back to a builder: `shipping` and `impl:review` off, so the
-#                         labels under it send a producer or the bugfixer to resume it. `ship --sweep`.
-#   park_from_ship        from `ship` to the navigator: `shipping` and `impl:review` off, `human` on,
-#                         the plan kept. `ship --sweep`.
-#   await_plan_review     from a builder to the navigator: its plan must be approved before it is
-#                         built (`plan_review`). `plan:review` on, an older approval off, `planned`
-#                         kept; the builder unclaims. `scripts/plan-review park`.
-#   approve_plan          the navigator's approval or amendment, from the fleet view: `plan:review`
-#                         off, `plan:approved` on, so it goes back to its builder's queue.
-#                         `scripts/plan-review approve`.
-#   await_impl_review     `ship` waits on the navigator's implementation review: `impl:review` on,
-#                         the bead still `ship`'s. `ship --sweep`.
-#   approve_impl          the navigator approved the reviewed head: `impl:review` off, so `ship`
-#                         merges it. `impl-review approve`.
-#   send_back_impl        the navigator sent the implementation back: `shipping` and `impl:review`
-#                         off, so a producer or the bugfixer resumes it; the caller unclaims `ship`.
-#                         `impl-review send-back`.
-#   request_plan_changes  the navigator's send-back of an epic's plan, with a required note (cb-zeih.8):
-#                         `plan:review` off and nothing else, so the unapproved epic is a producer's
-#                         again. `scripts/plan-review send-back`.
-#   await_epic_review     an epic's last child closed and `impl_review` covers epics: `epic:review` on,
-#                         the epic left open. `epic-family.sh`'s close walk.
-#   approve_epic          the navigator approved the epic's evidence: `epic:review` off; the caller
-#                         closes it. `epic-review approve`.
-#   send_back_epic        the navigator sent the epic's review back: `epic:review` off; the caller
-#                         reopens the pieces named. `epic-review send-back`.
+#   return_from_ship      from `ship` back to a builder: `shipping` off, so the labels under it send
+#                         a producer or the bugfixer to resume it. `ship --sweep`.
+#   park_from_ship        from `ship` to the navigator: `shipping` off, `human` on, the plan kept.
+#                         `ship --sweep`.
 #   unpark                the navigator's answer to any park: `human` and `pause:kept` off, nothing
 #                         else, so the labels the park left decide where it goes. Cerebro's unpark,
 #                         and before `send_to_ux` its send-back.
@@ -177,25 +144,10 @@ route_flags_for() {
         route_flags+=(--add-label "$human_label") ;;
       hand_to_ship)
         route_flags+=(--add-label "$ship_label") ;;
-      return_from_ship|send_back_impl)
-        route_flags+=(--remove-label "$ship_label" --remove-label "$impl_review_label") ;;
+      return_from_ship)
+        route_flags+=(--remove-label "$ship_label") ;;
       park_from_ship)
-        route_flags+=(--remove-label "$ship_label" --remove-label "$impl_review_label"
-                      --add-label "$human_label") ;;
-      await_plan_review)
-        route_flags+=(--add-label "$plan_review_label" --remove-label "$plan_approved_label") ;;
-      approve_plan)
-        route_flags+=(--remove-label "$plan_review_label" --add-label "$plan_approved_label") ;;
-      await_impl_review)
-        route_flags+=(--add-label "$impl_review_label") ;;
-      approve_impl)
-        route_flags+=(--remove-label "$impl_review_label") ;;
-      request_plan_changes)
-        route_flags+=(--remove-label "$plan_review_label") ;;
-      await_epic_review)
-        route_flags+=(--add-label "$epic_review_label") ;;
-      approve_epic|send_back_epic)
-        route_flags+=(--remove-label "$epic_review_label") ;;
+        route_flags+=(--remove-label "$ship_label" --add-label "$human_label") ;;
       unpark)
         route_flags+=(--remove-label "$human_label" --remove-label "$kept_pause_label") ;;
       *)

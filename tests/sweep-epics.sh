@@ -28,13 +28,10 @@ stub_dir="$work_dir/bin"
 mkdir -p "$stub_dir"
 epics_file="$work_dir/epics.json"
 children_file="$work_dir/children.json"
-review_file="$work_dir/review.json"
-echo '[]' > "$review_file"
 cat > "$stub_dir/bd" <<STUB
 #!/usr/bin/env bash
 for a in "\$@"; do
   case "\$a" in
-    list) [ -e "$work_dir/list-fails" ] && exit 1; cat "$review_file"; exit 0 ;;
     epic) cat "$epics_file"; exit 0 ;;
     children) cat "$children_file"; exit 0 ;;
   esac
@@ -45,7 +42,7 @@ STUB
 chmod +x "$stub_dir/bd"
 export PATH="$stub_dir:$PATH"
 
-consumer="$(consumer_new repo --link consumer-root sweep-epics.sh candidate-label-policy.sh)"
+consumer="$(consumer_new repo --link consumer-root sweep-epics.sh)"
 sweep="$consumer/.cerebro/cerebro/scripts/sweep-epics.sh"
 
 # ISO-8601 UTC to a Unix timestamp, GNU or BSD date.
@@ -101,20 +98,5 @@ while IFS= read -r row; do
 done <<<"$rows"
 [ -z "$bad" ] || fail "sweep-epics.sh disagrees with tests/lib/epic-family.json:$bad"
 pass "answers every row of the epic-family table"
-
-# --- an epic waiting on the navigator's epic review is not a missed close (cb-zeih.9) -------------
-echo '[{"epic":{"id":"cb-w","title":"Waiting"}},{"epic":{"id":"cb-m","title":"Missed"}}]' > "$epics_file"
-echo '[{"id":"cb-w.1","status":"closed","issue_type":"task","closed_at":"2026-01-01T00:00:00Z"}]' > "$children_file"
-echo '[{"id":"cb-w","labels":["epic:review"]}]' > "$review_file"
-out="$(cd "$consumer" && "$sweep" --json)" || fail "sweep-epics.sh --json exited non-zero"
-[ "$(jq -r '[.[].id] | join(" ")' <<<"$out")" = "cb-m" ] || fail "an epic waiting on its review was offered: $out"
-pass "leaves out an epic labelled epic:review"
-
-: > "$work_dir/list-fails"
-status=0
-out="$(cd "$consumer" && "$sweep" --json)" || status=$?
-rm -f "$work_dir/list-fails"
-[ "$status" -eq 1 ] && jq -e '.error' >/dev/null <<<"$out" || fail "a failed label read: exit $status, $out"
-pass "a failed read of the epics under review is an error, never every epic"
 
 suite_passed

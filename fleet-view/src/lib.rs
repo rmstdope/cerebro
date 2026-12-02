@@ -78,14 +78,11 @@ pub mod labels;
 pub mod lifecycle;
 pub mod log;
 pub mod model;
-pub mod plan_review;
 pub mod probe;
 pub mod readers;
-pub mod review;
 pub mod session;
 pub mod supervisor;
 pub mod sweeps;
-pub mod team_decisions;
 pub mod triggers;
 pub mod ui;
 

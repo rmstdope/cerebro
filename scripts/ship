@@ -11,24 +11,21 @@
 #
 # THE HAND-OVER gives <Name>'s claim on <id> to `ship`: label `shipping`, metadata `ship_pr`,
 # `ship_head` and `ship_at`, in one write guarded on <Name>, then the board pushed. It refuses (1)
-# a bead not in progress for <Name> and a pull request that is not open at <head>. It exits 3, writing nothing,
+# a bead not in progress for <Name>, a project declaring the `merge` navigator gate (the merge is the
+# navigator's there), and a pull request that is not open at <head>. It exits 3, writing nothing,
 # when no sweep has run in ten minutes: nobody would ship it, so the builder merges it itself. Run
 # again with the same arguments, it only pushes the board.
 #
 # A DRAWING'S HAND-OVER is for a bead open and assigned to <Name>: the record becomes its acceptance,
 # it gets `mockup:shipping` and no stage label (`hand_drawing_to_ship`), the same three metadata, and
-# the assignee `ship`; it stays open. The same refusals, exit 3 and repeat apply.
+# the assignee `ship`; it stays open. The same refusals, exit 3 and repeat as above, less the `merge`
+# gate, which is the navigator's say over builders' merges and not over drawings.
 #
 # THE SWEEP stamps `.cerebro/state/ship-swept` and then takes each in-progress bead assigned to
 # `ship` one step, in this order:
 #   merged already          the bead is closed, and each parent whose last open member that was
-#   closed unmerged                                                              -> parked
+#   closed unmerged, or a `merge` gate declared                                   -> parked
 #   a head the review does not cover, changes requested, or conflicts with main   -> returned
-#   a change to the rule documents (`rules-gate`): waits, with no ceiling, until the navigator
-#                           approves that exact change; a change they asked for   -> returned
-#   an implementation `review-needed impl` says the navigator must review (cb-zeih.6): labelled
-#                           `impl:review` and waits, with no ceiling, until `impl-review` records
-#                           an approval of `ship_head` (`impl_approved`), or sends it back
 #   a head younger than two minutes, a pending check, unknown mergeability        -> waits
 #   a red check             re-run once, when every red one is a GitHub Actions run; otherwise,
 #                           or red again                                          -> returned
@@ -52,7 +49,7 @@
 # (`park_from_ship`). The merge, the checks' verdict and "GitHub must say MERGED" are
 # `scripts/pr-ship.sh`, shared with `ux-deliver`.
 #
-# One stdout line per act: `<merged|updated|reran|review|returned|parked|failed> <id> #<n> [why]`. A bead
+# One stdout line per act: `<merged|updated|reran|returned|parked|failed> <id> #<n> [why]`. A bead
 # still waiting prints nothing. Exit 0, or 1 when the board cannot be read at all: one bead's
 # failure is its `failed` line, retried by the next sweep. Malformed calls exit 2.
 
@@ -111,6 +108,12 @@ fi
 # `gh` finds its repository from the working directory.
 cd "$root"
 
+merge_gated() {
+  local gates
+  gates="$("$script_dir/project-conf" navigator_gates 2>/dev/null || true)"
+  [[ " $gates " == *" merge "* ]]
+}
+
 push_board() {
   bd -C "$root" dolt push >/dev/null 2>&1
 }
@@ -135,6 +138,7 @@ if [[ "$mode" == hand ]]; then
     [[ "$status" == open && "$assignee" == "$name" ]] || refuse "$id is not open and assigned to $name"
   else
     [[ "$status" == in_progress && "$assignee" == "$name" ]] || refuse "$id is not in progress for $name"
+    ! merge_gated || refuse "this project declares the merge gate; the merge is the navigator's"
   fi
   swept="$(cat "$state/ship-swept" 2>/dev/null || true)"
   if ! [[ "$swept" =~ ^[0-9]+$ ]] || (( $(date +%s) - swept > heartbeat_seconds )); then
@@ -234,39 +238,7 @@ $now: $what: ${why%.}." \
 
 age() { echo $(( $(date +%s) - $(meta ship_at) )); }
 
-# await_navigator - whether the reviewed head may go on to merge without the navigator's approval
-# (cb-zeih.6). When `review-needed` says they must review it, the bead waits labelled `impl:review`
-# for `impl-review` to approve or send it back, for as long as that takes: no ceiling, since it is
-# already in front of the one who decides. The label and whether the evidence page can be served at
-# that head are written once per hand-over; an approval of an earlier head is kept, so the fleet view
-# can show what changed since.
-await_navigator() {
-  local needed evidence=no
-  awaiting_navigator && return 1
-  if ! needed="$(cd "$root" && "$script_dir/review-needed" impl "$id" "$reviewed" 2>"$scratch/err")"; then
-    retry_later "review-needed: $(head -n 1 "$scratch/err")"
-    return 1
-  fi
-  [[ "$needed" == yes ]] || return 0
-  if git -C "$root" cat-file -e "$reviewed:.cerebro/evidence/$id.json" 2>/dev/null; then evidence=yes; fi
-  route_flags_for await_impl_review || { failed "no await_impl_review hand-off in the label policy"; return 1; }
-  if ! bd --actor "$holder" -C "$root" update "$id" "${route_flags[@]}" \
-       --set-metadata "impl_evidence=$evidence" --if-assignee "$holder" >/dev/null; then
-    failed "bd update refused to mark it waiting on the navigator"
-    return 1
-  fi
-  wrote=true
-  say review "waiting on the navigator"
-  return 1
-}
-
-awaiting_navigator() {
-  jq -e --arg label "$impl_review_label" '(.labels // []) | index($label) != null' >/dev/null <<<"$bead"
-}
-
-# The six-hour ceiling is the fleet's patience, not the navigator's: a bead waiting on their review
-# is never parked for its age, whatever else fails meanwhile.
-overdue() { ! awaiting_navigator && (( $(age) >= ceiling_seconds )); }
+overdue() { (( $(age) >= ceiling_seconds )); }
 
 # Nothing to do yet: silent, until it has been six hours.
 wait_for() {
@@ -378,7 +350,6 @@ finish() {
 # One bead, one step. Called plainly, so every command that may fail says what it does then.
 advance() {
   local pr_state head reviewed checks verdict rerun_at stale runs run newest merge_status flags=()
-  local gate_out gate_status
   if ! pr="$(gh pr view "$number" --json state,headRefOid,headRefName,title,mergeable,mergeStateStatus,reviewDecision 2>"$scratch/err")" \
      || ! jq -e '.state' >/dev/null 2>&1 <<<"$pr"; then
     retry_later "gh pr view: $(cat "$scratch/err")"
@@ -389,6 +360,10 @@ advance() {
   branch="$(jq -r .headRefName <<<"$pr")"
   if [[ "$pr_state" == MERGED ]]; then finish; return 0; fi
   if [[ "$pr_state" != OPEN ]]; then hand_back park_from_ship "it was closed without merging"; return 0; fi
+  if ! $drawing && merge_gated; then
+    hand_back park_from_ship "this project declares the merge gate, so the merge is yours"
+    return 0
+  fi
   if ! git -C "$root" fetch -q origin "$default" "refs/pull/$number/head" 2>"$scratch/err"; then
     retry_later "git fetch: $(cat "$scratch/err")"
     return 0
@@ -409,19 +384,6 @@ advance() {
   if [[ "$(jq -r .mergeable <<<"$pr")" == CONFLICTING ]]; then
     hand_back return_from_ship "it conflicts with $default"
     return 0
-  fi
-  # A change to the rule documents waits for the navigator's decision in Team decisions, for as long
-  # as that takes: no ceiling parks it, since the bead is already in front of the one who decides.
-  gate_status=0
-  gate_out="$("$script_dir/rules-gate" --no-fetch "$number" "$head" --bead "$id" 2>"$scratch/err")" || gate_status=$?
-  case "$gate_status" in
-    0) ;;
-    3) return 0 ;;
-    4) hand_back return_from_ship "the team asked for a change to its rules: ${gate_out#*$'\t'}"; return 0 ;;
-    *) retry_later "rules-gate: $(head -n 1 "$scratch/err")"; return 0 ;;
-  esac
-  if ! $drawing && [[ "$(meta impl_approved)" != "$reviewed" ]]; then
-    await_navigator || return 0
   fi
   newest="$(git -C "$root" show -s --format=%ct "$head")"
   if (( $(meta ship_at) > newest )); then newest="$(meta ship_at)"; fi

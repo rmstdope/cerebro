@@ -1,2 +1,0 @@
-BRD-4: tests/label-routes.sh
-BRD-9: tests/ship.sh

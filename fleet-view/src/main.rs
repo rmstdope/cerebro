@@ -327,7 +327,6 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     // A seventh thread for one bead's `bd show`, spawned per `Enter` rather than on a cadence
     // (cb-41r).
     let detail_worker = DetailWorker::spawn(paths.clone(), Programs::default(), commands.clone());
-    let plan_worker = DetailWorker::spawn(paths.clone(), Programs::default(), commands.clone());
     let gh_worker = GhWorker::spawn(paths.clone(), Programs::default(), commands.clone());
     // A fifth thread for the six sweep scripts, on their own ten-minute cadence: three of them
     // fetch from origin (cb-kcs.5.1).
@@ -338,8 +337,6 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     // A NINTH thread for `scripts/fleet-health`, on its own five-minute cadence and for the same
     // reason: a `jq` walk over logs that grow without limit (cb-xhu.4.2).
     let health_worker = HealthWorker::spawn(paths.clone(), commands.clone());
-    // A TWELFTH for the Team decisions queue (cb-zeih.1): local files, on the fleet's tick.
-    let decisions_worker = app::DecisionsWorker::spawn(paths.clone());
     // An EIGHTH thread for the two board writes, for the reason the other seven exist: a
     // `bd dolt push` is a network call bounded at thirty seconds, and running it on the drawing
     // thread froze the screen - keys and all - for as long as the remote took (cb-21g).
@@ -349,27 +346,15 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     let tidy_worker = TidyWorker::spawn(paths.clone(), commands.clone());
     // An ELEVENTH for the ship sweep, which merges over the network (cb-tbrh).
     let ship_worker = ShipWorker::spawn(paths.clone(), commands.clone());
-    // A THIRTEENTH for the evidence pages `o` serves and opens (cb-zeih.6).
-    let evidence_servers = app::EvidenceServers::default();
-    let evidence_worker = app::EvidenceWorker::spawn(
-        paths.clone(),
-        Programs::default(),
-        commands.clone(),
-        evidence_servers.clone(),
-    );
     let workers = Workers {
-        evidence: evidence_worker,
-        evidence_servers: ServedEvidence(evidence_servers),
         tidy: tidy_worker,
         ship: ship_worker,
         fleet: fleet_worker,
         work: work_worker,
         detail: detail_worker,
-        plan: plan_worker,
         gh: gh_worker,
         sweep: sweep_worker,
         history: history_worker,
-        decisions: decisions_worker,
         health: health_worker,
         write: write_worker,
     };
@@ -1857,31 +1842,13 @@ struct Workers {
     fleet: FleetWorker,
     work: WorkWorker,
     detail: DetailWorker,
-    /// The open plan review page's `bd show` (cb-zeih.7), its own so a pinned bead's read and a
-    /// plan's never answer for each other.
-    plan: DetailWorker,
     gh: GhWorker,
     sweep: SweepWorker,
     history: HistoryWorker,
-    decisions: app::DecisionsWorker,
     health: HealthWorker,
     write: WriteWorker,
     tidy: TidyWorker,
     ship: ShipWorker,
-    evidence: app::EvidenceWorker,
-    #[allow(dead_code)] // held for its `Drop` alone
-    evidence_servers: ServedEvidence,
-}
-
-/// The evidence pages `o` started, killed when the view's workers are dropped on the way out.
-struct ServedEvidence(app::EvidenceServers);
-
-impl Drop for ServedEvidence {
-    fn drop(&mut self) {
-        if let Ok(mut held) = self.0.lock() {
-            held.clear();
-        }
-    }
 }
 
 /// The whole loop, generic over its terminal and its event source so the cases below can drive it
@@ -1976,11 +1943,6 @@ where
         // A page is a page of the FOCUSED pane's own viewport, not the other pane's and not the
         // whole terminal: `App::focused_viewport` is the one place the at-least-one floor lives.
         let viewport_lines = app.focused_viewport(metrics);
-        if let Some((content, viewport)) = ui::plan_review_metrics(app, area) {
-            if let Some(review) = app.plan_review.as_mut() {
-                review.note_geometry(content, viewport);
-            }
-        }
         // The one place a give list follows the fleet and the board with nothing pressed
         // (cb-10d.5). Not supervision-gated: the list is the navigator's own hand.
         app.revalidate_give(viewport_lines, now);
@@ -2066,12 +2028,6 @@ where
             }
             app.finish_bead_read(&id, answer);
         }
-        if let Some(Ok((id, answer))) = workers.plan.poll() {
-            if let Err(error) = &answer {
-                state.logger.error(&log::reader_context("plan", error), &error.log_message(), clock());
-            }
-            app.finish_plan_read(&id, answer);
-        }
         // The `gh` answer draws nothing; it is polled for the same reason it is read at all, so
         // that the two cadence triggers see a current one.
         if let Some(result) = workers.gh.poll() {
@@ -2138,12 +2094,6 @@ where
         if let Some(result) = workers.ship.poll() {
             settle_ship(app, &mut state.logger, result, clock());
         }
-        if let Some(Ok(answer)) = workers.evidence.poll() {
-            if !answer.opened {
-                state.logger.error("evidence", &format!("the evidence page for {} did not open", answer.id), clock());
-                app.evidence_failed(answer.id);
-            }
-        }
         // History fails apart from the two panes as well: a script that would not run says
         // nothing about the fleet or the board, and its only sign on screen is the red word
         // beside its own header. The `Display` already carries the cause, so this is `work`'s
@@ -2158,19 +2108,6 @@ where
                 ),
             }
             app.finish_history_refresh(result, clock());
-        }
-        // Team decisions fails apart too: `Stale` keeps the last saved list, which is what its
-        // refresh-failed state draws (cb-zeih.1).
-        if let Some(result) = workers.decisions.poll() {
-            match &result {
-                Ok(_) => state.logger.clear_error("decisions"),
-                Err(error) => state.logger.error(
-                    &log::reader_context("decisions", error),
-                    &error.log_message(),
-                    clock(),
-                ),
-            }
-            app.finish_decisions_refresh(result, clock());
         }
         // Health fails apart from every other pane, for History's reason: `fleet-health` not
         // running says nothing about the fleet or the board, and a failure that has rows to keep
@@ -2217,17 +2154,10 @@ where
                 // submit receives four pasted lines as one block rather than submitting the
                 // first of them. With no live focused session there is nobody to give it to.
                 Event::Paste(text) => {
-                    if let Some(editor) = app.review_editor.as_mut() {
-                        editor.paste(&text);
-                    } else if let Some(review) = app.plan_review.as_mut() {
-                        review.paste(&text);
-                    } else {
-                        app.decisions.paste(&text);
-                        if let Some(name) = app.selected.clone() {
-                            if app.session_has_keyboard() {
-                                state.host.scroll(&name, isize::MIN);
-                                state.host.send(&name, &session::paste_bytes(&text));
-                            }
+                    if let Some(name) = app.selected.clone() {
+                        if app.session_has_keyboard() {
+                            state.host.scroll(&name, isize::MIN);
+                            state.host.send(&name, &session::paste_bytes(&text));
                         }
                     }
                 }
@@ -2332,12 +2262,6 @@ fn route_key(
         app.quit_refusal = None;
         return AppAction::None;
     }
-    // The send-back comment owns the keyboard while it is open (cb-zeih.6): `F2` sends only
-    // here, and Enter is a new line rather than anything the Work pane would do with it.
-    if app.review_editor.is_some() {
-        let action = app.on_editor_key(key).unwrap_or(AppAction::None);
-        return begin_review(action, app, state, config, now);
-    }
     if let Some(prompt) = app.confirm.take() {
         app.notice = None;
         let confirmed = key.code == KeyCode::Char('y') && key.modifiers.is_empty();
@@ -2381,35 +2305,10 @@ fn route_key(
             }
         };
     }
-    // The plan review page owns the keyboard while it is open (cb-zeih.7): its A, M and R are
-    // never an agent's, and typing into an amendment is never a fleet key.
-    if app.plan_review.is_some() {
-        return app.on_plan_review_key(key);
-    }
-    // Team decisions owns the keyboard while it is open, as the give list does (cb-zeih.1).
-    if app.decisions.open {
-        return match app.on_decisions_key(key) {
-            AppAction::RecordDecision { fingerprint, verdict } => {
-                let record = cerebro_tui::team_decisions::DecisionRecord {
-                    at: now,
-                    fingerprint,
-                    verdict: verdict.clone(),
-                };
-                let result = readers::append_rule_decision(&config.paths, &record);
-                if let Err(error) = &result {
-                    state.logger.error("decision write", error, now);
-                }
-                app.decisions.recorded(&verdict, result);
-                AppAction::RefreshDecisions
-            }
-            other => other,
-        };
-    }
     // Both tabs reach the agent (cb-lmk): some providers bind `Shift-Tab` themselves, and since
     // cb-5kk `F1`, `F2` and `F3` are the way out of a session, so cb-3v5's reason for holding the
-    // tabs back is served by other keys. Those three are held back with no escape hatch, and since
-    // cb-zeih.1 `F4` too, which opens Team decisions; `F5` and every later function key still reach
-    // the agent.
+    // tabs back is served by other keys. Those three are held back with no escape hatch; `F4` and
+    // every other function key still reach the agent.
     // Since cb-bch.1 the five resize keys join them, at the same accepted cost: `Shift-←/→/↑/↓`
     // and `Shift-Home` move a divider rather than reaching the agent, so the navigator can resize
     // the pane they are reading an agent in. `app::is_view_key` is the one place that whole set
@@ -2464,15 +2363,6 @@ fn route_key(
     if key.modifiers.difference(crossterm::event::KeyModifiers::SHIFT).is_empty()
         && app.focus == app::PaneFocus::Work
     {
-        // `o`, `v` and `r` on a review row (cb-zeih.6); on any other row they fall through.
-        if key.modifiers.is_empty() && app.selected_review().is_some() {
-            if matches!(key.code, KeyCode::Char('o' | 'v' | 'r')) {
-                app.clear_notice();
-            }
-            if let Some(action) = app.on_review_key(key) {
-                return action;
-            }
-        }
         // cb-10d.5: unmodified `a` only, checked explicitly under this SHIFT-tolerant block.
         if key.modifiers.is_empty() && key.code == KeyCode::Char('a') {
             app.clear_notice();
@@ -2619,40 +2509,7 @@ fn carry_out(
             app.begin_write(&request, &config.programs.bd);
             AppAction::Write(request)
         }
-        app::Prompt::Approve { id, head, .. } => {
-            let action = app.confirm_approval(id, head);
-            begin_review(action, app, state, config, now)
-        }
     }
-}
-
-/// A review decision on its way to the write worker: the `review` line, written before the
-/// command runs as `priority`'s is, then the dim `Saving decision for <id>...` line. Any other
-/// action passes through untouched.
-fn begin_review(
-    action: AppAction,
-    app: &mut App,
-    state: &mut LoopState,
-    config: &LoopConfig,
-    now: DateTime<Utc>,
-) -> AppAction {
-    if let AppAction::Write(request @ app::WriteRequest::Review { id, head, decision }) = &action {
-        let decision = match decision {
-            cerebro_tui::review::ReviewDecision::Approve => "approve",
-            cerebro_tui::review::ReviewDecision::SendBack { .. } => "send-back",
-        };
-        state.logger.write(
-            log::Event::Review,
-            now,
-            &[
-                ("bead", serde_json::Value::from(id.as_str())),
-                ("head", serde_json::Value::from(head.as_str())),
-                ("decision", serde_json::Value::from(decision)),
-            ],
-        );
-        app.begin_write(request, &config.programs.bd);
-    }
-    action
 }
 
 /// Build the `Situation`, ask `lifecycle`, and carry out what it said.
@@ -2964,22 +2821,7 @@ fn dispatch(
             debug_assert_eq!(answered, AppAction::None);
         }
     }
-    if let AppAction::OpenEvidence { id, page } = &action {
-        let request = app::EvidenceRequest { id: id.clone(), page: page.clone() };
-        if !workers.evidence.request_with(request) {
-            app.evidence_failed(id.clone());
-        }
-    }
     let now = Instant::now();
-    // The open plan: read when the page opens or R asks, and re-read on its own clock so a plan
-    // changed elsewhere pauses the decision instead of being approved unseen.
-    if matches!(action, AppAction::ReadPlan) || app.plan_recheck_due(now) {
-        if let Some(id) = app.begin_plan_read(now) {
-            if !workers.plan.request_with(id.clone()) {
-                app.finish_plan_read(&id, Err(worker_gone("plan reader")));
-            }
-        }
-    }
     if matches!(action, AppAction::RefreshFleet | AppAction::RefreshAll)
         && app.begin_refresh(now)
         && !workers.fleet.request()
@@ -3041,13 +2883,6 @@ fn dispatch(
         && !workers.history.request()
     {
         app.finish_history_refresh(Err(worker_gone("history reader")), clock());
-    }
-    if (matches!(action, AppAction::RefreshAll | AppAction::RefreshDecisions)
-        || app.decisions_due(now))
-        && app.begin_decisions_refresh(now)
-        && !workers.decisions.request()
-    {
-        app.finish_decisions_refresh(Err(worker_gone("decisions reader")), clock());
     }
     // `g` re-asks Health too, by the same rule - which is also how the pinned report is
     // refreshed, since `h` starts no read of its own (cb-xhu.4.2).
@@ -3648,160 +3483,27 @@ mod main_tests {
         assert_eq!(back(&mut host), 0, "typing is at the bottom");
     }
 
-    /// cb-zeih.1: `F4` opens Team decisions from a focused live session and never reaches the
-    /// agent; while it is open the screen has the keyboard, Esc gives it back to the session, and
-    /// `D` is then ordinary input to the agent.
+    /// Only F1-F3 are held back: F4 is still the agent's.
     #[test]
-    fn f4_opens_team_decisions_over_a_live_session_and_d_stays_the_agents() {
+    fn f4_still_reaches_a_focused_live_session() {
         let mut host = SessionHost::default();
         let mut app = hosting(&mut host);
         let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
-        let mut events = ReplayedEvents::stopping(vec![
-            key(KeyCode::F(4)),
-            key(KeyCode::Char('q')),
-            key(KeyCode::Esc),
-            shift(KeyCode::Char('D')),
-            key(KeyCode::Char('z')),
-        ]);
+        let mut events = ReplayedEvents::stopping(vec![key(KeyCode::F(4))]);
         let workers = test_workers();
         let mut state = LoopState { host, ..test_state() };
         let config = test_config();
         let _ = run(&mut terminal, &mut events, &mut app, &workers, &mut state, &config, Utc::now);
 
-        assert!(!app.quit, "q went to the open screen");
-        assert!(!app.decisions.open, "Esc closed it");
-        assert_eq!(app.focus, cerebro_tui::app::PaneFocus::Session);
-        let text = echoed(&mut state.host, &app, "Dz");
-        assert!(text.contains("Dz"), "D reached the agent once the session had the keyboard: {text:?}");
-        assert!(!text.contains("^[OS") && !text.contains('q'), "F4 and q stayed here: {text:?}");
-    }
-
-    /// An approval is appended to the shared root's rule-decisions log, and the screen says so.
-    #[test]
-    fn approving_a_rule_change_writes_the_decision() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut config = test_config();
-        config.paths.shared_root = dir.path().to_path_buf();
-        let mut app = App::new();
-        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
-        let change = cerebro_tui::team_decisions::parse_change(
-            r#"{"fingerprint":"fp1","kind":"rules","pr":7,"head":"h","bead":"cb-x","files":[".cerebro/security.md"],"diff":"+x","lines":1,"at":"2026-12-01T10:00:00Z"}"#,
-        )
-        .unwrap();
-        app.finish_decisions_refresh(Ok(cerebro_tui::team_decisions::derive(vec![change], &[])), Utc::now());
-        let mut state = test_state();
-        let press = |code| KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
-        for code in [KeyCode::F(4), KeyCode::Enter] {
-            route_key(press(code), &mut app, &mut state, &config, 10, Utc::now());
-        }
-        let action = route_key(press(KeyCode::Char('a')), &mut app, &mut state, &config, 10, Utc::now());
-        assert_eq!(action, AppAction::RefreshDecisions);
-        let log = std::fs::read_to_string(dir.path().join(".cerebro/state/rule-decisions.jsonl")).unwrap();
-        let decisions = cerebro_tui::team_decisions::parse_decisions(&log);
-        assert_eq!(decisions.len(), 1);
-        assert_eq!(decisions[0].fingerprint, "fp1");
-        assert_eq!(decisions[0].verdict, cerebro_tui::team_decisions::Verdict::Approved);
-        assert_eq!(app.decisions.notice, Some(cerebro_tui::team_decisions::Notice::Approved));
-    }
-
-    /// The review keys (cb-zeih.6): `v` asks, `n` saves nothing, `y` approves that head; `r` opens
-    /// an editor that takes every key - `q` and Enter included - until F2 sends it.
-    #[test]
-    fn the_review_keys_approve_on_yes_and_send_a_comment_on_f2() {
-        let head = "b2c3d4e5f60718293a4b5c6d7e8f901234567890";
-        let mut bead: cerebro_tui::model::Bead = serde_json::from_value(serde_json::json!({
-            "id": "cb-1", "title": "t", "status": "in_progress", "issue_type": "task",
-            "labels": ["shipping", "impl:review"], "priority": 2, "updated_at": null,
-            "assignee": "ship",
-            "metadata": { "ship_head": head, "impl_evidence": "yes" },
-        }))
-        .unwrap();
-        bead.external_ref = None;
-        let config = test_config();
-        let mut app = App::new();
-        app.finish_work_refresh(
-            Ok(cerebro_tui::model::WorkBuckets { reviews: vec![bead], ..Default::default() }),
-            Utc::now(),
+        assert_eq!(
+            app.focus,
+            cerebro_tui::app::PaneFocus::Session,
+            "F4 names no pane, so focus does not move"
         );
-        app.focus = cerebro_tui::app::PaneFocus::Work;
-        app.work_cursor = Some(cerebro_tui::app::WorkCursor::Bead("cb-1".into()));
-        let mut state = test_state();
-        let mut press = |app: &mut App, code| {
-            route_key(KeyEvent::new(code, crossterm::event::KeyModifiers::NONE), app, &mut state, &config, 10, Utc::now())
-        };
-
-        press(&mut app, KeyCode::Char('v'));
-        assert!(app.confirm.is_some());
-        assert_eq!(press(&mut app, KeyCode::Char('n')), AppAction::None);
-        assert!(app.confirm.is_none() && app.writes_requested == 0, "n saves nothing");
-
-        press(&mut app, KeyCode::Char('v'));
-        let approve = press(&mut app, KeyCode::Char('y'));
-        assert!(
-            matches!(&approve, AppAction::Write(cerebro_tui::app::WriteRequest::Review {
-                head: h, decision: cerebro_tui::review::ReviewDecision::Approve, ..
-            }) if h == head),
-            "{approve:?}"
-        );
-
-        press(&mut app, KeyCode::Char('r'));
-        for code in [KeyCode::Char('q'), KeyCode::Enter, KeyCode::Char('b')] {
-            assert_eq!(press(&mut app, code), AppAction::None);
-        }
-        assert!(!app.quit, "q is a letter in the comment");
-        let send = press(&mut app, KeyCode::F(2));
-        assert!(
-            matches!(&send, AppAction::Write(cerebro_tui::app::WriteRequest::Review {
-                decision: cerebro_tui::review::ReviewDecision::SendBack { comment }, ..
-            }) if comment == "q\nb"),
-            "{send:?}"
-        );
-    }
-
-    /// cb-zeih.7: the plan review page takes every key while open, so typing into an amendment
-    /// is never a fleet key and `q` quits nothing.
-    #[test]
-    fn the_plan_review_page_owns_the_keyboard() {
-        let config = test_config();
-        let mut app = App::new();
-        let mut review = cerebro_tui::plan_review::PlanReview::open("cb-x", "A bead");
-        review.on_read(Ok(Some("plan".into())));
-        app.plan_review = Some(review);
-        let mut state = test_state();
-        let press = |code| KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
-        for code in [KeyCode::Char('m'), KeyCode::Char('q'), KeyCode::Char('g')] {
-            let action = route_key(press(code), &mut app, &mut state, &config, 10, Utc::now());
-            assert_eq!(action, AppAction::None, "{code:?}");
-        }
-        assert!(!app.quit);
-        let editor = app.plan_review.as_ref().and_then(|r| r.editor.as_ref()).expect("editing");
-        assert_eq!(editor.text, "qgplan");
-        let action = route_key(press(KeyCode::Char('R')), &mut app, &mut state, &config, 10, Utc::now());
-        assert_eq!(action, AppAction::None, "R is text while typing, not a reload");
-    }
-
-    /// A decision that cannot be written records nothing and keeps the request and its note.
-    #[test]
-    fn a_request_that_cannot_be_sent_keeps_the_note() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(".cerebro"), "a file where the directory goes").unwrap();
-        let mut config = test_config();
-        config.paths.shared_root = dir.path().to_path_buf();
-        let mut app = App::new();
-        assert!(app.begin_decisions_refresh(std::time::Instant::now()));
-        let change = cerebro_tui::team_decisions::parse_change(
-            r#"{"fingerprint":"fp1","kind":"rules","pr":7,"head":"h","bead":"cb-x","files":[".cerebro/security.md"],"diff":"+x","lines":1,"at":"2026-12-01T10:00:00Z"}"#,
-        )
-        .unwrap();
-        app.finish_decisions_refresh(Ok(cerebro_tui::team_decisions::derive(vec![change], &[])), Utc::now());
-        let mut state = test_state();
-        let press = |code| KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
-        for code in [KeyCode::F(4), KeyCode::Enter, KeyCode::Char('c'), KeyCode::Char('n'), KeyCode::Enter] {
-            route_key(press(code), &mut app, &mut state, &config, 10, Utc::now());
-        }
-        assert_eq!(app.decisions.notice, Some(cerebro_tui::team_decisions::Notice::SendFailed));
-        assert_eq!(app.decisions.focus, cerebro_tui::team_decisions::ViewFocus::Request);
-        assert_eq!(app.decisions.draft, "n");
+        // `^[OS` and not merely `^[`: every escape-producing key would satisfy the looser
+        // assertion, so it would pass with F4 mis-routed as any other escape.
+        let text = echoed(&mut state.host, &app, "^[OS");
+        assert!(text.contains("^[OS"), "F4's own escape sequence reached the child: {text:?}");
     }
 
     #[test]
@@ -3915,7 +3617,6 @@ mod main_tests {
                 // iteration of every case here, so a default `gh` would keep these tests off the
                 // network only by the accident of an unspawnable cwd (review finding 1).
                 gh: "/nonexistent/gh".into(),
-                opener: "/nonexistent/open".into(),
             },
         )
     }
@@ -3957,22 +3658,13 @@ mod main_tests {
             fleet: worker(),
             work: work_worker(),
             detail: detail_worker(),
-            plan: detail_worker(),
             gh: gh_worker(),
             sweep: sweep_worker(),
             history: history_worker(),
-            decisions: cerebro_tui::app::DecisionsWorker::spawn(nowhere().0),
             health: health_worker(),
             write: write_worker(),
             tidy: tidy_worker(),
             ship: ShipWorker::spawn(nowhere().0, Arc::new(RealCommands)),
-            evidence: cerebro_tui::app::EvidenceWorker::spawn(
-                nowhere().0,
-                nowhere().1,
-                Arc::new(RealCommands),
-                Default::default(),
-            ),
-            evidence_servers: ServedEvidence(Default::default()),
         }
     }
 

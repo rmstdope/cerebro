@@ -115,7 +115,6 @@ derivation:
 | `app_paths` | topic 3 — a regex over the paths the audience could see, proposed from the layout the stack implies |
 | `gate_fast`, `gate_full` | topic 3; the same command when the project has one |
 | `install` | topic 3; omitted with a comment when there is nothing to install |
-| `plan_review`, `impl_review`, `critical_paths`, `critical_lines` | asked here, never proposed: read the choices from `templates/project.conf` and let the navigator choose; a builder refuses to start without the first two, and the last two may be left empty |
 | `verification none` | when topic 1 said library, harness or build tool — nothing in it can be verified by looking |
 
 **Write every absent key as a comment saying why.**
@@ -163,12 +162,6 @@ none on `reviewer` or `architect`, as a fenced table:
 The facts this project has already paid for, read by producers before they start.
 One entry per trap: what happened, what it cost, and what to do about it. Empty until the first one.
 ```
-
-**4b. `.cerebro/architecture.md` and `.cerebro/security.md`** — copied unchanged from
-`.cerebro/cerebro/templates/architecture.md` and `templates/security.md`. They are prompts for this
-project's own map and rules, never another project's: fill nothing in now. The team writes them
-with the navigator, and every later change to their rules waits for the navigator in Team
-decisions (`scripts/rules-gate`).
 
 **5. `.gitignore`** — append these, with the comment, unless all three lines are already there:
 
@@ -241,8 +234,7 @@ One commit, and no push:
 
 ```bash
 bd dolt push
-git add .cerebro/project.conf .cerebro/roster.conf .cerebro/traps.md .cerebro/architecture.md \
-  .cerebro/security.md CLAUDE.md .gitignore .beads
+git add .cerebro/project.conf .cerebro/roster.conf .cerebro/traps.md CLAUDE.md .gitignore .beads
 git add .claude/skills .claude/agents          # the links the sync wrote, if untracked
 git commit -m "chore: define the project"
 ```

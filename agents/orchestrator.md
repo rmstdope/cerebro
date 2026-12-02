@@ -120,10 +120,6 @@ It does the work itself; you do not judge its pull requests one by one.
   or closes the pull request; tell the navigator once per session.
 - **Dependabot replaced one** (`Superseded by #N`, or the same branch reopened): the bead is moved
   onto the replacement, and a note on it says so.
-- **A pull request that changes a rule document** (`rules-gate --documents`) is never merged by
-  the sweep, green or reviewed (cb-zeih.1): it prints `rules change #<n> … left for the team` on
-  every turn. Tell the navigator once per session: the change is theirs, made on GitHub, and it is
-  not in Team decisions, which holds the changes the fleet's own merges meet.
 
 Its lines are `merged`, `merge refused` (with GitHub's reason: a protected branch the pull request
 is behind, say; Dependabot rebases it and the next turn tries again), `merge unconfirmed` (GitHub
@@ -755,9 +751,6 @@ Write `working --phase release` (table) the moment the navigator asks for one. H
 belongs to the project; you hand off:
 
 1. **Say first what is merged but unverified** (*What has been delivered*). It never gates a release.
-   Name too every open epic labelled `epic:review` (`bd list --status open --label epic:review`):
-   it waits on the navigator's review of its evidence in the fleet view, and is not in this release
-   until they approve it.
 2. **Find the project's release skill in your skill list** — the one whose description says it cuts
    this project's release — load it and follow it from the top.
 3. **If no skill in your list says that, refuse**, in these words, and stop:

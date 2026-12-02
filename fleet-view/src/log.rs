@@ -114,9 +114,6 @@ pub enum Event {
     /// | `parked` | `failed`), `bead`, `pr` and `reason`. Written on the answer; a `failed` act
     /// goes to `errors.jsonl` under `ship` as well.
     Ship,
-    /// The navigator's decision on an implementation (cb-zeih.6): `bead`, `head` and `decision`
-    /// (`approve` | `send-back`). Written before `impl-review` runs, as `priority` is.
-    Review,
     Error,
 }
 
@@ -144,7 +141,6 @@ impl Event {
             Self::Tidy => "tidy",
             Self::Release => "release",
             Self::Ship => "ship",
-            Self::Review => "review",
             Self::Error => "error",
         }
     }

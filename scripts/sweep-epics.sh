@@ -12,9 +12,6 @@
 # an implementer closes its parent within seconds of its last child, so a fresh close means an agent
 # is still mid-cleanup, not that the epic was missed.
 #
-# An epic labelled `epic:review` is left out: its children closed and it waits, open, on the
-# navigator's review of its rolled-up evidence (cb-zeih.9), which closes it. That is no missed close.
-#
 #   id                                the epic's id
 #   title                             the epic's title, for the confirmation prompt
 #   minutes_since_last_child_closed   minutes since the most recently closed child's `closed_at`,
@@ -48,13 +45,6 @@ if ! epics_output="$(bd -C "$repo_root" epic status --eligible-only --json 2>/de
   epics_output="[]"
 fi
 
-source "$script_dir/candidate-label-policy.sh"
-if ! under_review="$(bd -C "$repo_root" list --status open --label "$epic_review_label" --json 2>/dev/null)" \
-   || ! under_review="$(jq -c '[.[].id]' 2>/dev/null <<<"$under_review")"; then
-  echo '{"error": "cannot read the epics waiting on their review"}'
-  exit 1
-fi
-
 now_epoch="$(date -u +%s)"
 
 entries=()
@@ -62,9 +52,6 @@ while IFS= read -r epic; do
   [[ -z "$epic" ]] && continue
   id="$(jq -r '.epic.id' <<<"$epic")"
   title="$(jq -r '.epic.title // ""' <<<"$epic")"
-  if jq -e --arg id "$id" 'index($id) != null' >/dev/null <<<"$under_review"; then
-    continue
-  fi
 
   children_json="$(bd -C "$repo_root" children "$id" --json 2>/dev/null || echo "[]")"
   # The newest `closed_at` among closed children - eligibility already means every child is closed,

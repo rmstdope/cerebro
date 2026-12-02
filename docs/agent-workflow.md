@@ -144,7 +144,7 @@ line.
 
 The State column names the
 **phase**: `design`, `build`, `gate`, `review`, `ci`, `rebase`, `merge` for a producer and the bugfixer, and
-`plan-gate`, `review-gate`, `merge-gate` on older sessions waiting at a retired gate; `ux` for
+`plan-gate`, `review-gate`, `merge-gate` when one is waiting on you at a gate you declared (*How involved you are*); `ux` for
 `ux`; `prepare`/`verify` for Psylocke; `read`/`check`/`walk`/`report` for Cypher; `sweep` for
 Moira and Cerebro (`release` and `triage` too); `daily`/`weekly`/`reading`/`index` for Forge; `daily`/`full`/`agree` for Sage. The Bead/Phase column shows both
 timers — time on the bead, time in this phase — so one in `ci` for an hour says something is
@@ -291,7 +291,7 @@ on the board by `ship`, labelled `shipping`) waits for the checks, updates a bra
 behind, re-runs a failed job once, merges on green only the head the review covers, closes the bead
 and its parents and tidies the tree. A second red, a conflict, requested changes or a commit the
 review did not cover sends the bead back to a builder with a *Sent back from shipping* note. A
-closed pull request, a fourth return or six hours unmerged, whether waiting or
+closed pull request, a fourth return, the `merge` gate or six hours unmerged, whether waiting or
 failing, puts it in your queue with a *Parked by shipping* note. Unparking it gives the bead its
 three returns again. Nothing is drawn for it: `decisions.jsonl` has one `ship` line per
 act, `errors.jsonl` the failures. With no view sweeping for ten minutes the builder merges its own
@@ -303,45 +303,39 @@ it to `ship`. The bead stays open, held by `ship`, labelled `mockup:shipping`, a
 only once the sweep has merged the drawing, so no producer starts before it is on the default branch.
 One that cannot be merged (red after a re-run, a conflict, requested changes, closed, six hours)
 comes to your queue: merge the pull request and the next sweep passes the bead to a producer, or
-unpark it unmerged and a UX agent delivers the drawing again. With no view sweeping, `ux-deliver`
-waits for the checks and merges in the session.
+unpark it unmerged and a UX agent delivers the drawing again. The `merge` gate does not apply to a
+drawing. With no view sweeping, `ux-deliver` waits for the checks and merges in the session.
 
 ### How involved you are
 
-Set `plan_review` to `none`, `epics`, or `all`, and `impl_review` to `none`, `epics`, `critical`,
-or `all` in `.cerebro/project.conf`. Critical work is marked `review:navigator`, touches the
-`critical_paths` regular expression, or exceeds `critical_lines` added and deleted text lines.
-Either critical setting may be empty; agents may add the mark but never remove it.
-`scripts/review-needed` evaluates these choices. A plan due a review is parked before it is built:
-the producer (or the bugfixer, with its reproduction test and intended fix) runs `scripts/plan-review
-park`, and the bead waits under *Waiting on you* with `Enter Open plan`. Enter opens the plan as a
-full page: `A` approves it after a confirmation, `M` lets you edit the wording and saves the
-amendment as the approved plan, `R` reloads, `Esc` returns to the work list. The next builder
-builds from the approved plan. A plan changed while you read it must be reloaded before either.
+By default a producer decides everything technical about a bead on its own: the architecture,
+the files, the tests, the review (by a sub-agent it spawns) and the merge. You see the result when
+Psylocke puts it in front of you. If you want a hand in those decisions, declare which ones in
+`.cerebro/project.conf`, any of the three, in any order:
 
-Under `epics` or `all` an epic also gets an overview plan before its children are built
-(cb-zeih.8): a producer is handed the epic, writes how it splits into children and in what order,
-the approach, the shared risks and the guides it changes, and parks it; its children wait. In the
-web console, **Work → Plans to review** lists the epic plans waiting. **Review plan** opens one as a
-page: tick **Critical** beside any child that needs your review of its implementation and
-**Save changes** (that labels the child `review:navigator`), then **Approve plan** and confirm, and
-the children reach the producer queue. **Request changes** sends the plan back to a producer with
-the note you write.
+```
+navigator_gates plan review merge
+```
 
-Where `impl_review` says you must review an implementation, the builder still
-hands its pull request to `ship` and ends its pass; `ship` holds the reviewed head labelled
-`impl:review`, with no ceiling, and it appears in the fleet view's *Needs your review*. `o` opens its
-evidence page, `v` approves exactly that head, `r` sends it back with a comment the next builder
-reads under `## Sent back by the navigator`. `ship` merges only the approved head; a push after your
-approval comes back to you, with evidence of the changes since. Otherwise `ship` merges reviewed
-green changes.
+- **`plan`** — before it builds anything, the producer puts its design to you: the files it will
+  change and what it will reuse, the increments in order, and every detail it decided inside the
+  agreed shape. You approve, or amend, and the amendment goes into the design. This is where you
+  take part in architecture. It costs you a few minutes per bead, before any code exists.
+- **`review`** — after the fleet's own review has read the pull request and the producer has
+  answered it, the producer asks you to review the pull request on GitHub and waits for your
+  approval. Your comments are answered there like any finding, and a request for changes is
+  another round. This is where you read the code. It costs you a review per bead.
+- **`merge`** — with checks green and the review approved, the producer leaves the merge to you:
+  the bead lands in your queue with a *Ready to merge* note naming the pull request, and you merge
+  on GitHub and close the bead (or unpark it, and the next producer finishes). It costs you a
+  click per bead, and it means nothing reaches main without your hand.
 
-Every producer and bugfix bead carries a committed `.cerebro/evidence/<bead-id>.json` alongside its
-change. The builder records its own account and copies the independent reviewer's judgments into
-it after review; the review packet leaves evidence out. The bugfixer's evidence also records the
-reproduction failing on the base commit. Its checked results are written by `scripts/evidence-collect`
-at the reviewed code head, never typed, with their proof committed under `.cerebro/evidence/<bead-id>/`;
-the project must declare `test_file_command` for it. Open it with the [evidence page](evidence-page.md).
+A gate waits exactly as a question does: the row sits in `asking` at `plan-gate`, `review-gate`
+or `merge-gate` until you answer, and nothing times it out. Declare none for the fleet as it
+runs today; all three for a fleet that decides nothing technical without you. The bugfixer reads
+the same declaration, its plan being the reproduction test and the fix it intends. Which gates a
+project wants tends to change over its life: a young codebase gains from `plan`, a mature one
+from `review`.
 
 ### The orchestrator
 
@@ -801,7 +795,7 @@ every five seconds and Work every thirty. `Tab` swaps which widget is focused, a
 straight to the Fleet, Work and Session panes from any focus; the
 focused one draws a bright-blue thick-line border and `↑`/`↓`/`PgUp`/`PgDn` scroll only it — and
 from a focused live session `Tab` and `Shift-Tab` reach the agent and the three function keys are
-the only way out, `F4` opens Team decisions (cb-zeih.1), and `F5` and above still reach it; `Enter`
+the only way out, while `F4` and above still reach it; `Enter`
 under Fleet focus jumps straight to the selected agent's session, refusing in gold when that pane is
 empty. `g` refreshes both panes regardless of focus, `q`/`Esc`/`Ctrl-C` quits. If one of the
 two readers fails, that pane keeps its last good data and says when it went stale; the other

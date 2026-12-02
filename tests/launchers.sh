@@ -93,7 +93,7 @@ fixture_scripts="$fixture_dir/.cerebro/cerebro/scripts"
 # (ah-qled.7.1). The fixture declares one for the same reason a real consumer does: nothing here
 # ever runs it - the stub `claude` is what these cases assert against - but without it every
 # implementer case below would be refused before reaching the stub.
-printf 'gate_fast make check\ngate_full make check-all\nplan_review none\nimpl_review none\n' \
+printf 'gate_fast make check\ngate_full make check-all\n' \
   > "$fixture_dir/.cerebro/project.conf"
 
 run_launcher_at() {
@@ -892,7 +892,7 @@ pass "no run-* launcher shim survives; launch <Name> is the only entry point"
 consumer_dir="$(consumer_new own-consumer --copy)"
 # A gate, for the same reason the fixture above declares one: the implementer cases below would
 # otherwise be refused at launch (ah-qled.7.1).
-printf 'gate_fast make check\nplan_review none\nimpl_review none\n' > "$consumer_dir/.cerebro/project.conf"
+printf 'gate_fast make check\n' > "$consumer_dir/.cerebro/project.conf"
 
 out="$(run_launcher_at "$consumer_dir/.cerebro/cerebro/scripts" launch Forge)"
 grep -q '^ARG:--agent$' <<<"$out" || fail "launch Forge (consumer): stub was not reached: $out"
@@ -991,7 +991,7 @@ pass "a refused line refuses the launch, records it, and never reaches the stub"
 # with no model while claiming the file names no line for this agent, which is a sentence about a
 # file nobody managed to read.
 broken_conf_consumer="$(consumer_new broken-agents-conf --copy)"
-printf 'gate_fast make check\nplan_review none\nimpl_review none\n' > "$broken_conf_consumer/.cerebro/project.conf"
+printf 'gate_fast make check\n' > "$broken_conf_consumer/.cerebro/project.conf"
 printf 'default tool=copilot\n' > "$broken_conf_consumer/.cerebro/agents.conf"
 cat > "$broken_conf_consumer/.cerebro/cerebro/scripts/agents-conf" <<'BROKEN'
 #!/usr/bin/env bash
@@ -1210,7 +1210,7 @@ rm -f "$fixture_dir/.cerebro/state/$dup_name.state.json"
 # is right - so the fixture's agent-cli answers with a provider that does not exist, and the case
 # passes only if every token the stub sees came from it.
 fake_consumer="$(consumer_new fake-provider --copy)"
-printf 'gate_fast make check\nplan_review none\nimpl_review none\n' > "$fake_consumer/.cerebro/project.conf"
+printf 'gate_fast make check\n' > "$fake_consumer/.cerebro/project.conf"
 cat > "$fake_consumer/.cerebro/cerebro/scripts/agent-cli" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1271,7 +1271,7 @@ pass "launch passes exactly the argv agent-cli emits, and adds none of its own"
 #
 # One launch per declaration, its argv and its sentence read together.
 copilot_consumer="$(consumer_new copilot-consumer --copy)"
-printf 'gate_fast make check\nplan_review none\nimpl_review none\n' > "$copilot_consumer/.cerebro/project.conf"
+printf 'gate_fast make check\n' > "$copilot_consumer/.cerebro/project.conf"
 printf 'default tool=copilot\n' > "$copilot_consumer/.cerebro/agents.conf"
 copilot_dir="$(mktemp -d)"
 cleanup_add "$copilot_dir"
@@ -1403,7 +1403,7 @@ pass "an ordinary Copilot model keeps its argv and message while inherited provi
 # call and then execs the real one beside it, so the assertion is about the number of resolutions a
 # launch actually performs and not about which script asked for them.
 hint_consumer="$(consumer_new hint-consumer --copy)"
-printf 'gate_fast make check\nplan_review none\nimpl_review none\n' > "$hint_consumer/.cerebro/project.conf"
+printf 'gate_fast make check\n' > "$hint_consumer/.cerebro/project.conf"
 hint_scripts="$hint_consumer/.cerebro/cerebro/scripts"
 mv "$hint_scripts/consumer-root" "$hint_scripts/consumer-root.real"
 cat > "$hint_scripts/consumer-root" <<'WRAP'

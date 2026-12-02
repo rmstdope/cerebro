@@ -188,20 +188,4 @@ run tt-1 --sha "$sha40"
 grep -q "is not an epic" <<<"$err" || fail "refuses-non-epics: stderr did not say so: $err"
 pass "refuses a non-epic id"
 
-# --- an epic waiting on the navigator's review stays open; its verdict is still recorded (cb-zeih.9)
-set_stdout list '[
-  {"id":"ep-1","issue_type":"epic","status":"open","labels":["epic:review"]},
-  {"id":"ep-1.1","issue_type":"task","status":"closed","labels":[]}
-]'
-clear_children
-set_stdout children.ep-1 '[{"id":"ep-1.1","issue_type":"task","status":"closed","labels":[]}]'
-run ep-1 --sha "$sha40"
-[ "$status" -eq 0 ] || fail "epic-under-review: expected exit 0, got $status ($err)"
-if [ -f "$stub_dir/argv.close" ] && grep -qxF "ARG:ep-1" "$stub_dir/argv.close"; then
-  fail "an epic waiting on its review was closed by the verification"
-fi
-[ "$(grep -cxF "ARG:verification=passed" "$stub_dir/argv.set-state")" -eq 2 ] \
-  || fail "the verdict was not recorded for the epic under review and its child"
-pass "leaves an epic labelled epic:review open for the navigator's review, verdict recorded"
-
 suite_passed

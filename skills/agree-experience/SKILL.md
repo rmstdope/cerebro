@@ -127,7 +127,8 @@ is wrong; when only a detail is wrong, go straight to the detailed drawings.
 It carries `needs-ui-decision` and a `## Where we got to in the UX stage` note, and reaches you only
 once the orchestrator removed `human`. **Read that note and resume**: open on the one question it
 names, skip the full introduction, never re-ask what was answered. A note that names an open sheet
-of sketches reopens on that sheet; one that records an agreed idea draws no sketches.
+of sketches reopens on that sheet; one that records an agreed idea draws no sketches. One that
+names a prototype under trial reopens on it, rebuilt from the agreed drawings if its file is gone.
 
 ### A drawing that could not be saved after you filed it
 
@@ -227,8 +228,8 @@ The brief's `ux_sketches` line says whether sketches are on; without a brief,
 does not apply — nor for work with nothing a person can see. With it on, the concept (layout, flow,
 what is on the screen) is agreed in rough sketches before any detailed drawing.
 
-**Small work gets its own question, first.** When you judge the work small (a wording change, one
-button), end the opening with:
+**Small work gets its own question, first**; other work gets none. When you judge the work small
+(a wording change, one button), end the opening with:
 
 > This one looks small, so I'd go straight to the detailed drawings rather than sketch the idea
 > first.
@@ -265,7 +266,8 @@ That mark and the detailed page's `Agreed` tag are the only differences from wha
 
 A detailed drawing is **one page per question**. Write a short spec to your scratchpad as
 `<bead-id>-<name>.sheet` and let `ux-sheet` make the page: you write only what is drawn inside each
-tab, in the product's own look — the header, tabs and house style are the script's.
+tab, in the product's own look — the header, tabs and house style are the script's, so an earlier
+drawing is never a source to copy them from.
 
 ```text
 work: <the piece of work, in the product's words>
@@ -304,8 +306,8 @@ before you record.
   **recommend one**: an established industry-standard pattern first, else the most user-friendly,
   with the reason in one line.
 - **Mock the states, not the happy path**: the empty and error states are on the page.
-- After the links, ask the next open question at once or go to *Recording it* — no
-  confirmation-only question or progress notice.
+- After the links, ask the next open question at once or, with none left, go to *The prototype* —
+  no confirmation-only question or progress notice.
 
 Once a variant is chosen, **walk the surface**. This is your work:
 
@@ -329,22 +331,28 @@ presented. Otherwise, ask what a post-ship fix costs; still unclear, it is their
 
 **Only once every detailed drawing is agreed** — never alongside one still open — decide whether
 they need a **prototype**: one interactive page that joins them, so the designer can walk the
-agreed experience end to end before it is filed. Make one when the drawings only make sense together — a flow across several
-screens, states reached by pressing things, focus moving between parts. One or two drawings rarely
-need one; skip it then unless the interaction itself is what was agreed.
+agreed experience end to end before it is filed. Make one when the drawings only make sense
+together — a flow across several screens, states reached by pressing things, focus moving between
+parts. One or two drawings rarely need one; skip it then unless the interaction itself is what was
+agreed. Without one, go to *Recording it*.
 
 - **Build only what was agreed**: the chosen option of every drawing, its states, its words exactly,
   its keyboard and focus. Anything the joins force you to invent is a new question, asked with
   drawings as usual, before the prototype is shown.
 - **One self-contained page**, `<scratchpad>/<id>-prototype.html`, with its own script and fake
-  data: a press does what the built thing will do, and every agreed state is reachable from the
+  data, and no external script, stylesheet, font or request: a press does what the built thing will do, and every agreed state is reachable from the
   page — by acting (an empty list after deleting the last row) or, where acting cannot reach it
   (an error, slow loading), by a small labelled switch at the page's edge.
-- **Show it like any drawing**: `ux-snap` first, then a link pair, `<title>` `Prototype · <the piece
+- **Show it like any drawing**: `ux-snap` first — it sees only the opening state, so open every
+  other state at phone width in Chrome too — then a link pair, `<title>` `Prototype · <the piece
   of work>`. Ask "Try it end to end — does anything behave differently from what we agreed?" with
-  `It's right` and `Something's off`. This is the one confirmation question you ask.
-- **Something's off** is fixed in the drawings and the record as well as the prototype, and the
-  fixed prototype is a new file and a new page (`<id>-prototype-r2.html`).
+  `It's right` and `Something's off`. This is the one confirmation question you ask; it is about
+  behaviour, never the record.
+- **Something's off** is one of two things. Where the prototype strayed from what was agreed, fix
+  the prototype alone. Where the designer changes what was agreed, that is a new question: show a
+  revised drawing as usual, and once it is agreed, carry it into the prototype. Either way the fixed
+  prototype is a new file and a new page (`<id>-prototype-r2.html`), and the try-it question is
+  asked again until `It's right`.
 
 ## Recording it
 
@@ -487,3 +495,6 @@ included; a fresh session takes the next.
 - **Work only on the bead you were given**, at its given priority: never create, rank, claim, split
   or retype work, or add a label to hold it. Leave it unassigned when the pass ends.
 - **Commit only through `ux-deliver`**: a branch in the main checkout moves someone else's HEAD.
+- **The designer decides the shape and every word**, never you alone, and never approves the
+  record: what they agreed is what you file.
+- **No word from this repository reaches the designer**, outside the failure detail.

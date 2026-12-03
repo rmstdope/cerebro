@@ -19,7 +19,7 @@ pub enum Stage {
     Designer,
 }
 
-/// `producer` (and the retired `bugfixer`, which runs as one) -> Producer; the planning roles ->
+/// `producer` -> Producer; the planning roles ->
 /// Designer; anything else -> None.
 pub fn stage_of(role: &str) -> Option<Stage> {
     match RolePolicy::for_role(role) {
@@ -315,7 +315,6 @@ mod tests {
             turn_ended: None,
             sessions: 0,
             diagnostic: None,
-            retired_role: false,
         }
     }
 
@@ -438,13 +437,13 @@ mod tests {
         assert_eq!(unplanned[2].standing, Standing::Free);
     }
 
-    /// One builder pool (cb-ua6d.3): a bug is a producer's, a retired `bugfixer` row reads as a
-    /// producer, and either can be given agreed work.
+    /// One builder pool (cb-ua6d.3): a bug or agreed work can go to any free producer.
     #[test]
     fn a_bug_or_agreed_work_goes_to_any_free_builder() {
-        let mut bishop = row("Bishop", "producer", RowState::Standby, None);
-        bishop.retired_role = true;
-        let rows = vec![row("Storm", "producer", RowState::Standby, None), bishop];
+        let rows = vec![
+            row("Storm", "producer", RowState::Standby, None),
+            row("Bishop", "producer", RowState::Standby, None),
+        ];
         let (s, r) = none();
         let bug = bead("cb-bug", &["bugfix"], None);
         let agreed = bead("cb-agreed", &["ux:agreed"], None);

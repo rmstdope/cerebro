@@ -27,7 +27,7 @@ pub const STALE_VERDICT_LABEL: &str = "verdict:stale";
 /// A producer's hand-back with nothing to build: the verifier's alone, cb-wf24
 /// (`verifier_only_label`).
 pub const VERIFIER_ONLY_LABEL: &str = "second-look";
-/// A bug: the bugfixer's alone (`bugfix_label`).
+/// A bug: a builder loads `fix-bug` for it (`bugfix_label`).
 pub const BUGFIX_LABEL: &str = "bugfix";
 /// A reviewed pull request `scripts/ship` is merging (`ship_label`).
 pub const SHIP_LABEL: &str = "shipping";

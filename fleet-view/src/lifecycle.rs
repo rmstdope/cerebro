@@ -1644,7 +1644,6 @@ mod tests {
             pid: None,
             sessions: 0,
             diagnostic: None,
-            retired_role: false,
         }
     }
 
@@ -2344,7 +2343,6 @@ mod tests {
             pid: None,
             sessions: 1,
             diagnostic: None,
-            retired_role: false,
         }
     }
 

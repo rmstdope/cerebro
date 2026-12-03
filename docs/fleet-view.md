@@ -10,7 +10,7 @@ the fleet and the work queues - seven of them since cb-lz5.1, which
 added a `UX agreed {n}` section (since cb-2f4s titled `Ready to produce`, as it also holds `ux:none` beads) between `Being planned` and `Unplanned` for beads carrying the
 `ux:agreed` stage label, hidden entirely when empty, and which starts the two cb-lz5 roles `ux`
 and `build-design` off queues of their own; the combined `planner` role reads the union of the
-two buckets and is unaffected. Since cb-ua6d.3 that section is the one builders' queue: ranked bugs join it, each tagged a gold `bug`, and a roster row still saying the retired `bugfixer` reads `producer`, marked with a gold `!` and named by a warning line under the fleet. **Since cb-kcs.1 what it may do at all is
+two buckets and is unaffected. Since cb-ua6d.3 that section is the one builders' queue: ranked bugs join it, each tagged a gold `bug`; the roster row that still said the retired `bugfixer` and read `producer` under a gold `!` and a warning line is refused by `scripts/roster` since cb-ua6d.4, so the fleet pane shows that refusal instead. **Since cb-kcs.1 what it may do at all is
 a consequence of what the project declares rather than of what the program can do.** Since cb-kcs.3 it acts unattended on
 the sessions it hosts where a project declares it the supervisor: it ends one whose pass is over
 after `END_GRACE_SECONDS`, retires one under a stop flag and clears the flag with it, deletes the

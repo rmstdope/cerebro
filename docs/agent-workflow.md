@@ -45,8 +45,8 @@ Seven roles. Six are interactive sessions started for a trigger and ended after 
 seventh is the builder, the producer, started with one bead claimed for it. Your project's roster
 declares as many producers as it wants, and they share one builders' queue: the next free producer
 takes the most urgent ranked bead, a bug or UX-agreed work (cb-ua6d.3). The `bugfixer` role is
-retired: a roster row that still says it runs as a producer, and the fleet view marks it with a
-gold `!` and a line naming it, until `roster.conf` is fixed.
+gone (cb-ua6d.4): `scripts/roster` refuses a row that still says it, with a line telling you to
+write `producer`.
 
 | Agent | Role | Runs on | What it is for |
 |---|---|---|---|

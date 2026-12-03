@@ -42,8 +42,7 @@ There is one builders' queue: the next free producer takes the most urgent bead,
 
 **`bugfix` is a routing label, not decoration.** A bead carrying it skips UX and goes straight to
 the builders' queue, and the launcher names `fix-bug` rather than `produce-bead` for it. There is
-no separate bugfixer role: a roster row that still says `bugfixer` runs as a producer, and the
-fleet view marks it retired.
+no separate bug-fixing role.
 
 **Only the producer claims, and the fleet view does it on its behalf.** No other role runs
 `bd update --claim`, `bd ready --claim` or `bd unclaim` — not the UX agent, user feedback, the

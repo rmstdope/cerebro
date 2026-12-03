@@ -14,13 +14,15 @@ built, and verify it once it has merged.
 
 A piece of work is a bead on the board, and it moves along the middle line from one role to the
 next. A box's border says who acts: amber is you, green an agent, grey a script, and blue a queue
-on the board; a dashed box is where work comes from and where it ends. An amber loop on a box is your part there, worked through with
+on the board; a dashed box is where work enters the chart or leaves it. An amber loop on a box is your part there, worked through with
 that agent until it is settled; a dashed one happens only where your project asks for it. A dotted
 line is work parked with a question it cannot settle alone: it waits in *Waiting on you*, which the
 fleet view shows, until you unblock it.
 
 <!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart. It is laid out
-     by ELK, which keeps the main line straight and puts each loop on its box's top border. -->
+     by ELK, which keeps the main line straight and puts each loop on its box's top border. Boxes
+     and labels are filled with GitHub's dark background, so the white text reads in light mode too
+     and the boxes look unfilled in dark mode. -->
 ```mermaid
 ---
 config:
@@ -32,7 +34,7 @@ config:
   theme: base
   themeVariables:
     background: transparent
-    edgeLabelBackground: transparent
+    edgeLabelBackground: "#0d1117"
     lineColor: "#9ca3af"
     textColor: "#ffffff"
     primaryTextColor: "#ffffff"
@@ -94,11 +96,11 @@ flowchart LR
     linkStyle 19,20,21,22,23,25,26,27,28 stroke:#f59e0b,stroke-width:3px,color:#ffffff,font-weight:bold
     linkStyle 24 stroke:#f59e0b,stroke-width:3px,stroke-dasharray:6 4,color:#ffffff,font-weight:bold
 
-    classDef human fill:none,stroke:#f59e0b,stroke-width:3px,color:#ffffff
-    classDef agent fill:none,stroke:#22c55e,stroke-width:2px,color:#ffffff
-    classDef script fill:none,stroke:#9ca3af,stroke-width:2px,color:#ffffff
-    classDef queue fill:none,stroke:#818cf8,stroke-width:2px,color:#ffffff
-    classDef endpoint fill:none,stroke:#9ca3af,stroke-dasharray:4 3,color:#ffffff
+    classDef human fill:#0d1117,stroke:#f59e0b,stroke-width:3px,color:#ffffff
+    classDef agent fill:#0d1117,stroke:#22c55e,stroke-width:2px,color:#ffffff
+    classDef script fill:#0d1117,stroke:#9ca3af,stroke-width:2px,color:#ffffff
+    classDef queue fill:#0d1117,stroke:#818cf8,stroke-width:2px,color:#ffffff
+    classDef endpoint fill:#0d1117,stroke:#9ca3af,stroke-dasharray:4 3,color:#ffffff
     class you human
     class feedback,orchestrator,ranking,findings,ux,producer,verifier,reviewer agent
     class ship script
@@ -127,7 +129,7 @@ config:
   theme: base
   themeVariables:
     background: transparent
-    edgeLabelBackground: transparent
+    edgeLabelBackground: "#0d1117"
     lineColor: "#9ca3af"
     textColor: "#ffffff"
     primaryTextColor: "#ffffff"
@@ -155,9 +157,9 @@ flowchart LR
     deliver -. "you merge,<br/>not Ship" .-> deliver
     linkStyle 7,8,9 stroke:#f59e0b,stroke-width:3px,stroke-dasharray:6 4,color:#ffffff,font-weight:bold
 
-    classDef agent fill:none,stroke:#22c55e,stroke-width:2px,color:#ffffff
-    classDef script fill:none,stroke:#9ca3af,stroke-width:2px,color:#ffffff
-    classDef queue fill:none,stroke:#818cf8,stroke-width:2px,color:#ffffff
+    classDef agent fill:#0d1117,stroke:#22c55e,stroke-width:2px,color:#ffffff
+    classDef script fill:#0d1117,stroke:#9ca3af,stroke-width:2px,color:#ffffff
+    classDef queue fill:#0d1117,stroke:#818cf8,stroke-width:2px,color:#ffffff
     class plan,build,review,deliver,reviewsub agent
     class ship script
     class agreed queue

@@ -1,0 +1,228 @@
+<!doctype html>
+<!--
+  The house frame of a detailed drawing (cb-buko; the agreed look is docs/ui/cb-buko-tabs.html and
+  cb-buko-states.html). scripts/ux-sheet fills the two marker lines below; nothing else writes here.
+  Every class starts with `ux-' and only `body' is styled by element, so what is drawn inside a tab
+  keeps the product's own look.
+-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The states — &quot;epic&quot; and &quot;held&quot; · A family of work waits for its design</title>
+<style>
+  body{margin:0;padding:1px 8px;background:#f4f4f5}
+  .ux-page{max-width:980px;margin:14px auto 30px;background:#fff;border:1px solid #e4e4e7;border-radius:10px}
+  .ux-head,.ux-tabs,.ux-intro{font-family:system-ui,-apple-system,sans-serif;line-height:normal;text-align:left;color:#18181b}
+  .ux-head{padding:14px 16px 0}
+  .ux-work{font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:.04em}
+  .ux-heading{margin:2px 0 10px;font-size:19px}
+  .ux-tabrow{position:relative}
+  .ux-tabrow::before,.ux-tabrow::after{content:"";position:absolute;top:0;bottom:1px;width:44px;pointer-events:none;opacity:0}
+  .ux-tabrow::before{left:0;background:linear-gradient(to left,rgba(255,255,255,0),#fff)}
+  .ux-tabrow::after{right:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}
+  .ux-tabrow.ux-more-left::before,.ux-tabrow.ux-more-right::after{opacity:1}
+  .ux-tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e7;padding:0 16px;overflow-x:auto}
+  .ux-tab{flex:none;border:0;border-radius:0;background:none;margin:0;font:inherit;font-size:14px;padding:8px 12px;color:#52525b;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+  .ux-tab[aria-selected="true"]{color:#18181b;border-bottom-color:#7c3aed;font-weight:600}
+  .ux-tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;font-weight:600}
+  .ux-rec{background:#ede9fe;color:#5b21b6}
+  .ux-agreed{background:#dcfce7;color:#166534}
+  .ux-panel[hidden]{display:none!important}
+  .ux-intro{padding:12px 16px 4px}
+  .ux-name{margin:0;font-size:16px}
+  .ux-cost{margin:3px 0 0;font-size:13px;color:#52525b}
+  .ux-why{margin:3px 0 0;font-size:13px;color:#5b21b6}
+  .ux-draw{padding:12px 16px 16px}
+</style></head><body>
+
+<style>
+.tv{background:#111;color:#ddd;font:13px/1.45 ui-monospace,Menlo,monospace;padding:10px 12px;border-radius:6px;max-width:760px;overflow-x:auto}
+.tv .t{color:#fff;font-weight:600;border-bottom:1px solid #444;margin-bottom:4px}
+.tv .h{color:#888}.tv .held{color:#5c5c5c}.tv .b{color:#61afef}.tv .g{color:#e5c07b}
+.tv pre{margin:0;font:inherit;white-space:pre}
+</style>
+<div class="ux-page">
+<header class="ux-head">
+<div class="ux-work">A family of work waits for its design</div>
+<h1 class="ux-heading">The states — &quot;epic&quot; and &quot;held&quot;</h1>
+</header>
+<div class="ux-tabrow"><div class="ux-tabs" role="tablist">
+<button type="button" class="ux-tab" role="tab" data-ux-tab="1" id="ux-tab-1" aria-controls="ux-panel-1" aria-selected="true" tabindex="0">Waiting for its design</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="2" id="ux-tab-2" aria-controls="ux-panel-2" aria-selected="false" tabindex="-1">Being designed</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="3" id="ux-tab-3" aria-controls="ux-panel-3" aria-selected="false" tabindex="-1">Agreed</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="4" id="ux-tab-4" aria-controls="ux-panel-4" aria-selected="false" tabindex="-1">Not yet ranked</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="5" id="ux-tab-5" aria-controls="ux-panel-5" aria-selected="false" tabindex="-1">An epic inside an epic</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="6" id="ux-tab-6" aria-controls="ux-panel-6" aria-selected="false" tabindex="-1">Already being built, or waiting on you</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="7" id="ux-tab-7" aria-controls="ux-panel-7" aria-selected="false" tabindex="-1">A bug-fixing epic</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="8" id="ux-tab-8" aria-controls="ux-panel-8" aria-selected="false" tabindex="-1">Setting off</button>
+</div></div>
+<section class="ux-panel" role="tabpanel" id="ux-panel-1" aria-labelledby="ux-tab-1">
+<div class="ux-intro">
+<h2 class="ux-name">Waiting for its design</h2>
+<p class="ux-cost">The epic is ranked and listed under Unplanned, where a design session will take it from. Every piece under it is dimmed and says held, wherever it is listed.</p>
+</div>
+<div class="ux-draw">
+<div class="tv"><div class="t">Work</div><pre><span class="h">Being planned (0)</span>
+  (none)
+<span class="h">Ready to produce (2)</span>
+<span class="held">  P2  cb-lsbk.3  Children start from the epic's drawings        held</span>
+  P3  cb-33      Time tab shows weeks
+<span class="h">Unplanned (4)</span>
+  P2  cb-lsbk    Epics get their own design stage               <span class="b">epic</span>
+<span class="held">  P2  cb-lsbk.2  The agree-epic skill                           held</span>
+<span class="held">  P2  cb-lsbk.4  A child can send its epic back                 held</span>
+  P2  cb-50      Phone links for drawings</pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-2" aria-labelledby="ux-tab-2" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Being designed</h2>
+<p class="ux-cost">A design session has the epic: it moves to Being planned like any piece of work being designed. Its pieces stay held.</p>
+</div>
+<div class="ux-draw">
+<div class="tv"><div class="t">Work</div><pre><span class="h">Being planned (1)</span>
+  P2  cb-lsbk    Epics get their own design stage               <span class="b">epic</span>
+<span class="h">Ready to produce (2)</span>
+<span class="held">  P2  cb-lsbk.3  Children start from the epic's drawings        held</span>
+  P3  cb-33      Time tab shows weeks
+<span class="h">Unplanned (3)</span>
+<span class="held">  P2  cb-lsbk.2  The agree-epic skill                           held</span>
+<span class="held">  P2  cb-lsbk.4  A child can send its epic back                 held</span>
+  P2  cb-50      Phone links for drawings</pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-3" aria-labelledby="ux-tab-3" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Agreed</h2>
+<p class="ux-cost">Once its design is filed the epic leaves the list (as today), and its pieces are no longer dimmed or marked.</p>
+</div>
+<div class="ux-draw">
+<div class="tv"><div class="t">Work</div><pre><span class="h">Being planned (0)</span>
+  (none)
+<span class="h">Ready to produce (2)</span>
+  P2  cb-lsbk.3  Children start from the epic's drawings
+  P3  cb-33      Time tab shows weeks
+<span class="h">Unplanned (3)</span>
+  P2  cb-lsbk.2  The agree-epic skill
+  P2  cb-lsbk.4  A child can send its epic back
+  P2  cb-50      Phone links for drawings</pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-4" aria-labelledby="ux-tab-4" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Not yet ranked</h2>
+<p class="ux-cost">An unranked epic still holds its pieces, so it is listed at P4 under Unplanned to say why they are held.</p>
+</div>
+<div class="ux-draw">
+<div class="tv"><div class="t">Work</div><pre><span class="h">Ready to produce (2)</span>
+<span class="held">  P2  cb-lsbk.3  Children start from the epic's drawings        held</span>
+  P3  cb-33      Time tab shows weeks
+<span class="h">Unplanned (4)</span>
+  P2  cb-50      Phone links for drawings
+  P4  cb-lsbk    Epics get their own design stage               <span class="b">epic</span>
+<span class="held">  P2  cb-lsbk.2  The agree-epic skill                           held</span>
+<span class="held">  P2  cb-lsbk.4  A child can send its epic back                 held</span></pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-5" aria-labelledby="ux-tab-5" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">An epic inside an epic</h2>
+<p class="ux-cost">The inner epic is held by the outer one, and its own pieces are held too. Once the outer one is agreed, the inner one waits for its own design.</p>
+</div>
+<div class="ux-draw">
+<div class="tv"><div class="t">Work</div><pre><span class="h">Unplanned (5)</span>
+  P2  cb-lsbk    Epics get their own design stage               <span class="b">epic</span>
+<span class="held">  P2  cb-x9      Epic: verifying families                       held</span>
+<span class="held">  P2  cb-x9.1    Judge against the outcome                      held</span>
+<span class="held">  P2  cb-lsbk.2  The agree-epic skill                           held</span>
+  P2  cb-50      Phone links for drawings</pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-6" aria-labelledby="ux-tab-6" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Already being built, or waiting on you</h2>
+<p class="ux-cost">A piece someone has already claimed, or one waiting on you, is shown as today: it is not dimmed. Only pieces still to be picked up are held.</p>
+</div>
+<div class="ux-draw">
+<div class="tv"><div class="t">Work</div><pre><span class="h">Claimed (1)</span>
+  P2  cb-lsbk.4  A child can send its epic back
+<span class="h">Unplanned (3)</span>
+  P2  cb-lsbk    Epics get their own design stage               <span class="b">epic</span>
+<span class="held">  P2  cb-lsbk.2  The agree-epic skill                           held</span>
+  P2  cb-50      Phone links for drawings
+<span class="h">Waiting on you (1)</span>
+  P2  cb-lsbk.3  Children start from the epic's drawings          2h</pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-7" aria-labelledby="ux-tab-7" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">A bug-fixing epic</h2>
+<p class="ux-cost">An epic of bug fixes holds nothing and never waits for a design: it stays out of the list and its fixes are listed as today.</p>
+</div>
+<div class="ux-draw">
+<div class="tv"><div class="t">Work</div><pre><span class="h">Ready to produce (2)</span>
+  P1  cb-40      Fleet view freezes on resize                    <span class="g">bug</span>
+  P2  cb-41      Give list shows a dead session                  <span class="g">bug</span>
+<span class="h">Unplanned (1)</span>
+  P2  cb-50      Phone links for drawings</pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-8" aria-labelledby="ux-tab-8" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Setting off</h2>
+<p class="ux-cost">With the new setting off (the default), nothing changes: no epic waits, nothing is held.</p>
+</div>
+<div class="ux-draw">
+<div class="tv"><div class="t">Work</div><pre><span class="h">Ready to produce (2)</span>
+  P2  cb-lsbk.3  Children start from the epic's drawings
+  P3  cb-33      Time tab shows weeks
+<span class="h">Unplanned (3)</span>
+  P2  cb-lsbk.2  The agree-epic skill
+  P2  cb-lsbk.4  A child can send its epic back
+  P2  cb-50      Phone links for drawings</pre></div>
+</div>
+</section>
+</div>
+<script>
+// Tabs: one panel on screen, the left and right arrow keys move between them, nothing persists.
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.ux-tabs > .ux-tab'));
+  if (!tabs.length) return;
+  var row = tabs[0].parentNode, wrap = row.parentNode;
+  function selected(){ return tabs.findIndex(function(t){ return t.getAttribute('aria-selected') === 'true'; }); }
+  // A faded edge on whichever side has tabs out of view.
+  function fade(){
+    wrap.classList.toggle('ux-more-left', row.scrollLeft > 1);
+    wrap.classList.toggle('ux-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  }
+  // Scrolls the row alone: scrollIntoView would move the page too.
+  function reveal(tab){
+    var t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 16;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 16;
+    fade();
+  }
+  function select(i){
+    tabs.forEach(function(t, n){
+      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.tabIndex = n === i ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = n !== i;
+    });
+    reveal(tabs[i]);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener('click', function(){ select(i); }); });
+  document.addEventListener('keydown', function(e){
+    var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // A control a drawing carries (a field, a button, a slider) keeps its own arrows.
+    if (e.target.closest && e.target.closest('.ux-draw')) return;
+    e.preventDefault();
+    var focused = tabs.indexOf(document.activeElement) >= 0;
+    var i = (selected() + step + tabs.length) % tabs.length;
+    select(i);
+    if (focused) tabs[i].focus({preventScroll: true});
+  });
+  row.addEventListener('scroll', fade);
+  window.addEventListener('resize', fade);
+  window.addEventListener('load', function(){ reveal(tabs[selected()]); });
+  reveal(tabs[selected()]);
+})();
+</script></body></html>

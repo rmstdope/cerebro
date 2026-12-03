@@ -211,7 +211,7 @@ step_declare() {
 # `.cerebro/roster.conf', from a second interview: how many ux and producer agents,
 # whether the three optional roles run, and per role present how the fleet view starts it -
 # `autostart' as the view opens, `standby' armed for its trigger, or `manual' for `s'. Every other
-# role in `scripts/roster --built-in' - the orchestrator, the architect, QA, the bugfixer, and any
+# role in `scripts/roster --built-in' - the orchestrator, the architect, QA, and any
 # added later - is always there, once. Roles, their order and their first names come from that
 # table: Cerebro first, then ux, the other interactive roles in table order, the producers last.
 # Over an existing roster.conf, each always-there role it holds nobody for is named `missing'.
@@ -260,7 +260,7 @@ is_optional() {
 default_start() {
   case "$1" in
     orchestrator)            echo autostart ;;
-    ux|producer|bugfixer)    echo standby ;;
+    ux|producer)             echo standby ;;
     *)                       echo manual ;;
   esac
 }
@@ -271,7 +271,6 @@ missing_reason() {
     orchestrator) echo "nobody ranks the backlog or files beads" ;;
     architect)    echo "nobody files refactoring beads" ;;
     qa)           echo "nobody files testing beads" ;;
-    bugfixer)     echo "nobody picks up bug reports" ;;
   esac
 }
 

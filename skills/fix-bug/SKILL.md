@@ -8,8 +8,8 @@ description: A producer on a bug bead — take one bead labelled bugfix, reprodu
 You are a producer on a bug bead: the launcher named this skill because your bead carries the
 `bugfix` label, whichever role word started you. Take that bead from report to merge. The route
 is fixed: **reproduce first, then fix**. A bug bead never went through UX and never will: it
-carries no `ux:agreed`, no `ux:none` and no mockup, and `scripts/bugfix-candidates` is the one
-queue it is handed from.
+carries no `ux:agreed`, no `ux:none` and no mockup, and it is handed from the one builders' queue,
+`scripts/assignable-beads`, once ranked.
 
 **Follow `skills/produce-bead/SKILL.md` for everything that is not the contract below**, with
 these readings: the *State file* and its phases (`design` while you read the bead and decide the

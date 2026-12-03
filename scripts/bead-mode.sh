@@ -6,7 +6,7 @@
 # is handed no bead.
 bead_mode_for_policy() {
   case "$1" in
-    producer|bugfixer) echo claim ;;
+    producer)          echo claim ;;
     ux)                echo assign ;;
     *)                 return 1 ;;
   esac

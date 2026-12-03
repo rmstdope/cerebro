@@ -35,11 +35,11 @@ cat > "$stub/ready.json" <<'JSON'
  {"id":"cb-a","priority":1,"title":"a","labels":["ux:agreed"]}]
 JSON
 out="$(run)"
-[[ "$(jq -c . <<<"$out")" == '[{"id":"cb-b","priority":0,"updated_at":"2026-01-02T03:04:05Z"},{"id":"cb-a","priority":1,"updated_at":null},{"id":"cb-c","priority":1,"updated_at":null}]' ]] \
+[[ "$(jq -c . <<<"$out")" == '[{"id":"cb-b","priority":0,"updated_at":"2026-01-02T03:04:05Z","bug":false},{"id":"cb-a","priority":1,"updated_at":null,"bug":false},{"id":"cb-c","priority":1,"updated_at":null,"bug":false}]' ]] \
   || fail "the ready beads come back sorted by priority then id, got $out"
 log="$(cat "$stub/bd.log")"
 for want in --readonly " ready " "--exclude-label human" \
-            "--exclude-label verdict:stale" "--exclude-label bugfix" \
+            "--exclude-label verdict:stale" \
             "--exclude-type epic" "-n 0" "--unassigned"; do
   [[ "$log" == *"$want"* ]] || fail "bd is asked with $want, got: $log"
 done
@@ -47,6 +47,24 @@ done
   || fail "planned is not excluded at bd, since a reopened rework bead carries it: $log"
 pass "prints the ready UX-agreed beads sorted by priority then id"
 pass "an assigned UX-agreed bead is never assignable (bd ready --unassigned)"
+
+# --- a ranked bug is a builder's, in the one queue (cb-ua6d.3) -----------------------------------
+#
+# One builder pool: the next free producer takes the most urgent bead, bug or feature. A bug needs
+# no stage label, since it never goes through UX; an unranked one waits for Cerebro like any bead.
+
+cat > "$stub/ready.json" <<'JSON'
+[{"id":"cb-feature","priority":2,"labels":["ux:agreed"]},
+ {"id":"cb-bug","priority":1,"labels":["bugfix"]},
+ {"id":"cb-bug2","priority":2,"labels":["bugfix","planned"]},
+ {"id":"cb-unranked-bug","priority":4,"labels":["bugfix"]}]
+JSON
+out="$(run)"
+[[ "$(jq -c '[.[] | [.id, .bug]]' <<<"$out")" == '[["cb-bug",true],["cb-bug2",true],["cb-feature",false]]' ]] \
+  || fail "ranked bugs join the agreed beads in priority-then-id order, each marked, a P4 bug left out, got $out"
+log="$(cat "$stub/bd.log")"
+[[ "$log" != *"--exclude-label bugfix"* ]] || fail "bugs are not excluded at bd: $log"
+pass "a ranked bug is in the one builder queue, marked bug, most urgent first"
 
 # --- an unclaimed planned bead is a producer's own returned plan ---------------------------------
 #

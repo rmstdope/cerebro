@@ -96,7 +96,7 @@ usage() {
 }
 
 # NAME        ROLE            (role = the agents/<role>.md file it runs and the --agent value; the
-#                              bugfixer runs agents/producer.md, see scripts/agent-definition.sh)
+#                              retired bugfixer runs as a producer, see role-policies.tsv)
 TABLE="
 Xavier        ux
 Beast         ux
@@ -106,11 +106,11 @@ Psylocke      verifier
 Cypher        reviewer
 Forge         architect
 Sage          qa
-Bishop        bugfixer
 Cyclops       producer
 Storm         producer
 Wolverine     producer
 Rogue         producer
+Bishop        producer
 "
 
 policy_of() {
@@ -125,7 +125,8 @@ policy_of() {
   # Linked-script fixtures from before the shared declaration retain this
   # compatibility fallback. Real checkouts always read the table above.
   case "$want" in
-    ux|producer|bugfixer) printf '%s' "$want"; return 0 ;;
+    ux|producer) printf '%s' "$want"; return 0 ;;
+    bugfixer)    printf 'producer'; return 0 ;;
   esac
   return 1
 }

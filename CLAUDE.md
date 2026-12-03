@@ -66,7 +66,7 @@ Tracked files under `.cerebro/`, one per fact, so every clone has them:
   launch target. Read by `scripts/project-conf`.
 - `roster.conf` — which agents run here, in what order, and `autostart`/`standby` per row. Read by
   `scripts/roster`; absent means the built-in fleet.
-- `traps.md` — traps this project has paid for, read by producers and the bugfixer before they build.
+- `traps.md` — traps this project has paid for, read by producers before they build.
 - `agents.conf` — which model, effort and CLI each session runs on. Committed here so every clone
   runs the same models; `agents.conf.example` is the documented copy.
 
@@ -119,8 +119,7 @@ were tuned against — read it before changing any role. Which names run which r
 | role            | agent file              | skill                | job                                     |
 |-----------------|-------------------------|----------------------|-----------------------------------------|
 | `ux`            | `agents/ux.md`          | `agree-experience`   | agrees what a person will see           |
-| `producer`      | `agents/producer.md`    | `produce-bead`       | designs, tests, builds and reviews one agreed bead, and hands it to `ship` |
-| `bugfixer`      | `agents/producer.md`    | `fix-bug`            | reproduces one bug bead with a test, fixes and hands it to `ship` |
+| `producer`      | `agents/producer.md`    | `produce-bead`, or `fix-bug` for a bug | builds the most urgent ranked bead, agreed work or a bug, and hands it to `ship` |
 | `orchestrator`  | `agents/orchestrator.md`| `write-bead`         | ranks, files beads, stops producers  |
 | `verifier`      | `agents/verifier.md`    | `verify-bead` (when `verification_skill` names it) | verifies merged beads with the navigator|
 | `reviewer`      | `agents/reviewer.md`    | —                    | reviews external PRs                    |
@@ -128,12 +127,14 @@ were tuned against — read it before changing any role. Which names run which r
 | `architect`     | `agents/architect.md`   | —                    | files refactoring beads, never fixes    |
 | `qa`            | `agents/qa.md`          | —                    | files testing beads, never fixes; keeps the requirements and test architecture |
 
-Producers and the bugfixer run from one agent file, `agents/producer.md`; `scripts/launch` names
-the skill from the bead (`fix-bug` for a `bugfix` label, `produce-bead` otherwise), by
-`scripts/agent-definition.sh`, whichever role word started the session.
+There is one builder role and one builders' queue (cb-ua6d.3): the next free producer takes the
+most urgent ranked bead, bug or feature, and `scripts/launch` names the skill from the bead
+(`fix-bug` for a `bugfix` label, `produce-bead` otherwise), by `scripts/agent-definition.sh`. The
+`bugfixer` role is retired: a roster row that still says it runs as a producer, and the fleet view
+marks the row with a gold `!` and a warning line.
 
-`agents/review-subagent.md` is no role: it is the review sub-agent a producer, the bugfixer and
-Cerebro spawn on one pull request, on the `reviewer` line of `agents.conf` (`scripts/review-model`
+`agents/review-subagent.md` is no role: it is the review sub-agent a producer and Cerebro
+spawn on one pull request, on the `reviewer` line of `agents.conf` (`scripts/review-model`
 may pick another for a small diff), and it holds the five review questions Cypher reads too.
 
 `skills/beads-workflow` is the substrate every role reads. `skills/project-definition` is loaded
@@ -153,7 +154,7 @@ Load-bearing across files: a change to one must keep the others consistent with 
   from `templates/state-file-contract.md` by `scripts/state-contract-sync`.
 - **A builder is started only with a bead nobody holds**, claimed for it by `scripts/assign-bead`
   and handed to it by the fleet view through `scripts/launch <Name> --bead <id>`; one bead per
-  producer or bugfixer session, and a UX session is assigned one the same way without a claim.
+  producer session, and a UX session is assigned one the same way without a claim.
   The interactive roles (Cerebro, Moira, Psylocke, Cypher, Forge, Sage) are started for a trigger,
   not a bead, and walk what their pass finds.
 - **Nothing merges red or with unresolved review findings.** Producers obtain the review their
@@ -253,8 +254,8 @@ Each of these answers one question in one place. Add a caller, never a second co
   `agents.conf`, passes `hooks/` through `agent-hooks-env` and `--settings`. With `--bead` it puts
   a startup brief in the prompt, which the skill reads instead of its startup reads:
   `scripts/ux-brief` for a UX agent (`agree-experience`), `scripts/producer-brief` for a producer
-  or the bugfixer (`produce-bead`, `fix-bug`). `scripts/brief-lib.sh` is what the two share.
-- `scripts/agent-definition.sh` — which agent file a role runs from (the bugfixer from
+  (`produce-bead`, `fix-bug`). `scripts/brief-lib.sh` is what the two share.
+- `scripts/agent-definition.sh` — which agent file a role runs from (a retired `bugfixer` row from
   `agents/producer.md`) and which skill a builder's bead loads; `launch` and `launch-preflight`
   source it.
 - `scripts/ux-sheet` — the frame of a detailed drawing: a short spec becomes one tabbed page from
@@ -263,7 +264,7 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/ux-snap` — a headless look at a drawing or a URL at desktop and phone width: PNGs plus
   overflow, broken-image and console-error findings (`scripts/ux-snap.cjs` renders). Its test is
   `tests/ux-snap-render`, run by `tests/web-console-ui`, the leg with a browser.
-- `scripts/review-packet` — what a producer's or the bugfixer's cold-read review sub-agent is
+- `scripts/review-packet` — what a producer's cold-read review sub-agent is
   handed: the diff (a wholly deleted file as its path, line count and `git show` command), the
   bead and the gate's result at the head, refused when the gate ran at another sha.
 - `scripts/agent-state` — the writer of a state file; the one other is `scripts/agent-turn`, a
@@ -271,9 +272,9 @@ Each of these answers one question in one place. Add a caller, never a second co
   `scripts/end-pass` is `agent-state`'s one caller for ending a pass; `scripts/agent-alive` is the
   predicate.
 - `scripts/bead-mode.sh` — whether a role's policy claims or is assigned the bead it is handed.
-- `scripts/stage-candidates`, `scripts/assignable-beads`, `scripts/bugfix-candidates`,
-  `scripts/second-look-beads` — which beads a UX agent, a producer, the bugfixer or the verifier
-  may be given; each excludes what another role holds, and the two builder queues exclude P4
+- `scripts/stage-candidates`, `scripts/assignable-beads`, `scripts/second-look-beads` — which
+  beads a UX agent, a producer (agreed work and ranked bugs, one queue) or the verifier may be
+  given; each excludes what another role holds, and the builders' queue excludes P4
   (the fleet view skips P4 for the UX queue itself; the second look has no priority). `scripts/assign-bead` claims or
   assigns and `scripts/release-bead --ended` takes back what a gone session still held; the other
   writers of a bead's route are `scripts/producer-park` (a producer's return to UX or the

@@ -13,7 +13,7 @@
 #     `stage-candidates'; standby, so nothing is started. A `claude' stub that refuses, in case.
 #   - a `bd' stub that logs every call and answers `list' with the board file and `ready' with an
 #     empty list. The view's own `bd list' and the real scripts it runs (`assignable-beads',
-#     `bugfix-candidates', `second-look-beads' through `work-beads') all go through it. Anything
+#     `second-look-beads' through `work-beads') all go through it. Anything
 #     else is refused: the Sweeps section's reads (`epic status', …) are not R7's, so the pane's
 #     first line reads `Sweeps 0  sweep-verdicts failed' and the suite does not mind. A refused
 #     read on R7's own path still fails it, because the beads are then never drawn.

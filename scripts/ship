@@ -44,8 +44,8 @@
 # once its pull request reads merged, and is otherwise left alone; one a UX agent holds is that
 # agent's.
 #
-# `returned` gives the bead back to the board with a dated note, for a producer to resume or the
-# bugfixer to take (`return_from_ship`); `parked` puts it in the navigator's queue
+# `returned` gives the bead back to the board with a dated note, for a builder to resume
+# (`return_from_ship`); `parked` puts it in the navigator's queue
 # (`park_from_ship`). The merge, the checks' verdict and "GitHub must say MERGED" are
 # `scripts/pr-ship.sh`, shared with `ux-deliver`.
 #

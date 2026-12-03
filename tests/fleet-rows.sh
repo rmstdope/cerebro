@@ -20,7 +20,8 @@
 #       Rogue      producer   working, cb-r5a, phase build, 2h03 on the bead, 12m in the phase
 #       Gambit     producer   asking,  cb-r5b, phase review, 47m and 5m
 #       Forge      architect  idle, no bead, 3m
-#       Wolverine  bugfixer   no session and no state file; the board has no bugs to start it on
+#       Wolverine  bugfixer   no session and no state file; the board has no work to start it on.
+#                             The role is retired: the row reads producer, marked `!' (cb-ua6d.3)
 #   - a row reads alive only while a process carries the marker sentence (R6), so each of the first
 #     three gets a sleeper whose argv carries it, from the sourced `scripts/session-marker.sh'. Its
 #     state is written through the real `scripts/agent-state' with the sleeper's pid, then `since'
@@ -183,7 +184,7 @@ row() { grep -E "$row_start$1 " "$screen" 2>/dev/null || true; }
 row_count() { grep -cE "$row_start$1 " "$screen" 2>/dev/null || true; }
 # row_reads <name> <cell>...: NAME's row holds the CELLs in this order, each straight after a run
 # of spaces, the last ending at a space - so each cell must be the next column's whole content, and
-# `build' in a standby producer's `→ agreed build' cannot pass for a phase in the STATE column. The
+# `build' in a standby builder's `→ build or bug' cannot pass for a phase in the STATE column. The
 # cells are plain words, digits and spaces, so they are used as written.
 row_reads() {
   local name="$1" re cell
@@ -228,10 +229,14 @@ row_reads Forge architect idle '3m' ||
 [[ "$(row Forge)" != *cb-* ]] || fail "Forge's idle row shows a bead: $(row Forge)$(evidence)"
 pass "an idle row shows idle, no bead, and its timer"
 
-row_reads Wolverine bugfixer standby ||
-  fail "Wolverine's row does not read bugfixer, standby: $(row Wolverine)$(evidence)"
+row_reads Wolverine '!' producer standby ||
+  fail "Wolverine's row does not read !, producer, standby: $(row Wolverine)$(evidence)"
 [[ "$(row Wolverine)" != *cb-* ]] || fail "Wolverine's standby row shows a bead: $(row Wolverine)$(evidence)"
 pass "a roster agent with no session is still a row, standby"
+
+grep -qF '! bugfixer is retired — Wolverine runs as producer (fix in roster.conf)' "$screen" ||
+  fail "no warning line names the retired bugfixer row$(evidence)"
+pass "a roster row that still says bugfixer reads producer, marked, and a warning line names it (cb-ua6d.3)"
 
 # --- the view leaves cleanly ----------------------------------------------------------------------------
 

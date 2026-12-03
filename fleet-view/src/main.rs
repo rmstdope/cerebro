@@ -1514,6 +1514,8 @@ fn start_given(
 /// trigger cannot disagree about a P4 - cb-10d.2.2), or `None` - which launches with no bead, and
 /// the agent says there is nothing and ends its pass.
 fn bead_for_start(app: &App, role: &str) -> Option<String> {
+    // A roster row still saying the retired `bugfixer` is handed a producer's bead (cb-ua6d.3).
+    let role = cerebro_tui::model::canonical_role(role);
     if !triggers::hands_a_bead(role) {
         return None;
     }
@@ -1521,9 +1523,6 @@ fn bead_for_start(app: &App, role: &str) -> Option<String> {
     let spoken = app.spoken_for();
     if role == "producer" {
         return buckets.assignable.iter().find(|b| !spoken.contains(&b.id)).map(|b| b.id.clone());
-    }
-    if role == "bugfixer" {
-        return buckets.bugfixable.iter().find(|b| !spoken.contains(&b.id)).map(|b| b.id.clone());
     }
     let free: Vec<cerebro_tui::model::Candidate> = buckets
         .candidates
@@ -1764,8 +1763,7 @@ fn arm_and_autostart(
 const CADENCE_ROLES: [&str; 4] = ["user-feedback", "reviewer", "architect", "qa"];
 
 /// The roles a spacing is asked about, once, at startup.
-const SPACED_ROLES: [&str; 5] =
-    ["producer", "bugfixer", "verifier", "orchestrator", "ux"];
+const SPACED_ROLES: [&str; 4] = ["producer", "verifier", "orchestrator", "ux"];
 
 /// The startup line, naming both halves of the roster's declaration - because the declaration did
 /// both and only one of them is otherwise audible. An empty half drops its clause along with the
@@ -3021,6 +3019,17 @@ mod main_tests {
     use super::*;
 
     #[test]
+    fn a_retired_bugfixer_row_started_by_declaration_gets_the_builders_first_bead() {
+        let mut app = App::new();
+        let bug = cerebro_tui::model::Candidate::bug("cb-bug", Some(1));
+        app.finish_work_refresh(
+            Ok(cerebro_tui::model::WorkBuckets { assignable: vec![bug], ..Default::default() }),
+            Utc::now(),
+        );
+        assert_eq!(bead_for_start(&app, "bugfixer").as_deref(), Some("cb-bug"));
+    }
+
+    #[test]
     fn copy_writer_emits_one_osc52_clipboard_sequence() {
         let mut output = Vec::new();
         write_copy(&mut output, "alpha\nbeta").expect("clipboard command serializes");
@@ -3033,7 +3042,7 @@ mod main_tests {
     /// cb-lz5 roles silently fall back to no spacing at all while their peers have one.
     #[test]
     fn spaced_roles_covers_every_board_backed_role() {
-        for role in ["producer", "bugfixer", "verifier", "orchestrator", "ux"] {
+        for role in ["producer", "verifier", "orchestrator", "ux"] {
             assert!(SPACED_ROLES.contains(&role), "{role} is asked about spacing");
         }
     }
@@ -3273,6 +3282,7 @@ mod main_tests {
                 pid: None,
                 sessions: 0,
                 diagnostic: None,
+                retired_role: false,
             }]),
             Utc::now(),
         );
@@ -4169,6 +4179,7 @@ mod main_tests {
                     pid: None,
                     sessions: 0,
                     diagnostic: None,
+                    retired_role: false,
                 })
                 .collect()),
             Utc::now(),
@@ -4255,6 +4266,7 @@ mod main_tests {
                     pid: None,
                     sessions: 0,
                     diagnostic: None,
+                    retired_role: false,
                 })
                 .collect()),
             Utc::now(),
@@ -4297,6 +4309,7 @@ mod main_tests {
                 pid: None,
                 sessions: 0,
                 diagnostic: None,
+                retired_role: false,
             }]),
             Utc::now(),
         );
@@ -4474,6 +4487,7 @@ mod main_tests {
             pid: None,
             sessions: 0,
             diagnostic: None,
+            retired_role: false,
         }
     }
 

@@ -24,7 +24,7 @@ bd close <id> --reason "Delivered in PR #NN"
 bd dolt push                   # back the bead database up to the remote
 ```
 
-A producer or bugfixer started on a bead has the pull and the `show` in its startup brief
+A producer started on a bead has the pull and the `show` in its startup brief
 (`produce-bead`, *The startup brief*) and does not run them again at the start.
 
 The fleet view gives each producer its bead through `scripts/assign-bead`, which claims it as
@@ -34,13 +34,16 @@ that agent before the session starts, choosing from:
 .cerebro/cerebro/scripts/assignable-beads            # what a builder may be given
 ```
 
-It offers only a ranked bead (P0 to P3) carrying `ux:agreed` or `ux:none`, and excludes `human`
-(already waiting on the navigator), `epic` (a split parent, with children rather than a plan),
-`verdict:stale` and `second-look` (the verifier's), and `bugfix` (the bugfixer's own queue,
-`scripts/bugfix-candidates`, with the same rules).
+It offers only a ranked bead (P0 to P3) carrying `ux:agreed`, `ux:none` or `bugfix`, most urgent
+first (priority, then id), and excludes `human` (already waiting on the navigator), `epic` (a split
+parent, with children rather than a plan), and `verdict:stale` and `second-look` (the verifier's).
+There is one builders' queue: the next free producer takes the most urgent bead, bug or feature
+(cb-ua6d.3).
 
-**`bugfix` is a routing label, not decoration.** A bead carrying it is worked by the `bugfixer`
-role directly and does not go through UX or the producer queue.
+**`bugfix` is a routing label, not decoration.** A bead carrying it skips UX and goes straight to
+the builders' queue, and the launcher names `fix-bug` rather than `produce-bead` for it. There is
+no separate bugfixer role: a roster row that still says `bugfixer` runs as a producer, and the
+fleet view marks it retired.
 
 **Only the producer claims, and the fleet view does it on its behalf.** No other role runs
 `bd update --claim`, `bd ready --claim` or `bd unclaim` — not the UX agent, user feedback, the
@@ -69,7 +72,7 @@ its header lists.
 ```
   filed (P4) ──► ranked ──► ux:agreed ──► claimed ──► closed ──► verification=passed
       │                        ▲             │                          │
-   bugfix ─────────────────────┼──────► Bishop (bugfixer)               │
+   bugfix ─────────────────────┴──────► (the same builders' queue)      │
                                │                                        │
                     human / needs-ui-decision ◄──── parked ◄── reopened at P0 (failed)
 ```
@@ -78,7 +81,7 @@ its header lists.
 |---|---|---|---|
 | **unranked** | open, priority 4 | whoever filed it: `write-bead` (Cerebro), Moira, Forge, Sage, Psylocke's follow-up | Cerebro ranks it with the navigator (`--priority`); no other role touches a P4 bead |
 | **asked about, not ranked** | P4, `triage:declined` | Cerebro, when the navigator was away | nobody, until the navigator removes the label or Cerebro ranks it |
-| **a bug** | `bugfix` (set at filing, never removed) | `write-bead` or Moira | Bishop, through `scripts/bugfix-candidates`; UX and producers never see it |
+| **a bug** | `bugfix` (set at filing, never removed) | `write-bead` or Moira | a producer, once ranked, through `scripts/assignable-beads` beside UX-agreed work; UX never sees it, and the launcher names `fix-bug` |
 | **waiting for UX** | ranked, neither `ux:agreed` nor `ux:none`, unassigned | ranking | a `ux` agent, through `scripts/stage-candidates ux`; the fleet view assigns without claiming |
 | **invisible by declaration** | `ux:none` | the navigator's *no* to "does it touch anything a person sees or presses?", asked by whoever files or first understands the bead: `write-bead`, Moira's triage, Cerebro's understand step; Forge on every refactoring; Sage (`qa`) on every testing finding. Never on a `bugfix` bead, whose route skips UX anyway | a producer, exactly as a UX-agreed bead. Removed only on the way back to UX: `producer-park … ux`, Cerebro's *Send it back to UX*, or `reopen-failed --fault plan`; a *yes* is recorded in the description as `A person sees this: yes`, so nobody asks again |
 | **being designed** | open, assigned to a `ux` agent, not `in_progress` | `scripts/assign-bead` | that agent only; it clears the assignee when its pass ends, or the fleet view does when the session dies |
@@ -87,11 +90,11 @@ its header lists.
 | **UX-agreed** | `ux:agreed`, unassigned | the `ux` agent (`agree-experience`) | a producer, through `scripts/assignable-beads`, claimed for it by the fleet view. An unclaimed bead that already has a `design` (with or without `planned`: every park removes the label, a crash does not) is a producer's returned plan and is resumed from that design |
 | **being produced** | `in_progress`, assignee is the producer | `scripts/assign-bead` | that producer only. It writes `design`, adds `planned` while keeping its claim, builds, and hands the pull request to `ship` |
 | **being shipped** | `in_progress`, assignee `ship` (no agent), `shipping`, metadata `ship_pr`, `ship_head` | `scripts/ship <Name> <id> <pr> <head>`, by the builder as its pass ends | nobody: the supervising fleet view's `ship --sweep` merges it and closes it. Its claim holds no lease and is not stale |
-| **sent back from shipping** | open, unassigned, `shipping` gone, other labels as before, a `## Sent back from shipping` note | `ship --sweep`: red after one re-run, a conflict, requested changes or an unreviewed head | its builder queue: a producer, resuming from the design, or the bugfixer. A fourth return, a closed pull request, six hours unmerged or the `merge` gate adds `human` instead (`## Parked by shipping`) |
+| **sent back from shipping** | open, unassigned, `shipping` gone, other labels as before, a `## Sent back from shipping` note | `ship --sweep`: red after one re-run, a conflict, requested changes or an unreviewed head | the builders' queue: a producer, resuming from the design (`fix-bug` for a bug). A fourth return, a closed pull request, six hours unmerged or the `merge` gate adds `human` instead (`## Parked by shipping`) |
 | **waiting on the navigator** | open, unassigned, `human`, `planned` removed | any role escalating; `scripts/producer-park … scope` (`human` alone, never `needs-ui-decision`); a `ux` agent parking | nobody: `bd human list` and the fleet view's *Waiting on you*. Every candidate script excludes `human`. The fleet view's automatic unpause (blockers all closed) removes `human` alone; the navigator, or Cerebro's unpark, removes `human` and `pause:kept`; neither touches `needs-ui-decision` |
 | **sent back to UX** | `needs-ui-decision`, no stage label, no `human`, a `## Sent back to the UX stage` note; `verification:failed` may still be on it | `scripts/producer-park … ux`, or Cerebro's *Send it back to UX* | a `ux` agent, as an ordinary UX candidate (`stage-candidates ux` admits a failed bead on the `needs-ui-decision`); it amends the record and re-adds `ux:agreed` |
 | **parked on a UI question** | `needs-ui-decision` **and** `human`, no `ux:agreed` | a `ux` agent when nobody answered, or a second return of the same question | as *waiting on the navigator*; the unpark leaves `needs-ui-decision` on, which tells the next `ux` agent to resume from the notes, and that agent removes it when it records |
-| **awaiting the navigator's merge** | `human`, a `## Ready to merge` note naming the pull request; `planned` and the stage label kept | a producer or the bugfixer under the `merge` gate (`produce-bead`, *The navigator's gates*) | the navigator: merge on GitHub and `bd close`; or unpark it and the next producer resumes from the design and finishes |
+| **awaiting the navigator's merge** | `human`, a `## Ready to merge` note naming the pull request; `planned` and the stage label kept | a producer under the `merge` gate (`produce-bead`, *The navigator's gates*) | the navigator: merge on GitHub and `bd close`; or unpark it and the next producer resumes from the design and finishes |
 | **asked about and left parked** | as above, plus `pause:kept` | Cerebro alone | Cerebro alone; it stops the sweep asking twice |
 | **merged, unverified** | closed, no `verification` state | the producer's `bd close` | Psylocke, through `scripts/work-beads`, a child of an epic included; the family is swept for the whole once every child is closed |
 | **not worth a look** | `verification=not-needed` | Psylocke, from `scripts/app-paths --classify` | nobody; terminal |
@@ -106,7 +109,7 @@ its header lists.
 
 Three rules that the table depends on:
 
-- **Only `assign-bead` claims, and only for a producer or bugfixer.** An assignee on an open bead
+- **Only `assign-bead` claims, and only for a producer.** An assignee on an open bead
   means a `ux` agent holds it, or `ship` while it merges that agent's drawing; `in_progress` means a
   builder does.
 - **`human` is the one queue the navigator reads.** A bead parked for any reason carries it, or it
@@ -163,7 +166,7 @@ user sends a parked bead back to a UX agent to interview live, `human` comes off
 ## Claiming, and not colliding
 
 **The claim is made before the session starts.** `scripts/assign-bead` claims the bead as the
-producer or bugfixer and pushes, then the launcher hands the id over in the prompt; a session never
+producer and pushes, then the launcher hands the id over in the prompt; a session never
 claims for itself, and a bead not `in_progress` for the named session is not its to work.
 
 **Heartbeat while you work.** A claim's lease is about five minutes and only `bd heartbeat <id>`

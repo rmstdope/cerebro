@@ -754,7 +754,6 @@ pub fn read_work(
 ) -> Result<WorkBuckets, ReadError> {
     let mut buckets = model::partition_beads(read_beads(paths, programs, commands)?);
     buckets.assignable = read_assignable(paths, commands)?;
-    buckets.bugfixable = read_bugfixable(paths, commands)?;
     buckets.second_look = read_second_look(paths, commands)?;
     model::apply_second_look(&mut buckets);
     // Sequential, on this one thread, in `BTreeSet` order: a pool would reorder which error is
@@ -788,8 +787,9 @@ pub fn read_candidates(
     })
 }
 
-/// The beads a builder ROLE may be handed, via `<scripts_dir>/assignable-beads` - the one place
-/// that rule lives (cb-10d.1). Each bead's id and priority, in the script's order. A failure is
+/// The beads a builder may be handed, bugs and features alike, via `<scripts_dir>/assignable-beads`
+/// - the one place that rule lives (cb-10d.1, cb-ua6d.3). Each bead's id, priority and bug mark,
+/// in the script's order. A failure is
 /// returned as itself: an empty list would say there is nothing to build.
 pub fn read_assignable(
     paths: &ReaderPaths,
@@ -812,16 +812,6 @@ fn read_queue(
         source: Invocation::new(&program, &args),
         message: e.to_string(),
     })
-}
-
-/// The beads a bugfixer may be handed, via `<scripts_dir>/bugfix-candidates`.
-/// Each bead's id and priority, in the script's order. A failure is returned as itself: an empty
-/// list would say there is no bug to fix.
-pub fn read_bugfixable(
-    paths: &ReaderPaths,
-    commands: &dyn CommandRunner,
-) -> Result<Vec<model::Candidate>, ReadError> {
-    read_queue(paths, commands, "bugfix-candidates")
 }
 
 /// The open beads that need Psylocke's second look, via `<scripts_dir>/second-look-beads`.
@@ -1808,14 +1798,9 @@ mod tests {
 
         // Exactly one `bd` run, with the panel's whole argv - the shared root, every status,
         // `--readonly` and `--brief`.
-        // Exactly one `bd list`, one assignable-beads queue, bugfix-candidates and
-        // second-look-beads scripts.
+        // Exactly one `bd list`, one assignable-beads queue and one second-look-beads read.
         let calls = fake.calls();
-        assert_eq!(
-            calls.len(),
-            4,
-            "one `bd` answer, one assignable queue, one bugfix-candidates read, and one second-look read"
-        );
+        assert_eq!(calls.len(), 3, "one `bd` answer, one assignable queue, and one second-look read");
         assert_eq!(calls[0].args, bd_argv(&paths.shared_root));
     }
 
@@ -1823,16 +1808,12 @@ mod tests {
     fn read_work_carries_the_assignable_beads_in_the_scripts_order() {
         let paths = paths_at(Path::new("/consumer"));
         let script = paths.scripts_dir.join("assignable-beads");
-        let bugfix_script = paths.scripts_dir.join("bugfix-candidates");
         let second_look_script = paths.scripts_dir.join("second-look-beads");
         let answers = script.clone();
-        let bugfix = bugfix_script.clone();
         let second_look = second_look_script.clone();
         let fake = FakeCommands::new(move |call: &Call| {
             if call.program == answers {
-                Ok(br#"[{"id":"cb-b","priority":0},{"id":"cb-a","priority":1}]"#.to_vec())
-            } else if call.program == bugfix {
-                Ok(b"[]".to_vec())
+                Ok(br#"[{"id":"cb-b","priority":0,"bug":true},{"id":"cb-a","priority":1}]"#.to_vec())
             } else if call.program == second_look {
                 Ok(b"".to_vec())
             } else {
@@ -1843,7 +1824,7 @@ mod tests {
         let work = read_work(&paths, &Programs::default(), &fake, &BTreeSet::new()).unwrap();
         assert_eq!(
             work.assignable,
-            [model::Candidate::new("cb-b", Some(0)), model::Candidate::new("cb-a", Some(1))]
+            [model::Candidate::bug("cb-b", Some(0)), model::Candidate::new("cb-a", Some(1))]
         );
         let calls = fake.calls();
         let args: Vec<Vec<String>> = calls
@@ -1858,11 +1839,10 @@ mod tests {
     fn read_work_carries_second_look_ids_in_the_scripts_order() {
         let paths = paths_at(Path::new("/consumer"));
         let assignable_script = paths.scripts_dir.join("assignable-beads");
-        let bugfix_script = paths.scripts_dir.join("bugfix-candidates");
         let second_look_script = paths.scripts_dir.join("second-look-beads");
         let second_look = second_look_script.clone();
         let fake = FakeCommands::new(move |call: &Call| {
-            if call.program == assignable_script || call.program == bugfix_script {
+            if call.program == assignable_script {
                 Ok(b"[]".to_vec())
             } else if call.program == second_look {
                 Ok(b"cb-jny\ncb-ak9\n".to_vec())
@@ -1882,13 +1862,10 @@ mod tests {
         let plan = paths.scripts_dir.join("plan-candidates");
         let stage = paths.scripts_dir.join("stage-candidates");
         let assignable = paths.scripts_dir.join("assignable-beads");
-        let bugfix = paths.scripts_dir.join("bugfix-candidates");
         let second_look = paths.scripts_dir.join("second-look-beads");
         let (plan_c, stage_c) = (plan.clone(), stage.clone());
         let fake = FakeCommands::new(move |call: &Call| {
             if call.program == assignable {
-                Ok(b"[]".to_vec())
-            } else if call.program == bugfix {
                 Ok(b"[]".to_vec())
             } else if call.program == second_look {
                 Ok(b"".to_vec())
@@ -1923,14 +1900,11 @@ mod tests {
         let paths = paths_at(Path::new("/consumer"));
         let stage = paths.scripts_dir.join("stage-candidates");
         let assignable = paths.scripts_dir.join("assignable-beads");
-        let bugfix = paths.scripts_dir.join("bugfix-candidates");
         let second_look = paths.scripts_dir.join("second-look-beads");
         let fake = FakeCommands::new(move |call: &Call| {
             if call.program == stage {
                 Err(exit(1, "stage-candidates: work-beads failed"))
             } else if call.program == assignable {
-                Ok(b"[]".to_vec())
-            } else if call.program == bugfix {
                 Ok(b"[]".to_vec())
             } else if call.program == second_look {
                 Ok(b"".to_vec())
@@ -1947,7 +1921,6 @@ mod tests {
         let paths = paths_at(Path::new("/consumer"));
         let fake = FakeCommands::new(|call: &Call| {
             if call.program.ends_with("assignable-beads")
-                || call.program.ends_with("bugfix-candidates")
                 || call.program.ends_with("second-look-beads")
             {
                 Ok(b"[]".to_vec())
@@ -1959,8 +1932,8 @@ mod tests {
         assert!(work.candidates.is_empty());
         assert_eq!(
             fake.calls().len(),
-            4,
-            "bd list, assignable-beads, bugfix-candidates and second-look-beads, nothing else"
+            3,
+            "bd list, assignable-beads and second-look-beads, nothing else"
         );
     }
 
@@ -1976,13 +1949,10 @@ mod tests {
     fn a_failed_assignable_read_fails_the_work_read() {
         let paths = paths_at(Path::new("/consumer"));
         let script = paths.scripts_dir.join("assignable-beads");
-        let bugfix = paths.scripts_dir.join("bugfix-candidates");
         let second_look = paths.scripts_dir.join("second-look-beads");
         let fake = FakeCommands::new(move |call: &Call| {
             if call.program == script {
                 Err(exit(1, "assignable-beads: bd ready failed"))
-            } else if call.program == bugfix {
-                Ok(b"[]".to_vec())
             } else if call.program == second_look {
                 Ok(b"".to_vec())
             } else {

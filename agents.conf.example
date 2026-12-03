@@ -6,7 +6,7 @@
 #
 #     <agent name | bead:bug | bead:feature | role | default>   tool=...  [model=...] [effort=...]
 #
-# "bead:bug" is a builder (producer or bugfixer) handed a bead labelled bugfix, "bead:feature" one
+# "bead:bug" is a producer handed a bead labelled bugfix, "bead:feature" one
 # handed any other bead. Without either line, the role line covers both.
 #
 # Every line must say its tool. Every start prints the line it used.

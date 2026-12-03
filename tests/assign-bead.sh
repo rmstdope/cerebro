@@ -40,7 +40,7 @@ chmod +x "$stub/bd"
 # cb-10d.2.1: stub candidate scripts for the planning roles, placed in the fixture's own scripts
 # directory (nothing real is linked there under these names). Each logs its name and arguments and
 # prints $CANDIDATES_JSON.
-for cand in stage-candidates bugfix-candidates; do
+for cand in stage-candidates; do
   cat > "$consumer/.cerebro/cerebro/scripts/$cand" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$(basename "$0") $*" >> "$STUB_DIR/candidates.log"
@@ -167,12 +167,13 @@ grep -q -- "--actor Beast .*update cb-x --assignee Beast --if-assignee" "$stub/b
 pass "a ux agent is assigned from the ux queue"
 
 
-reset "$unassigned"
-CANDIDATES_JSON="$candidates" run Bishop cb-x 2>/dev/null || fail "a bugfixer is exit 0"
-[[ "$(cat "$stub/candidates.log")" == "bugfix-candidates " ]] \
-  || fail "a bugfixer is served from bugfix-candidates, got: '$(cat "$stub/candidates.log")'"
-grep -q -- "--actor Bishop .*update cb-x --claim" "$stub/bd.log" || fail "a bugfixer claims as Bishop"
-pass "a bugfixer is claimed from bugfix-candidates"
+reset "$open" "$ready"
+run Bishop cb-x 2>/dev/null || fail "a retired bugfixer row is exit 0"
+[[ ! -s "$stub/candidates.log" ]] \
+  || fail "a retired bugfixer row is served from the builders' queue, got: '$(cat "$stub/candidates.log")'"
+grep -q -- " ready " "$stub/bd.log" || fail "a retired bugfixer row reads assignable-beads' bd ready"
+grep -q -- "--actor Bishop .*update cb-x --claim" "$stub/bd.log" || fail "a retired bugfixer row claims as Bishop"
+pass "a retired bugfixer row is a producer: claimed from the one builders' queue (cb-ua6d.3)"
 
 reset "$unassigned"
 status=0; err="$(CANDIDATES_JSON="$candidates" run Cerebro cb-x 2>&1 >/dev/null)" || status=$?
@@ -280,7 +281,7 @@ w="$(line_of "prepare-worktree --path $tree --branch cb-x")"; d="$(line_of "dolt
 pass "an producer's tree is made after the claim and recorded"
 
 reset "$open" "$ready"
-CANDIDATES_JSON="$candidates" run Bishop cb-x 2>/dev/null || fail "a bugfixer with a tree is exit 0"
+run Bishop cb-x 2>/dev/null || fail "a bugfixer with a tree is exit 0"
 grep -q "prepare-worktree" "$stub/bd.log" || fail "a bugfixer gets a prepared worktree"
 [[ "$(cat "$state/worktrees/cb-x")" == "Bishop" ]] || fail "the tree is recorded for Bishop"
 pass "a bugfixer is prepared like any claim-based builder"

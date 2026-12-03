@@ -180,7 +180,7 @@ is_bugfix="$(printf '%s' "$status_json" \
   | jq -r --arg bugfix "$bugfix_label" \
       '(if type=="array" then .[0] else . end) | (((.labels // []) | index($bugfix)) != null)')"
 if [[ "$fault" == "plan" && "$is_bugfix" == "true" ]]; then
-  echo "reopen-failed: $bead is a bugfix bead, which has no agreed experience to revise; reopened as a build fault for the bugfixer" >&2
+  echo "reopen-failed: $bead is a bugfix bead, which has no agreed experience to revise; reopened as a build fault for a builder" >&2
 elif [[ "$fault" == "plan" ]]; then
   # Every past-UX label off, so the UX queue takes it and no producer does (cb-b26a).
   route_flags_for revise_plan

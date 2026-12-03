@@ -12,7 +12,7 @@
 #   exit 4  a builder worktree could not be made: `disk-preflight` refused, the path holds
 #           something that is not a worktree, or `prepare-worktree` failed (cb-10d.3)
 #
-# THE WORKTREE (cb-10d.3). For a claim-based role (`producer` or `bugfixer`), this script makes
+# THE WORKTREE (cb-10d.3). For a claim-based role (`producer`), this script makes
 # the tree the session works in:
 # `.cerebro/worktrees/<id>` on branch `<id>-<slug of the title>` (bare `<id>` when the title slugs
 # to nothing; the first free `-N` after it when taken), by `prepare-worktree`, which leaves it with no
@@ -27,7 +27,8 @@
 # Which queue, and how the bead is taken, is decided by ROLE:
 #
 #   producer      `assignable-beads`               claimed (`--claim`); NAME's when in_progress
-#   bugfixer      `bugfix-candidates`              claimed (`--claim`); NAME's when in_progress
+#                 (one builders' queue, bugs and features, cb-ua6d.3; a retired `bugfixer` row's
+#                 policy is `producer`)
 #   ux            `stage-candidates ux`            assigned; NAME's when open with assignee NAME
 #
 # A planning role's bead is NEVER claimed: `in_progress` means "being built" to Moira, Psylocke and
@@ -87,10 +88,9 @@ fi
 # `candidates' is the role's own queue; `mode' is how the bead is taken (`scripts/bead-mode.sh').
 case "$policy" in
   producer)     candidates=("$script_dir/assignable-beads") ;;
-  bugfixer)     candidates=("$script_dir/bugfix-candidates") ;;
   ux)           candidates=("$script_dir/stage-candidates" ux) ;;
   *)
-    echo "assign-bead: $name is a $role; only producers, bugfixers and UX agents are handed a bead" >&2
+    echo "assign-bead: $name is a $role; only producers and UX agents are handed a bead" >&2
     exit 2 ;;
 esac
 mode="$(bead_mode_for_policy "$policy")"

@@ -1,10 +1,13 @@
 # What each agent runs on: which tool, which model, how hard it thinks.
 #
 # One line per agent. The most specific line that names an agent is the one it gets, whole:
-# its own name first, then its role, then "default". Anything that line doesn't say is left
-# to the tool itself.
+# its own name first, then the kind of bead a builder holds, then its role, then "default".
+# Anything that line doesn't say is left to the tool itself.
 #
-#     <agent name | role | default>   tool=...  [model=...] [effort=...]
+#     <agent name | bead:bug | bead:feature | role | default>   tool=...  [model=...] [effort=...]
+#
+# "bead:bug" is a builder (producer or bugfixer) handed a bead labelled bugfix, "bead:feature" one
+# handed any other bead. Without either line, the role line covers both.
 #
 # Every line must say its tool. Every start prints the line it used.
 # Anything from a # to the end of a line is a comment.
@@ -18,6 +21,7 @@ default      tool=claude  model=opus
 producer     tool=claude  model=sonnet
 planner      tool=claude  model=opus     effort=high
 architect    tool=claude  model=opus     effort=high
+# bead:bug   tool=claude  model=opus     effort=high
 
 # Optional: the review sub-agent runs on this line, instead of the "reviewer" one, for a small
 # pull request; scripts/review-model says how small.

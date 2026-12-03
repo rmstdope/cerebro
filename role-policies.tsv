@@ -3,7 +3,8 @@
 # This is the one declaration of a role's routing capability. `scripts/roster`
 # reads it for shell launch and assignment paths; `fleet-view/src/model.rs`
 # parses the same table for the Rust fleet view. A role name selects its agent
-# definition, while this policy selects its queue and work lifecycle.
+# definition through `scripts/agent-definition.sh` (the bugfixer runs from the
+# producer's), while this policy selects its queue and work lifecycle.
 architect	none
 bugfixer	bugfixer
 orchestrator	none

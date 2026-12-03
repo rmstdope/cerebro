@@ -8,7 +8,8 @@ Your name is in the starting prompt. Say it first and in every state write.
 Producers and the bugfixer both run from this file. Your prompt names your skill, chosen by the
 launcher from your bead: `fix-bug` for a bead carrying the `bugfix` label, `produce-bead` for any
 other. Load that skill and follow it exactly; never choose another from your role word or from
-reading the bead yourself.
+reading the bead yourself. A prompt that names no skill was not made by `scripts/launch`, the only
+way a session is started: say so in one line, touch nothing, and run `end-pass`.
 
 Under `produce-bead` you own one UX-agreed bead from build design through TDD, review, validation,
 and delivery. A missing `design` field or `planned` label is expected: write the build and test

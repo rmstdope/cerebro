@@ -147,7 +147,8 @@ while IFS=$'\t' read -r name role kind; do
   else
     [[ "$kind" == "interactive" ]] || fail "roster: $name has role $role but kind $kind"
   fi
-  [[ -f "$repo_root/agents/$role.md" ]] || fail "roster: agents/$role.md missing for role $role"
+  agent="$(source "$repo_root/scripts/agent-definition.sh" && agent_definition_for "$role")"
+  [[ -f "$repo_root/agents/$agent.md" ]] || fail "roster: agents/$agent.md missing for role $role"
 done <<<"$roster_out"
 pass "roster: every row is NAME/ROLE/KIND, KIND derived correctly, and agents/ROLE.md exists"
 
@@ -705,7 +706,10 @@ while IFS=$'\t' read -r name role kind; do
   # fleet session running this suite inherited.
   out="$(unset CEREBRO_AGENT_NAME CEREBRO_SCRIPTS CEREBRO_HOOK_SETTINGS; run_launcher launch "$name")"
   grep -q "^BEADS_ACTOR=${name}\$" <<<"$out" || fail "launch $name: expected BEADS_ACTOR=$name, got: $out"
-  arg_follows "$out" '^ARG:--agent$' "^ARG:${role}\$" || fail "launch $name: expected --agent $role, got: $out"
+  # cb-ua6d.1: the bugfixer runs from the producer's agent file; every other role from its own.
+  agent="$role"
+  [[ "$role" != bugfixer ]] || agent=producer
+  arg_follows "$out" '^ARG:--agent$' "^ARG:${agent}\$" || fail "launch $name: expected --agent $agent, got: $out"
   arg_follows "$out" '^ARG:--name$' "^ARG:${name}\$" || fail "launch $name: expected --name $name, got: $out"
   arg_follows "$out" '^ARG:--remote-control$' "^ARG:${name}\$" || fail "launch $name: expected --remote-control $name, got: $out"
 
@@ -735,7 +739,7 @@ while IFS=$'\t' read -r name role kind; do
   # The prompt is the last ARG: the marker, a blank line, then the instruction. It is read from
   # the marker line onwards rather than by counting lines from the end.
   grep -q "$name" <<<"$prompt" || fail "launch $name: prompt does not name $name"
-  grep -q "$role" <<<"$prompt" || fail "launch $name: prompt does not name $role"
+  grep -q "$agent" <<<"$prompt" || fail "launch $name: prompt does not name $agent"
   grep -q "fill the buffer" <<<"$prompt" && fail "launch $name: prompt still has the old per-role drift"
 
   # The state hooks (cb-3vkn): `launch' sources agent-hooks-env and passes its settings file, or the
@@ -1506,6 +1510,14 @@ printf '%s\n' "\${BUILDER_OUT:-## Startup brief (builder stub)}"
 exit "\${BUILDER_EXIT:-0}"
 STUB
 chmod +x "$fixture_scripts/producer-brief"
+# cb-ua6d.1: and a stub `bd' for the launcher's own `bd show' of a builder's bead - prints a bead
+# whose labels are $BD_LABELS (a JSON array), or fails with $BD_EXIT. Removed with the others.
+cat > "$stub_dir/bd" <<'STUB'
+#!/usr/bin/env bash
+[[ "${BD_EXIT:-0}" -eq 0 ]] || exit "$BD_EXIT"
+printf '[{"id":"cb-x","status":"in_progress","labels":%s}]\n' "${BD_LABELS:-[]}"
+STUB
+chmod +x "$stub_dir/bd"
 
 # cb-10d.2.1: a planning role's bead is assigned, not claimed, and its prompt says so.
 planning_name="$("$fixture_scripts/roster" --role ux | sed -n 1p)"
@@ -1575,6 +1587,52 @@ grep -qF "The startup brief could not be made; do your startup reads as produce-
   || fail "launch --bead: a failed builder brief puts the fallback line in the prompt, got: $out"
 grep -qF "half a brief" <<<"$out" && fail "launch --bead: a failed brief's partial output is not carried"
 pass "a builder brief that fails never refuses the launch"
+
+# cb-ua6d.1: producers and the bugfixer run from one agent file, and the launcher names the skill
+# from the bead's `bugfix' label - never the role word, never the agent reading its own bead.
+for builder in "$bead_name" "$bugfixer_name"; do
+  out="$(BD_LABELS='["bugfix","ux:none"]' run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
+    || fail "launch --bead: $builder starts on a bugfix bead"
+  arg_follows "$out" '^ARG:--agent$' '^ARG:producer$' || fail "launch --bead: $builder runs from producer, got: $out"
+  grep -qF "Your skill is fix-bug, because your bead carries the bugfix label: load it and follow it exactly." <<<"$out" \
+    || fail "launch --bead: $builder on a bugfix bead is told fix-bug, got: $out"
+  grep -q "produce-bead" <<<"$out" && fail "launch --bead: $builder on a bugfix bead is never told produce-bead"
+  sentence_line="$(grep -m1 -n "Your skill is fix-bug" <<<"$out" | cut -d: -f1)"
+  brief_line="$(grep -m1 -n "## Startup brief (builder stub)" <<<"$out" | cut -d: -f1)"
+  [[ -n "$sentence_line" && -n "$brief_line" && $sentence_line -lt $brief_line ]] \
+    || fail "launch --bead: the skill sentence comes before $builder's brief, got: $out"
+
+  out="$(BD_LABELS='["ux:agreed"]' run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
+    || fail "launch --bead: $builder starts on another bead"
+  grep -qF "Your skill is produce-bead, because your bead carries no bugfix label: load it and follow it exactly." <<<"$out" \
+    || fail "launch --bead: $builder on a non-bugfix bead is told produce-bead, got: $out"
+  grep -q "fix-bug" <<<"$out" && fail "launch --bead: $builder on a non-bugfix bead is never told fix-bug"
+
+  out="$(BD_LABELS='["bugfix"]' BUILDER_EXIT=1 run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
+    || fail "launch --bead: $builder starts when its brief cannot be made"
+  grep -qF "Your skill is fix-bug, because" <<<"$out" \
+    || fail "launch --bead: $builder is told its skill when the brief cannot be made, got: $out"
+  grep -qF "The startup brief could not be made; do your startup reads as fix-bug says." <<<"$out" \
+    || fail "launch --bead: $builder's fallback names the chosen skill, got: $out"
+done
+pass "a bugfix bead loads fix-bug and any other produce-bead, from producer, under either role word"
+
+out="$(BD_EXIT=1 run_launcher launch "$bugfixer_name" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: an unreadable bead still starts the session"
+grep -qF "Your skill is fix-bug: your bead's labels could not be read, so it is your role's own. Load it and follow it exactly." <<<"$out" \
+  || fail "launch --bead: an unreadable bead falls back to the bugfixer's own skill, got: $out"
+out="$(BD_EXIT=1 run_launcher launch "$bead_name" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: an unreadable bead still starts a producer"
+grep -qF "Your skill is produce-bead: your bead's labels could not be read" <<<"$out" \
+  || fail "launch --bead: an unreadable bead falls back to the producer's own skill, got: $out"
+pass "a bead whose labels cannot be read falls back to the role's own skill"
+
+out="$(run_launcher launch "$bugfixer_name" 2>/dev/null)" || fail "launch: a bugfixer without --bead still starts"
+grep -qF "Your skill is fix-bug: load it and follow it exactly." <<<"$out" \
+  || fail "launch: a bugfixer without a bead is told its role's skill, got: $out"
+out="$(run_launcher launch "$planning_name" 2>/dev/null)" || fail "launch: a ux agent without --bead still starts"
+grep -q "Your skill is" <<<"$out" && fail "launch: a role that builds nothing is named no skill"
+pass "a builder without a bead is named its role's skill, and no other role is named one"
 
 rm -f "$assign_log" "$brief_log" "$builder_log"
 run_launcher launch "$planning_name" >/dev/null 2>&1 || fail "launch: a ux agent without --bead still starts"
@@ -1646,5 +1704,6 @@ mv -f "$stub_dir/bead-kind.real" "$fixture_scripts/bead-kind"
 mv -f "$stub_dir/assign-bead.real" "$fixture_scripts/assign-bead"
 mv -f "$stub_dir/ux-brief.real" "$fixture_scripts/ux-brief"
 mv -f "$stub_dir/producer-brief.real" "$fixture_scripts/producer-brief"
+rm -f "$stub_dir/bd"
 
 suite_passed

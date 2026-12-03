@@ -95,7 +95,8 @@ usage() {
   exit 2
 }
 
-# NAME        ROLE            (role = the agents/<role>.md file it runs, and the --agent value)
+# NAME        ROLE            (role = the agents/<role>.md file it runs and the --agent value; the
+#                              bugfixer runs agents/producer.md, see scripts/agent-definition.sh)
 TABLE="
 Xavier        ux
 Beast         ux

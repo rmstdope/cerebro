@@ -1,13 +1,15 @@
 ---
 name: fix-bug
-description: The bug-fix role — take one bug bead, reproduce it with a failing test of the agent's choice, fix the implementation, and merge once the new and existing tests are green.
+description: A producer on a bug bead — take one bead labelled bugfix, reproduce it with a failing test of the agent's choice, fix the implementation, and merge once the new and existing tests are green. The launcher names this skill for a bugfix bead.
 ---
 
 # Fixing a bug bead
 
-Take one `bugfix` bead from report to merge. The route is fixed: **reproduce first, then fix**. A
-bug bead never went through UX and never will: it carries no `ux:agreed`, no `ux:none` and no
-mockup, and `scripts/bugfix-candidates` is the one queue it is handed from.
+You are a producer on a bug bead: the launcher named this skill because your bead carries the
+`bugfix` label, whichever role word started you. Take that bead from report to merge. The route
+is fixed: **reproduce first, then fix**. A bug bead never went through UX and never will: it
+carries no `ux:agreed`, no `ux:none` and no mockup, and `scripts/bugfix-candidates` is the one
+queue it is handed from.
 
 **Follow `skills/produce-bead/SKILL.md` for everything that is not the contract below**, with
 these readings: the *State file* and its phases (`design` while you read the bead and decide the

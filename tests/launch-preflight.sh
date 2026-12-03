@@ -460,6 +460,25 @@ echo "gate_fast make check" > "$c/.cerebro/project.conf"
 run_preflight "$c" producer Cyclops || fail "declared gate: expected exit 0"
 pass "a producer whose project declares a gate launches"
 
+# --- the bugfixer runs from the producer's agent file (cb-ua6d.1) --------------------------------
+#
+# There is no agents/bugfixer.md: the bugfixer is started from agents/producer.md, and the launcher
+# names its skill. Preflight checks the file the session will actually run from.
+c="$(make_consumer bugfixeragent)"
+echo "gate_fast make check" > "$c/.cerebro/project.conf"
+rm -f "$c/.cerebro/cerebro/agents/bugfixer.md"
+status=0
+out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
+[[ $status -eq 0 ]] || fail "bugfixer agent: expected exit 0 with no agents/bugfixer.md, got $status: $out"
+[[ -f "$c/.claude/agents/producer.md" ]] || fail "bugfixer agent: expected .claude/agents/producer.md to be linked"
+rm -f "$c/.cerebro/cerebro/agents/producer.md"
+status=0
+out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
+[[ $status -eq 2 ]] || fail "bugfixer agent: expected exit 2 with no agents/producer.md, got $status: $out"
+grep -qF "agents/producer.md is missing" <<<"$out" \
+  || fail "bugfixer agent: expected the refusal to name agents/producer.md, got: $out"
+pass "a bugfixer launches from agents/producer.md and is refused only when that file is missing"
+
 # --- a declaration left at the retired .claude/ path is refused, before anything else (cb-epr) ----
 #
 # The declarations moved to `.cerebro/`. This is the earliest and friendliest place to catch a

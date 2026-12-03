@@ -6,7 +6,8 @@ description: Produce one UX-agreed bead end to end - decide the build and tests,
 # Producing a bead
 
 Load `beads-workflow` and the consumer's root `CLAUDE.md`. You take one UX-agreed bead already
-claimed for you; `bugfix` beads stay with the bugfixer.
+claimed for you. A `bugfix` bead is `fix-bug`'s: the launcher names that skill in your prompt
+instead of this one, whichever role word you run under.
 
 ## The startup brief
 

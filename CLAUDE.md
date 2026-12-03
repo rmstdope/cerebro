@@ -120,13 +120,17 @@ were tuned against — read it before changing any role. Which names run which r
 |-----------------|-------------------------|----------------------|-----------------------------------------|
 | `ux`            | `agents/ux.md`          | `agree-experience`   | agrees what a person will see           |
 | `producer`      | `agents/producer.md`    | `produce-bead`       | designs, tests, builds and reviews one agreed bead, and hands it to `ship` |
-| `bugfixer`      | `agents/bugfixer.md`    | `fix-bug`            | reproduces one bug bead with a test, fixes and hands it to `ship` |
+| `bugfixer`      | `agents/producer.md`    | `fix-bug`            | reproduces one bug bead with a test, fixes and hands it to `ship` |
 | `orchestrator`  | `agents/orchestrator.md`| `write-bead`         | ranks, files beads, stops producers  |
 | `verifier`      | `agents/verifier.md`    | `verify-bead` (when `verification_skill` names it) | verifies merged beads with the navigator|
 | `reviewer`      | `agents/reviewer.md`    | —                    | reviews external PRs                    |
 | `user-feedback` | `agents/user-feedback.md`| —                   | owns GitHub issues                      |
 | `architect`     | `agents/architect.md`   | —                    | files refactoring beads, never fixes    |
 | `qa`            | `agents/qa.md`          | —                    | files testing beads, never fixes; keeps the requirements and test architecture |
+
+Producers and the bugfixer run from one agent file, `agents/producer.md`; `scripts/launch` names
+the skill from the bead (`fix-bug` for a `bugfix` label, `produce-bead` otherwise), by
+`scripts/agent-definition.sh`, whichever role word started the session.
 
 `agents/review-subagent.md` is no role: it is the review sub-agent a producer, the bugfixer and
 Cerebro spawn on one pull request, on the `reviewer` line of `agents.conf` (`scripts/review-model`
@@ -250,6 +254,9 @@ Each of these answers one question in one place. Add a caller, never a second co
   a startup brief in the prompt, which the skill reads instead of its startup reads:
   `scripts/ux-brief` for a UX agent (`agree-experience`), `scripts/producer-brief` for a producer
   or the bugfixer (`produce-bead`, `fix-bug`). `scripts/brief-lib.sh` is what the two share.
+- `scripts/agent-definition.sh` — which agent file a role runs from (the bugfixer from
+  `agents/producer.md`) and which skill a builder's bead loads; `launch` and `launch-preflight`
+  source it.
 - `scripts/ux-sheet` — the frame of a detailed drawing: a short spec becomes one tabbed page from
   `templates/ux-sheet.html`. Its tests are `tests/ux-sheet.sh` and, in a browser,
   `tests/ux-sheet-render`.

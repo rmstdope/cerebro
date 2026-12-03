@@ -4,7 +4,8 @@ This is the human's guide to running the fleet: what to start, what each agent w
 where to look when something wants you, and what it costs. You are "the navigator" throughout — the
 agents' word for the one person the shape of every user-facing decision belongs to.
 
-The agents' own instructions live in `.cerebro/cerebro/agents/<role>.md`, and for the roles that
+The agents' own instructions live in `.cerebro/cerebro/agents/<role>.md` (the bugfixer runs from
+`producer.md`, the launcher naming `fix-bug` for a `bugfix` bead), and for the roles that
 have one, in `.cerebro/cerebro/skills/`: `produce-bead`, `agree-experience`,
 `fix-bug` and the shared `beads-workflow` — plus `write-bead`, which Cerebro loads when the navigator asks for a bead and
 which you can also run by hand as `/write-bead`, and `project-definition`, which no role loads: you

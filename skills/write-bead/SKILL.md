@@ -78,7 +78,7 @@ see. The flags follow *Writing a good bead* in `beads-workflow`. Report the id a
 
 If the request is a defect to be fixed (wrong behaviour, regression, breakage), file it as
 `--type bug` **and add the `bugfix` label** at creation time. `bugfix` is the routing label that
-sends the bead to the bugfixer flow instead of UX → producer.
+sends the bead straight to the builders' queue, skipping UX.
 
 ## Offering the ranking, once
 
@@ -123,10 +123,10 @@ nobody has to decompose it later by hand:
    left a task is offered to UX and producers as if whole. A child of an issue-born bead carries
    the parent's `external_ref` so Moira can follow the family. **A child of a `bugfix` bead is
    filed `--type bug --labels bugfix` and never `ux:none`**: the pieces of a bug are bugs, on the
-   bugfixer's route, and the parent keeps `bugfix` as it becomes an epic.
+   bug route, and the parent keeps `bugfix` as it becomes an epic.
 
    A guessed edge makes `bd ready` lie, so an edge is the navigator's word, never your inference.
-   Each child routes on its own from here: UX, a producer when `ux:none`, or the bugfixer when
+   Each child routes on its own from here: UX, or a producer when `ux:none` or
    `bugfix`. The parent is
    bookkeeping while it has children and is closed by whoever closes the last one.
 3. Report the family: the parent id and title, then each child on its own line.

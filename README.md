@@ -31,18 +31,17 @@ flowchart LR
     findings --> unranked
 
     unranked[("Unranked")] --> ranking["<b>Orchestrator</b><br/><i>ranks it with you</i>"] --> ranked[("Ranked")]
-    ranked -- "a bug" --> bugfixer["<b>Bugfixer</b><br/>reproduces, fixes"]
+    ranked -- "a bug" --> agreed
     ranked -- "a person<br/>will see it" --> ux["<b>UX</b><br/><i>agrees the drawings<br/>with you</i>"]
     ranked -- "nothing<br/>to see" --> agreed
     ux -- "experience<br/>recorded" --> agreed[("Ready to<br/>produce")]
-    agreed --> producer["<b>Producer</b><br/>plans, tests, builds,<br/>has it reviewed<br/><i>optional gates with you:<br/>plan, review, merge</i>"]
-    bugfixer -- "reviewed<br/>pull request" --> ship
+    agreed --> producer["<b>Producer</b><br/>plans (a bug: reproduces),<br/>tests, builds, has it reviewed<br/><i>optional gates with you:<br/>plan, review, merge</i>"]
     producer -- "reviewed<br/>pull request" --> ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]
     ship -- "merged" --> verifier["<b>Verifier</b><br/><i>you give the verdict</i>"]
     verifier -- "passed" --> verified(["Verified"])
     verifier -- "failed" --> reopened(["Reopened at P0:<br/>back to UX or Producer"])
 
-    ux & producer & bugfixer -.-> waiting[("Waiting on you")]
+    ux & producer -.-> waiting[("Waiting on you")]
 
     %% Invisible links: they only hold the main line straight and Waiting on you below it.
     producer ~~~ ship
@@ -60,7 +59,6 @@ flowchart LR
     class you human
     classDef withyou fill:#dcfce7,stroke:#d97706,stroke-width:4px,color:#1f2937
     classDef maybewithyou fill:#dcfce7,stroke:#d97706,stroke-width:4px,stroke-dasharray:8 4,color:#1f2937
-    class bugfixer agent
     class feedback,orchestrator,ranking,findings,ux,verifier,reviewer withyou
     class producer maybewithyou
     class ship script

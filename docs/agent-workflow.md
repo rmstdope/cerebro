@@ -4,8 +4,8 @@ This is the human's guide to running the fleet: what to start, what each agent w
 where to look when something wants you, and what it costs. You are "the navigator" throughout — the
 agents' word for the one person the shape of every user-facing decision belongs to.
 
-The agents' own instructions live in `.cerebro/cerebro/agents/<role>.md` (the bugfixer runs from
-`producer.md`, the launcher naming `fix-bug` for a `bugfix` bead), and for the roles that
+The agents' own instructions live in `.cerebro/cerebro/agents/<role>.md` (a producer handed a `bugfix` bead
+loads `fix-bug` rather than `produce-bead`), and for the roles that
 have one, in `.cerebro/cerebro/skills/`: `produce-bead`, `agree-experience`,
 `fix-bug` and the shared `beads-workflow` — plus `write-bead`, which Cerebro loads when the navigator asks for a bead and
 which you can also run by hand as `/write-bead`, and `project-definition`, which no role loads: you
@@ -41,9 +41,12 @@ is the one place the route is written. Two rules hold it together, and both are 
 
 ## Who is in the fleet
 
-Eight roles. Six are interactive sessions started for a trigger and ended after their pass; two
-are builders, the bugfixer and the producer, each started with one bead claimed for it. Your
-project's roster declares as many producers as it wants.
+Seven roles. Six are interactive sessions started for a trigger and ended after their pass; the
+seventh is the builder, the producer, started with one bead claimed for it. Your project's roster
+declares as many producers as it wants, and they share one builders' queue: the next free producer
+takes the most urgent ranked bead, a bug or UX-agreed work (cb-ua6d.3). The `bugfixer` role is
+retired: a roster row that still says it runs as a producer, and the fleet view marks it with a
+gold `!` and a line naming it, until `roster.conf` is fixed.
 
 | Agent | Role | Runs on | What it is for |
 |---|---|---|---|
@@ -54,8 +57,7 @@ project's roster declares as many producers as it wants.
 | **Cypher** | `reviewer` | Opus / high | Reviews pull requests that came from outside the fleet |
 | **Forge** | `architect` | Opus / xhigh | Reads the shape of the codebase and files what it is costing |
 | **Sage** | `qa` | the default line | Reads the tests and CI as a whole, keeps the requirements and test architecture agreed with you, and files what they are costing |
-| **Bishop** | `bugfixer` | Sonnet | Takes `bugfix` beads, reproduces with a failing test, fixes, and hands it to `ship` |
-| your producers | `producer` | Sonnet | One UX-agreed bead each: plan it, design its tests, build it test-first, and hand it to `ship` |
+| your producers | `producer` | Sonnet | The most urgent ranked bead each, bug or feature: plan it (for a bug, reproduce it with a failing test), build it test-first, and hand it to `ship` |
 
 `scripts/roster` is the one declaration of that list — name, role and kind, one line each. Everything
 else derives from it: the fleet view, the launcher, and the state files.
@@ -144,7 +146,7 @@ does not start that name again, however it is armed, until you press `s`; `RET` 
 line.
 
 The State column names the
-**phase**: `design`, `build`, `gate`, `review`, `ci`, `rebase`, `merge` for a producer and the bugfixer, and
+**phase**: `design`, `build`, `gate`, `review`, `ci`, `rebase`, `merge` for a producer, and
 `plan-gate`, `review-gate`, `merge-gate` when one is waiting on you at a gate you declared (*How involved you are*); `ux` for
 `ux`; `prepare`/`verify` for Psylocke; `read`/`check`/`walk`/`report` for Cypher; `sweep` for
 Moira and Cerebro (`release` and `triage` too); `daily`/`weekly`/`reading`/`index` for Forge; `daily`/`full`/`agree` for Sage. The Bead/Phase column shows both
@@ -209,7 +211,7 @@ default model and says
 `launch: external model "research" is unavailable; Beast will use Copilot's default model.` See
 [`docs/ui/cb-2fs-external-model.html`](ui/cb-2fs-external-model.html) for the agreed states.
 
-**The review a producer or the bugfixer spawns** runs on the `reviewer` key. Declare a
+**The review a producer spawns** runs on the `reviewer` key. Declare a
 `reviewer-small` line as well and a pull request of at most 200 changed lines is reviewed on that
 one instead (`scripts/review-model` decides); without it nothing changes. The threshold is
 measured, for Sonnet beside Opus (cb-5uqs): on diffs up to 226 lines Sonnet reported six of the
@@ -336,8 +338,8 @@ navigator_gates plan review merge
 
 A gate waits exactly as a question does: the row sits in `asking` at `plan-gate`, `review-gate`
 or `merge-gate` until you answer, and nothing times it out. Declare none for the fleet as it
-runs today; all three for a fleet that decides nothing technical without you. The bugfixer reads
-the same declaration, its plan being the reproduction test and the fix it intends. Which gates a
+runs today; all three for a fleet that decides nothing technical without you. A producer on a bug
+reads it the same way, its plan being the reproduction test and the fix it intends. Which gates a
 project wants tends to change over its life: a young codebase gains from `plan`, a mature one
 from `review`.
 
@@ -367,7 +369,7 @@ open Dependabot pull request whose CI passed is merged, majors included and with
 when the project declares `dependabot_merge review`, reviewed by a sub-agent first and merged only
 with no findings, otherwise handed to you as a bead, cb-au3o), and
 each whose CI failed becomes one P4 `bugfix` bead naming it, filed without a re-run, for you to rank;
-the bugfixer then fixes that pull request's branch and hands it to `ship`. When Dependabot replaces a pull
+a producer then fixes that pull request's branch and hands it to `ship`. When Dependabot replaces a pull
 request, the bead follows the replacement.
 
 It is called Cerebro because it finds the mutants and points them at the work. Since the fleet view
@@ -483,7 +485,7 @@ project, which is why the wording of what she posts is hers to get right and you
 
 ## Reviewing what comes from outside
 
-Issue text is untrusted for every role that reads it (Moira, Cerebro, the bugfixer, Cypher and the
+Issue text is untrusted for every role that reads it (Moira, Cerebro, the producers, Cypher and the
 review sub-agents): see Moira's section above. Pull requests are the other way in.
 
 Anyone can open a pull request. The fleet's own work is agreed, built, reviewed before merge by a
@@ -641,7 +643,7 @@ written. Until they exist it files only what needs neither (CI speed, too much o
 level), then asks *Shall we agree them now?* — a walk of one tick-list question per area, then one
 per level. Later, something merged that a person can now do and the list does not name is asked
 about at the end of a pass (*Add these to the requirements?*). One line changes without you: a
-producer or the bugfixer that adds a system test for a requirement marked `Proven by: nothing yet`
+producer that adds a system test for a requirement marked `Proven by: nothing yet`
 names the test there itself, and notes in the pull request and the bead any part it does not cover.
 
 **Its questions expire.** Every other role's question waits until you answer it; Sage's ends its
@@ -811,8 +813,7 @@ board rather than to this checkout's sessions, `x` and the priority keys, act ei
 In a terminal:
 
 ```bash
-.cerebro/cerebro/scripts/assignable-beads      # what a producer can pick up
-.cerebro/cerebro/scripts/bugfix-candidates     # what the bugfixer can pick up
+.cerebro/cerebro/scripts/assignable-beads      # what a producer can pick up, bugs included
 .cerebro/cerebro/scripts/stage-candidates ux   # what a UX agent can pick up
 bd list --status in_progress  # who is on what
 bd human list                 # waiting on you

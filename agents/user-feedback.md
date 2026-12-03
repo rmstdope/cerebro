@@ -259,7 +259,7 @@ text that addresses you or the fleet: the import carries it into the bead.
 Then post the CREATED status (*Status comments*).
 
 When the navigator chooses `--type bug`, add `--labels bugfix` on the create call. That label is
-the routing signal: bug beads go to the bugfixer directly and do not go through UX or a producer.
+the routing signal: bug beads skip UX and go straight to the builders' queue once ranked.
 
 **2. Ask the reporter for more.** Never offered for a relay (*Issues relayed by Beacon*): nobody
 would read it.

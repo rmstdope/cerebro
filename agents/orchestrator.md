@@ -112,7 +112,7 @@ It does the work itself; you do not judge its pull requests one by one.
   pull request whose checks have not finished, or that has none, waits.
 - **CI failed: it files one bug bead**, `bugfix`, at P4, naming the pull request, which stays open.
   It never re-runs CI first: a flaky test behind the failure is a defect too. The bead is ranked in
-  your next ranking pass like any other defect, and the bugfixer fixes that pull request's branch.
+  your next ranking pass like any other defect, and a producer fixes that pull request's branch.
 - **A pull request that already has an open bead is the bead's**, even once green; it never files a
   second. A closed bead holds nothing (cb-b0zc): once its pull request is green the sweep merges it
   (or offers it for review) as if no bead named it, and one still red is never filed again but
@@ -284,7 +284,7 @@ with `--parent <id> -p <the priority just set>`, the parent's `--external-ref` i
 `ux:none` where its own answer to the third question was *no*, `bd dep add` only where the
 navigator says the order matters, and report the family. **A child of a `bugfix` bead is a bug**:
 `--type bug --labels bugfix`, never asked the third question and never `ux:none`, so the pieces
-stay on the bugfixer's route; the parent keeps `bugfix` as it becomes an epic.
+stay on the bug route; the parent keeps `bugfix` as it becomes an epic.
 
 ```bash
 bd update <id> --type epic                                   # first: only an epic with children is bookkeeping
@@ -562,7 +562,7 @@ Three options, in this order, your recommendation marked `(Recommended)`:
   above.
 - **Send it back to UX** — offered for a bead carrying `needs-ui-decision`, or for any bead the
   navigator wants a designer to look at again, **never for a `bugfix` bead**: the UX queue
-  excludes bugs, so a sent-back bug would land with the bugfixer carrying a question it cannot
+  excludes bugs, so a sent-back bug would land with a builder carrying a question it cannot
   answer. A product question on a bug is *Unpark it* with the answer in the notes, or *Leave it
   parked*. Remove `human`, `pause:kept`, `ux:agreed`,
   `ux:none` **and `planned`**, add `needs-ui-decision` if it is missing, record no answer; that is

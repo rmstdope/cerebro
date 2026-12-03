@@ -444,7 +444,6 @@ echo "gate_fast make check" > "$c/.cerebro/project.conf"
 run_preflight "$c" producer Cyclops || fail "declared gate: expected exit 0"
 pass "a producer whose project declares a gate launches"
 
-
 # --- a declaration left at the retired .claude/ path is refused, before anything else (cb-epr) ----
 #
 # The declarations moved to `.cerebro/`. This is the earliest and friendliest place to catch a

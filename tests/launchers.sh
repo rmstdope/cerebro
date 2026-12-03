@@ -489,6 +489,8 @@ for retired_role in build-design implementer bugfixer; do
   [[ $status -eq 2 ]] || fail "roster with retired $retired_role role: expected exit 2, got $status"
   grep -q "'$retired_role' is retired - replace it with producer" <<<"$err" \
     || fail "roster with retired $retired_role role: expected migration guidance, got: $err"
+  grep -q "line 1" <<<"$err" \
+    || fail "roster with retired $retired_role role: expected the refused line named, got: $err"
 done
 rm -f "$consumer_roster_file"
 pass "roster: retired build-design, implementer and bugfixer roles refuse with producer migration guidance (cb-ua6d.4)"

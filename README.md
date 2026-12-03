@@ -41,7 +41,8 @@ config:
 ---
 flowchart LR
     %% Nodes in the order they stand, left to right. ELK breaks a cycle by this order, so Waiting on
-    %% you stays between UX and Producer and the arrows into it count as going back.
+    %% you stays between UX and Producer, above Ready to produce, and the arrows into it count as
+    %% going back.
     issues["GitHub issues"]
     feedback["<b>User feedback</b><br/><i>triages each issue</i>"]
     you["<b>You</b><br/><i>ask for work</i>"]
@@ -51,8 +52,8 @@ flowchart LR
     ranking["<b>Orchestrator</b><br/><i>ranks it</i>"]
     ranked[("Ranked")]
     ux["<b>UX</b><br/><i>draws it</i>"]
-    agreed[("Ready to<br/>produce")]
     waiting[("Waiting on you")]
+    agreed[("Ready to<br/>produce")]
     producer["<b>Producer</b><br/>plans (a bug: reproduces),<br/>tests, builds, has it reviewed"]
     ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]
     verifier["<b>Verifier</b><br/><i>prepares the check</i>"]
@@ -90,12 +91,6 @@ flowchart LR
     reviewer -- "merge or not" --> reviewer
     waiting -- "Unblock" --> ux
     waiting -- "Unblock" --> producer
-    %% Invisible links: they pull UX and Producer level with Ready to produce, so Waiting on you
-    %% sits below them.
-    ux ~~~ agreed
-    agreed ~~~ producer
-    ux ~~~ agreed
-    agreed ~~~ producer
     linkStyle 19,20,21,22,23,25,26,27,28 stroke:#f59e0b,stroke-width:3px,color:#ffffff,font-weight:bold
     linkStyle 24 stroke:#f59e0b,stroke-width:3px,stroke-dasharray:6 4,color:#ffffff,font-weight:bold
 

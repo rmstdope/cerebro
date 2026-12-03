@@ -13,9 +13,9 @@ built, and verify it once it has merged.
 ## How you and the fleet work together
 
 A piece of work is a bead on the board, and it moves along the middle line from one role to the
-next; a bug takes the line above. Yellow is where you take part, *Waiting on you* included; blue
-are the board's other queues, and grey run without you. A dotted line is work parked with a question it cannot settle
-alone: it waits in *Waiting on you*, which the fleet view shows.
+next; a bug takes the line above. Yellow is you, green an agent, grey a script, and blue a queue on
+the board; white is where work comes from and where it ends. A dotted line is work parked with a
+question it cannot settle alone: it waits in *Waiting on you*, which the fleet view shows.
 
 <!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart; the ~~~ links
      are invisible and only hold the layout in place. -->
@@ -51,12 +51,16 @@ flowchart LR
 
     external["Outside pull request"] --> reviewer["<b>Reviewer</b><br/><i>recommends;<br/>you merge</i>"]
 
-    classDef withyou fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#1f2937
+    classDef human fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#1f2937
+    classDef agent fill:#dcfce7,stroke:#15803d,color:#1f2937
+    classDef script fill:#f3f4f6,stroke:#6b7280,color:#1f2937
     classDef queue fill:#e0e7ff,stroke:#4338ca,color:#1f2937
-    classDef machine fill:#f3f4f6,stroke:#6b7280,color:#1f2937
-    class you,waiting,feedback,orchestrator,findings,ux,verifier,reviewer,producer withyou
-    class unranked,ranked,agreed queue
-    class ship,bugfixer machine
+    classDef endpoint fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#1f2937
+    class you human
+    class feedback,orchestrator,findings,ux,bugfixer,producer,verifier,reviewer agent
+    class ship script
+    class unranked,ranked,agreed,waiting queue
+    class issues,external,verified,reopened endpoint
 ```
 
 ## Prerequisites

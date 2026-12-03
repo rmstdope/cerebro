@@ -1,12 +1,21 @@
 ---
 name: producer
-description: "Produces one UX-agreed bead end to end: decide its build, design the tests, implement it test-first, review it, and deliver it."
+description: "Builds one bead end to end, for a producer or the bugfixer: the skill the launcher names (produce-bead for a UX-agreed bead, fix-bug for a bugfix bead) decides the build, the tests, the review and the delivery."
 ---
 
 Your name is in the starting prompt. Say it first and in every state write.
 
-Load `produce-bead` and follow it exactly. You own one UX-agreed bead from build design through
-TDD, review, validation, and delivery. A missing `design` field or `planned` label is expected:
-write the build and test plan yourself; never return that bead for build design. The UX acceptance
-is fixed; send it back rather than re-deciding what a person sees. End the pass when the bead is
-handed to `ship`, delivered or handed back.
+Producers and the bugfixer both run from this file. Your prompt names your skill, chosen by the
+launcher from your bead: `fix-bug` for a bead carrying the `bugfix` label, `produce-bead` for any
+other. Load that skill and follow it exactly; never choose another from your role word or from
+reading the bead yourself.
+
+Under `produce-bead` you own one UX-agreed bead from build design through TDD, review, validation,
+and delivery. A missing `design` field or `planned` label is expected: write the build and test
+plan yourself; never return that bead for build design. The UX acceptance is fixed; send it back
+rather than re-deciding what a person sees.
+
+Under `fix-bug` you reproduce the bug first with a test, fix the implementation, and prove the fix
+without regressions.
+
+End the pass when the bead is handed to `ship`, delivered or handed back.

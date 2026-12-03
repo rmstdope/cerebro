@@ -184,6 +184,11 @@ source "$here/session-marker.sh"
 # How a policy takes its bead, claim or assign, as `assign-bead' does it (cb-yb37).
 source "$here/bead-mode.sh"
 
+# Which agent file the role runs from, and which skill a builder loads (cb-ua6d.1): producers and
+# the bugfixer run from agents/producer.md, and the skill is named below from the bead.
+source "$here/agent-definition.sh"
+agent="$(agent_definition_for "$role")"
+
 # Which tool this agent runs on, and on which model at which effort, is `.cerebro/agents.conf's
 # answer alone since cb-94y.2 - `scripts/agents-conf' is the one place that file is parsed and its
 # precedence decided, and its header is where the shape and the four answer lines are written down.
@@ -352,7 +357,7 @@ fi
 # the identity sits as early in the command line as it can, which is what the liveness rule reads.
 # An `if' rather than `${marker:+...}' for this file's own bash-3.2 reason, and because the value
 # carries newlines and a full stop.
-instruction="You are $name. Your agent definition ($role) is the whole of your instructions: follow it from
+instruction="You are $name. Your agent definition ($agent) is the whole of your instructions: follow it from
 the top, and start now rather than waiting to be spoken to."
 # cb-10d.2.1: a builder's bead is claimed; a UX agent's is assigned, never claimed.
 if [[ -n "$bead" ]]; then
@@ -364,6 +369,35 @@ if [[ -n "$bead" ]]; then
   instruction="$instruction
 
 Your bead is $bead; it is already $taken you."
+fi
+
+# cb-ua6d.1: a builder's skill is the launcher's to name, from the bead's `bugfix' label, so the
+# same agent file loads `fix-bug' or `produce-bead' under either role word. Named before the brief,
+# so a brief that cannot be made still leaves it in the prompt. A bead that cannot be read falls
+# back to the role's own skill rather than refusing the start; `if' so a failed read never ends
+# this script (.cerebro/traps.md, first entry).
+skill=""
+if role_skill="$(builder_skill_for_policy "$policy")"; then
+  skill="$role_skill"
+  if [[ -z "$bead" ]]; then
+    skill_sentence="Your skill is $skill: load it and follow it exactly."
+  elif shown="$(bd -C "${consumer_root:-.}" show "$bead" --json 2>/dev/null)" \
+       && bead_skill="$(builder_skill_for_bead "$shown")"; then
+    skill="$bead_skill"
+    if [[ "$skill" == fix-bug ]]; then
+      skill_sentence="Your skill is fix-bug, because your bead carries the bugfix label: load it and follow it exactly."
+    else
+      skill_sentence="Your skill is produce-bead, because your bead carries no bugfix label: load it and follow it exactly."
+    fi
+  else
+    skill_sentence="Your skill is $skill: your bead's labels could not be read, so it is your role's own. Load it and follow it exactly."
+  fi
+  instruction="$instruction
+
+$skill_sentence"
+fi
+
+if [[ -n "$bead" ]]; then
   # A session's startup reads are done once here and ride in the prompt, so its first request
   # already holds them: `ux-brief' for a UX agent (cb-9tnf), `producer-brief' for a producer or the
   # bugfixer (cb-pe3y). By POLICY, as assign-bead decides, not by role name. `$$' is the pid the
@@ -378,7 +412,7 @@ Your bead is $bead; it is already $taken you."
       brief_fallback="confirm your bead as agree-experience says." ;;
     producer|bugfixer)
       brief_command=("$here/producer-brief" "$name" "$bead")
-      brief_fallback="do your startup reads as produce-bead says." ;;
+      brief_fallback="do your startup reads as $skill says." ;;
   esac
   if [[ ${#brief_command[@]} -gt 0 ]]; then
     brief_status=0
@@ -413,7 +447,7 @@ binary="$("$here/agent-cli" --binary --tool "$tool")"
 
 argv=()
 while IFS= read -r -d '' tok; do argv+=("$tok"); done < <(
-  "$here/agent-cli" --argv --tool "$tool" --role "$role" --name "$name" \
+  "$here/agent-cli" --argv --tool "$tool" --role "$agent" --name "$name" \
     ${model:+--model "$model"} \
     ${effort:+--effort "$effort"} \
     --settings "$CEREBRO_HOOK_SETTINGS")

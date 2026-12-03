@@ -243,7 +243,7 @@ pub const GIVE_UP_AFTER: u32 = 5;
 pub fn wake_interval(role: &str) -> i64 {
     match role {
         "verifier" => 300,
-        "producer" | "bugfixer" | "ux" => 0,
+        "producer" | "ux" => 0,
         _ => WAKE_INTERVAL_DEFAULT,
     }
 }
@@ -251,7 +251,7 @@ pub fn wake_interval(role: &str) -> i64 {
 /// `cerebro-role-start-spacing`, the fallback for a role the project declares nothing about.
 pub fn default_spacing(role: &str) -> Option<u64> {
     match role {
-        "producer" | "bugfixer" | "ux" => Some(30),
+        "producer" | "ux" => Some(30),
         _ => None,
     }
 }
@@ -273,22 +273,19 @@ pub struct TriggerFacts {
     /// view hands a planning session (`bead_for`) and what its condition reads are this one list,
     /// so a session is never started for a bead it cannot be given (cb-10d.2.2).
     pub planning_candidates: BTreeMap<String, Vec<Candidate>>,
-    /// How many beads the next producer could be handed - the `ux` role's own buffer. It is the
-    /// length of `assignable`, which is `scripts/assignable-beads`' answer minus what is
-    /// spoken for: ranked, unblocked, `ux:agreed` or `ux:none`, the second look excluded, planned
-    /// rework included. Counting the Ready-to-produce bucket instead let a backlog of unranked
+    /// How many features the next producer could be handed - the `ux` role's own buffer. It is
+    /// the count of `assignable`'s non-bug entries, which is `scripts/assignable-beads`' answer
+    /// minus what is spoken for: ranked, unblocked, `ux:agreed` or `ux:none`, the second look
+    /// excluded, planned rework included. A bug never passed through UX, so it fills no part of
+    /// UX's buffer (cb-ua6d.3). Counting the Ready-to-produce bucket instead let a backlog of unranked
     /// `ux:none` beads read as a full buffer while no producer could be started (cb-f43t.2).
     pub ux_agreed: usize,
     /// How many planned, unclaimed, unparked beads there are.
     pub planned: usize,
-    /// The beads the next producer start may be handed: `WorkBuckets::assignable` minus every
-    /// bead already spoken for (`spoken_for`), in the script's order. `take` removes one handed out
-    /// earlier in the same tick.
+    /// The beads the next producer start may be handed, bugs and features alike:
+    /// `WorkBuckets::assignable` minus every bead already spoken for (`spoken_for`), in the
+    /// script's order. `take` removes one handed out earlier in the same tick.
     pub assignable: Vec<Candidate>,
-    /// The beads the next bugfixer start may be handed: `WorkBuckets::bugfixable` minus every
-    /// bead already spoken for (`spoken_for`), in the script's order. `take` removes one handed
-    /// out earlier in the same tick.
-    pub bugfixable: Vec<Candidate>,
     /// The unplanned, unparked beads at priority 4, sorted by id (`unranked`).
     pub unranked: Vec<Candidate>,
     /// Beads merged and not yet verified.
@@ -404,9 +401,8 @@ impl TriggerFacts {
             p0_unplanned,
             planning_candidates,
             planned: planned.len(),
-            ux_agreed: assignable.len(),
+            ux_agreed: assignable.iter().filter(|c| !c.bug).count(),
             assignable,
-            bugfixable: free(&buckets.bugfixable),
             unranked: unranked(buckets),
             merged_unverified: buckets.merged.len(),
             stale_verdicts,
@@ -498,7 +494,6 @@ impl Fingerprint {
 fn queue<'a>(role: &str, facts: &'a TriggerFacts) -> Option<&'a [Candidate]> {
     match role {
         "producer" => Some(&facts.assignable),
-        "bugfixer" => Some(&facts.bugfixable),
         "orchestrator" => Some(&facts.unranked),
         "ux" => Some(facts.planning_candidates.get(role).map_or(&[], Vec::as_slice)),
         _ => None,
@@ -584,9 +579,7 @@ fn condition(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> Option<String> {
                 .then(|| format!("{} merged, unverified", facts.merged_unverified))
         }
         "producer" => (!facts.assignable.is_empty())
-            .then(|| format!("{} UX-agreed, unclaimed", facts.assignable.len())),
-        "bugfixer" => (!facts.bugfixable.is_empty())
-            .then(|| format!("{} bugfix candidate{}", facts.bugfixable.len(), if facts.bugfixable.len() == 1 { "" } else { "s" })),
+            .then(|| format!("{} buildable, unclaimed", facts.assignable.len())),
         "orchestrator" => (!facts.unranked.is_empty())
             .then(|| format!("{} unranked", facts.unranked.len())),
         // First true wins, and the order is who is waiting: an issue is a person, a linked bead
@@ -624,7 +617,7 @@ fn condition(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> Option<String> {
 /// The record is the queue as the pass FOUND it, the bead it was handed included (cb-r9ac). A
 /// pass that closes that bead therefore reads as changed, and one that gives it back untouched
 /// as unchanged (`Fingerprint::still_holds`); a record taken after the hand-off cannot tell the two apart and held the only
-/// bugfixer while three candidates waited.
+/// builder while three candidates waited.
 fn unchanged(facts: &TriggerFacts, agent: &AgentFacts<'_>) -> bool {
     let (Some(last), Some(now_print)) = (agent.last_fingerprint, fingerprint(agent.role, facts))
     else {
@@ -792,8 +785,7 @@ pub fn standby_label(
 ) -> Option<String> {
     match role {
         "ux" => Some(format!("→ agreed {}/{}", facts.ux_agreed, facts.ux_want())),
-        "producer" => Some("→ agreed build".to_string()),
-        "bugfixer" => Some("→ bugs".to_string()),
+        "producer" => Some("→ build or bug".to_string()),
         "verifier" => Some("→ merged".to_string()),
         "orchestrator" => Some("→ unranked".to_string()),
         _ => {
@@ -814,15 +806,10 @@ pub fn next_bead(facts: &TriggerFacts) -> Option<&str> {
     facts.assignable.first().map(|c| c.id.as_str())
 }
 
-/// The bead the next bugfixer start is given: the first bugfix candidate, or `None`.
-pub fn next_bugfix(facts: &TriggerFacts) -> Option<&str> {
-    facts.bugfixable.first().map(|c| c.id.as_str())
-}
-
 /// Whether ROLE is started with a bead the view picked: builders and the planning roles.
 pub fn hands_a_bead(role: &str) -> bool {
     let policy = RolePolicy::for_role(role);
-    policy.is_builder() || policy == RolePolicy::Bugfixer || policy.is_planning()
+    policy.is_builder() || policy.is_planning()
 }
 
 /// The first candidate a planning role may be given: not P4 and not unranked (`priority` `None`)
@@ -834,20 +821,17 @@ pub fn first_candidate(candidates: &[Candidate]) -> Option<&Candidate> {
 /// The bead the next start of ROLE is given: a producer's first assignable bead, a planning
 /// role's `first_candidate`, and `None` for any other role.
 pub fn bead_for<'a>(facts: &'a TriggerFacts, role: &str) -> Option<&'a str> {
-    match RolePolicy::for_role(role) {
-        RolePolicy::Producer => return next_bead(facts),
-        RolePolicy::Bugfixer => return next_bugfix(facts),
-        _ => {}
+    if RolePolicy::for_role(role) == RolePolicy::Producer {
+        return next_bead(facts);
     }
     first_candidate(facts.planning_candidates.get(role)?).map(|c| c.id.as_str())
 }
 
 impl TriggerFacts {
-    /// Remove ID from `assignable`, `bugfixable` and from every planning role's candidates: a bead handed
+    /// Remove ID from `assignable` and from every planning role's candidates: a bead handed
     /// out earlier in THIS tick is not handed again, to any role.
     pub fn take(&mut self, id: &str) {
         self.assignable.retain(|candidate| candidate.id != id);
-        self.bugfixable.retain(|candidate| candidate.id != id);
         for list in self.planning_candidates.values_mut() {
             list.retain(|candidate| candidate.id != id);
         }
@@ -1151,7 +1135,7 @@ impl StartLedger {
             };
             // The first listing is taken: a bead on two queues (a P4 is Cerebro's and the UX
             // script's) is one bead, at one revision.
-            let listed = [&facts.assignable, &facts.bugfixable, &facts.unranked]
+            let listed = [&facts.assignable, &facts.unranked]
                 .into_iter()
                 .chain(facts.planning_candidates.values())
                 .flatten()
@@ -1219,6 +1203,7 @@ mod tests {
             sessions: 1,
             diagnostic: None,
             turn_ended: None,
+            retired_role: false,
         }
     }
 
@@ -1469,7 +1454,7 @@ mod tests {
         let one = assignable_facts(&["cb-a", "cb-b"], &["cb-a"]);
         assert_eq!(
             condition(&one, &agent_of("producer")),
-            Some("1 UX-agreed, unclaimed".to_string())
+            Some("1 buildable, unclaimed".to_string())
         );
         assert_eq!(next_bead(&one), Some("cb-b"));
 
@@ -1478,8 +1463,25 @@ mod tests {
         assert_eq!(next_bead(&none), None);
         assert_eq!(
             standby_label("producer", &none, agent_of("producer"), at(0)).as_deref(),
-            Some("\u{2192} agreed build")
+            Some("\u{2192} build or bug")
         );
+    }
+
+    /// One builder pool (cb-ua6d.3): a bug starts a producer and is handed to it in the queue's
+    /// order, but fills no part of UX's buffer, since it never passed through UX.
+    #[test]
+    fn a_bug_starts_a_producer_and_fills_no_part_of_the_ux_buffer() {
+        let buckets = WorkBuckets {
+            assignable: vec![Candidate::bug("cb-bug", Some(1)), Candidate::new("cb-feature", Some(2))],
+            candidates: cands(&[("ux", vec![("cb-u", 2)])]),
+            ..WorkBuckets::default()
+        };
+        let roster = roster(&[("Xavier", "ux"), ("Cyclops", "producer")]);
+        let facts =
+            TriggerFacts::derive(&buckets, &roster, &BTreeSet::new(), |_| false, GhAnswer::Unanswered, 1);
+        assert_eq!(bead_for(&facts, "producer"), Some("cb-bug"));
+        assert_eq!(condition(&facts, &agent_of("producer")), Some("2 buildable, unclaimed".to_string()));
+        assert_eq!(facts.ux_agreed, 1, "the bug is not UX's buffer");
     }
 
     #[test]
@@ -1780,7 +1782,6 @@ mod tests {
             ux_agreed: 0,
             planned: 0,
             assignable: Vec::new(),
-            bugfixable: Vec::new(),
             unranked: Vec::new(),
             merged_unverified: 0,
             stale_verdicts: 0,
@@ -2001,7 +2002,7 @@ mod tests {
         planned.assignable = queued(&["cb-a", "cb-b", "cb-c"]);
         assert_eq!(
             trigger(&planned, agent("producer"), at(0)),
-            Some("3 UX-agreed, unclaimed".to_string())
+            Some("3 buildable, unclaimed".to_string())
         );
 
         let mut unranked = empty_facts();
@@ -2030,7 +2031,7 @@ mod tests {
         // The UX agents and the builders have no floor: a short buffer is the fleet idle.
         assert_eq!(
             trigger(&planned, AgentFacts { started_at: Some(at(0)), ..agent("producer") }, at(1)),
-            Some("3 UX-agreed, unclaimed".to_string())
+            Some("3 buildable, unclaimed".to_string())
         );
     }
 
@@ -2060,7 +2061,7 @@ mod tests {
         moved.assignable.push(Candidate::new("cb-b", Some(2)));
         assert_eq!(
             trigger(&moved, held, at(120)),
-            Some("2 UX-agreed, unclaimed".to_string())
+            Some("2 buildable, unclaimed".to_string())
         );
     }
 
@@ -2078,12 +2079,12 @@ mod tests {
         };
         assert_eq!(
             trigger(&facts, never_ran, at(120)),
-            Some("1 UX-agreed, unclaimed".to_string())
+            Some("1 buildable, unclaimed".to_string())
         );
         // And a role this view has never started has no fingerprint to be held by.
         assert_eq!(
             trigger(&facts, agent("producer"), at(120)),
-            Some("1 UX-agreed, unclaimed".to_string())
+            Some("1 buildable, unclaimed".to_string())
         );
     }
 
@@ -2103,7 +2104,7 @@ mod tests {
         after.assignable.push(Candidate::new("cb-b", Some(2)));
         assert_eq!(
             trigger(&after, held, at(120)),
-            Some("2 UX-agreed, unclaimed".to_string())
+            Some("2 buildable, unclaimed".to_string())
         );
     }
 
@@ -2125,7 +2126,6 @@ mod tests {
             let queued = |id: &str| Candidate { updated_at: Some(at(revision)), ..Candidate::new(id, Some(2)) };
             let mut buckets = partition_beads(beads);
             buckets.assignable = vec![queued("cb-build")];
-            buckets.bugfixable = vec![queued("cb-bug")];
             buckets.candidates = [("ux".to_string(), vec![queued("cb-design")])].into_iter().collect();
             let roster = roster(&[("Xavier", "ux"), ("Cyclops", "producer")]);
             TriggerFacts::derive(&buckets, &roster, &BTreeSet::new(), |_| false, GhAnswer::Unanswered, 1)
@@ -2154,7 +2154,9 @@ mod tests {
             assert!(!held_by_unchanged_work(&returned, after_pass), "{role}: a new revision is held");
             assert!(trigger(&returned, after_pass, at(3_000)).is_some(), "{role}: and starts it");
         }
-        assert_eq!(guarded, ["bugfixer", "orchestrator", "producer", "ux"]);
+        // `bugfixer` is a role word still read (cb-ua6d.3) but no queue of its own: its rows read
+        // `producer`, and are guarded as one.
+        assert_eq!(guarded, ["orchestrator", "producer", "ux"]);
     }
 
     #[test]
@@ -2228,7 +2230,7 @@ mod tests {
     fn the_standby_label_is_a_closed_vocabulary() {
         let facts = empty_facts();
         assert_eq!(standby_label("ux", &facts, agent("ux"), at(0)).as_deref(), Some("→ agreed 0/4"));
-        assert_eq!(standby_label("producer", &facts, agent("producer"), at(0)).as_deref(), Some("→ agreed build"));
+        assert_eq!(standby_label("producer", &facts, agent("producer"), at(0)).as_deref(), Some("→ build or bug"));
         assert_eq!(standby_label("verifier", &facts, agent("verifier"), at(0)).as_deref(), Some("→ merged"));
         assert_eq!(standby_label("orchestrator", &facts, agent("orchestrator"), at(0)).as_deref(), Some("→ unranked"));
         // A role this view has no rule for - a consumer's own word - has no cell at all, and
@@ -2246,7 +2248,7 @@ mod tests {
             ("Beast", "ux"),
             ("Rogue", "producer"),
             ("Gambit", "producer"),
-            ("Bishop", "bugfixer"),
+            ("Moira", "user-feedback"),
         ]);
         let peers = role_peers("Beast", "ux", &fleet);
         assert_eq!(peers, vec!["Xavier"]);
@@ -2255,7 +2257,7 @@ mod tests {
         assert_eq!(role_peers("Rogue", "producer", &fleet), vec!["Gambit"]);
         // A role with one holder has no peers, which is what makes this answer "no" for every
         // role but the UX agents and the builders without naming any of them.
-        assert!(role_peers("Bishop", "bugfixer", &fleet).is_empty());
+        assert!(role_peers("Moira", "user-feedback", &fleet).is_empty());
 
         let mut started = BTreeMap::new();
         started.insert("Xavier".to_string(), at(0));
@@ -2488,7 +2490,7 @@ mod tests {
         assert_eq!(question_expiry("qa", &BTreeMap::new()), Some(3600));
         for role in [
             "architect", "user-feedback", "reviewer", "verifier", "orchestrator", "ux",
-            "producer", "bugfixer",
+            "producer",
         ] {
             assert_eq!(question_expiry(role, &BTreeMap::new()), None, "{role}");
         }
@@ -2787,7 +2789,7 @@ mod tests {
         );
         assert_eq!(
             standby_cell("producer", &facts, agent("producer"), at(0), 0, 0).as_deref(),
-            Some("\u{2192} agreed build")
+            Some("\u{2192} build or bug")
         );
         // A cadence role backs off the same way, and its own cell is what the countdown replaces
         // (cb-kcs.4.3 gave every armable role a cell; a role this view has no rule for still has
@@ -2865,14 +2867,14 @@ mod tests {
 
     // --- the start decision (cb-tnrx) ------------------------------------------------------
 
-    /// Facts with BUGS as the bugfix queue and nothing else on the board.
+    /// Facts with BUGS as the builders' queue and nothing else on the board.
     fn bug_queue(bugs: &[&str]) -> TriggerFacts {
         let mut facts = facts_for(Vec::new(), &[]);
-        facts.bugfixable = queued(bugs);
+        facts.assignable = queued(bugs).into_iter().map(|c| Candidate { bug: true, ..c }).collect();
         facts
     }
 
-    /// A bugfixer with no history, nobody to race and no stop flag: the start every guard lets
+    /// A producer with no history, nobody to race and no stop flag: the start every guard lets
     /// through. Each case changes the one field its guard reads.
     fn plain_inputs<'a>(
         agent: AgentFacts<'a>,
@@ -2889,7 +2891,7 @@ mod tests {
     fn start_decision_holds_a_row_whose_trigger_is_false() {
         let starts = no_starts();
         let decision =
-            start_decision(&bug_queue(&[]), plain_inputs(agent_of("bugfixer"), &starts), at(0));
+            start_decision(&bug_queue(&[]), plain_inputs(agent_of("producer"), &starts), at(0));
         assert_eq!(decision.action, StartAction::Hold);
         assert_eq!(decision.guards, StartGuards::default());
     }
@@ -2898,17 +2900,17 @@ mod tests {
     fn start_decision_starts_a_due_row_with_the_first_bead() {
         let starts = no_starts();
         let facts = bug_queue(&["cb-a", "cb-b"]);
-        let decision = start_decision(&facts, plain_inputs(agent_of("bugfixer"), &starts), at(0));
+        let decision = start_decision(&facts, plain_inputs(agent_of("producer"), &starts), at(0));
         assert_eq!(
             decision.action,
             StartAction::Start {
-                reason: "2 bugfix candidates".into(),
+                reason: "2 buildable, unclaimed".into(),
                 bead: Some("cb-a".into()),
                 failures: 0,
-                fingerprint: fingerprint("bugfixer", &facts).map(|p| p.handed(Some("cb-a"))),
+                fingerprint: fingerprint("producer", &facts).map(|p| p.handed(Some("cb-a"))),
             }
         );
-        assert_eq!(decision.guards.reason.as_deref(), Some("2 bugfix candidates"));
+        assert_eq!(decision.guards.reason.as_deref(), Some("2 buildable, unclaimed"));
     }
 
     #[test]
@@ -2927,12 +2929,12 @@ mod tests {
     fn start_decision_reports_a_trigger_held_by_unchanged_work() {
         let starts = no_starts();
         let facts = bug_queue(&["cb-a"]);
-        let last = fingerprint("bugfixer", &facts).unwrap();
+        let last = fingerprint("producer", &facts).unwrap();
         let agent = AgentFacts {
             started_at: Some(at(0)),
             ended_at: Some(at(700)),
             last_fingerprint: Some(&last),
-            ..agent_of("bugfixer")
+            ..agent_of("producer")
         };
         let decision = start_decision(&facts, plain_inputs(agent, &starts), at(800));
         assert_eq!(decision.action, StartAction::Hold);
@@ -2950,7 +2952,7 @@ mod tests {
             peers: &["Rogue"],
             spacing: Some(60),
             failures: 2,
-            ..plain_inputs(agent_of("bugfixer"), &starts)
+            ..plain_inputs(agent_of("producer"), &starts)
         };
         inputs.agent.started_at = Some(at(5));
         let decision = start_decision(&facts, inputs, at(10));
@@ -2969,7 +2971,7 @@ mod tests {
             peers: &["Rogue"],
             spacing: Some(60),
             failures: 2,
-            ..plain_inputs(agent_of("bugfixer"), &starts)
+            ..plain_inputs(agent_of("producer"), &starts)
         };
         inputs.agent.started_at = Some(at(50));
         let decision = start_decision(&facts, inputs, at(59));
@@ -2980,7 +2982,7 @@ mod tests {
         let inputs = StartInputs {
             peers: &["Rogue"],
             spacing: Some(60),
-            ..plain_inputs(agent_of("bugfixer"), &starts)
+            ..plain_inputs(agent_of("producer"), &starts)
         };
         let decision = start_decision(&facts, inputs, at(60));
         assert!(!decision.guards.spaced_out, "exactly the spacing is not too soon");
@@ -2991,9 +2993,9 @@ mod tests {
     fn start_decision_backs_off_after_a_failed_start() {
         let starts = no_starts();
         // Started ten seconds ago and never ended: a launch that produced no pass, with two
-        // failures behind it, so thirty seconds are owed. A bugfixer's wake interval is 0, so the
+        // failures behind it, so thirty seconds are owed. A producer's wake interval is 0, so the
         // trigger itself is true and the backoff is what holds it.
-        let mut inputs = plain_inputs(agent_of("bugfixer"), &starts);
+        let mut inputs = plain_inputs(agent_of("producer"), &starts);
         inputs.agent.started_at = Some(at(690));
         inputs.failures = 2;
         let decision = start_decision(&bug_queue(&["cb-a"]), inputs, at(700));
@@ -3005,7 +3007,7 @@ mod tests {
     #[test]
     fn start_decision_counts_a_failed_start_into_the_next_one() {
         let starts = no_starts();
-        let mut inputs = plain_inputs(agent_of("bugfixer"), &starts);
+        let mut inputs = plain_inputs(agent_of("producer"), &starts);
         inputs.agent.started_at = Some(at(0));
         inputs.failures = 2;
         let decision = start_decision(&bug_queue(&["cb-a"]), inputs, at(31));
@@ -3018,7 +3020,7 @@ mod tests {
     #[test]
     fn start_decision_resets_the_count_after_a_pass_ran() {
         let starts = no_starts();
-        let mut inputs = plain_inputs(agent_of("bugfixer"), &starts);
+        let mut inputs = plain_inputs(agent_of("producer"), &starts);
         inputs.agent.started_at = Some(at(0));
         inputs.agent.ended_at = Some(at(50));
         inputs.failures = 3;
@@ -3032,14 +3034,14 @@ mod tests {
     #[test]
     fn start_decision_gives_up_on_the_fifth_failed_start() {
         let starts = no_starts();
-        let mut inputs = plain_inputs(agent_of("bugfixer"), &starts);
+        let mut inputs = plain_inputs(agent_of("producer"), &starts);
         inputs.agent.started_at = Some(at(0));
         inputs.failures = 4;
         let decision = start_decision(&bug_queue(&["cb-a"]), inputs, at(599));
         assert_eq!(decision.action, StartAction::Hold, "the tenth minute is still owed");
         assert!(decision.guards.backed_off);
 
-        let mut inputs = plain_inputs(agent_of("bugfixer"), &starts);
+        let mut inputs = plain_inputs(agent_of("producer"), &starts);
         inputs.agent.started_at = Some(at(0));
         inputs.failures = 4;
         let decision = start_decision(&bug_queue(&["cb-a"]), inputs, at(600));
@@ -3048,18 +3050,18 @@ mod tests {
 
     /// cb-r9ac, without a pty: the fingerprint a start records is the queue as the pass FOUND it,
     /// handed bead included, so a pass that did exactly its one bead reads as changed and the
-    /// only bugfixer is not held while candidates wait.
+    /// only builder is not held while candidates wait.
     #[test]
     fn start_decision_fingerprints_the_queue_as_found() {
         let starts = no_starts();
         let mut facts = bug_queue(&["cb-a", "cb-b"]);
-        let decision = start_decision(&facts, plain_inputs(agent_of("bugfixer"), &starts), at(0));
+        let decision = start_decision(&facts, plain_inputs(agent_of("producer"), &starts), at(0));
         let StartAction::Start { bead: Some(bead), fingerprint: print, .. } = decision.action else {
-            panic!("the bugfixer is due: {:?}", decision.action)
+            panic!("the producer is due: {:?}", decision.action)
         };
         assert_eq!(
             print,
-            fingerprint("bugfixer", &bug_queue(&["cb-a", "cb-b"])).map(|p| p.handed(Some("cb-a")))
+            fingerprint("producer", &bug_queue(&["cb-a", "cb-b"])).map(|p| p.handed(Some("cb-a")))
         );
         // What the edge does with a launch that succeeded, in its order.
         facts.take(&bead);
@@ -3070,7 +3072,7 @@ mod tests {
         // The pass closed cb-a; the board still lists cb-b.
         let live = bug_queue(&["cb-b"]);
         let agent = AgentFacts {
-            role: "bugfixer",
+            role: "producer",
             ended_at: ledger.ended_at("Rogue"),
             started_at: ledger.started_at("Rogue"),
             last_fingerprint: ledger.fingerprint("Rogue"),

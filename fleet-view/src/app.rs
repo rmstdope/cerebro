@@ -1692,8 +1692,9 @@ fn bucket_beads(buckets: &WorkBuckets) -> impl Iterator<Item = &Bead> {
 /// write is asked for - so the row changes on the keystroke's own frame and the next keystroke
 /// computes its nudge from what the row says. One rule, both moments.
 ///
-/// No re-partition is needed: `partition_beads` splits on status and labels, never on priority.
-/// The sections need no re-sort either: `sorted_by_priority` runs at render time. The start
+/// `partition_beads` splits on status and labels, and on priority for one kind of bead only: a
+/// bug is Ready to produce once ranked and Unplanned at P4 (cb-ua6d.3), so a bug whose priority
+/// crosses P4 moves between those two here. The sections need no re-sort: `sorted_by_priority` runs at render time. The start
 /// queues do, below. `linked` is left alone - it carries no priority and renders nothing.
 fn apply_pending_priority(overlay: &BTreeMap<String, PendingPriority>, buckets: &mut WorkBuckets) {
     if overlay.is_empty() {
@@ -1715,13 +1716,23 @@ fn apply_pending_priority(overlay: &BTreeMap<String, PendingPriority>, buckets: 
             }
         }
     }
+    let (ranked, rest): (Vec<Bead>, Vec<Bead>) = std::mem::take(&mut buckets.unplanned)
+        .into_iter()
+        .partition(|bead| crate::model::is_bug(bead) && crate::model::is_ranked(bead.priority));
+    buckets.unplanned = rest;
+    let (unranked, rest): (Vec<Bead>, Vec<Bead>) = std::mem::take(&mut buckets.ux_agreed)
+        .into_iter()
+        .partition(|bead| {
+            crate::model::is_bug(bead) && !crate::model::past_ux_stage(bead) && !crate::model::is_ranked(bead.priority)
+        });
+    buckets.ux_agreed = rest;
+    buckets.ux_agreed.extend(ranked);
+    buckets.unplanned.extend(unranked);
     // The queues a start is handed from ARE re-sorted (cb-1nuk): the next session takes the first
     // entry, so a bead raised on screen but not in its queue was passed over for P3 beads until
     // the board was read again. `(priority, id)` is the scripts' own `sort_by(.priority, .id)`,
     // `None` first as jq sorts null, so a list nothing touched keeps the script's order exactly.
-    let queues = [&mut buckets.assignable, &mut buckets.bugfixable]
-        .into_iter()
-        .chain(buckets.candidates.values_mut());
+    let queues = std::iter::once(&mut buckets.assignable).chain(buckets.candidates.values_mut());
     for queue in queues {
         let mut touched = false;
         for candidate in queue.iter_mut() {
@@ -4581,6 +4592,7 @@ mod tests {
             pid: None,
             sessions: 0,
             diagnostic: None,
+            retired_role: false,
         }
     }
 
@@ -6727,8 +6739,8 @@ mod tests {
         );
     }
 
-    /// cb-1nuk: a bead raised from P3 to P2 is the next one a session is given - for a producer, a
-    /// bugfixer and a UX agent alike - from the keystroke on, and still after a board read that
+    /// cb-1nuk: a bead raised from P3 to P2 is the next one a session is given - for a producer
+    /// and a UX agent alike - from the keystroke on, and still after a board read that
     /// was already in flight lands with the old order. Before the fix the row said P2 while every
     /// start took the queue in the order the last read gave, so the next producers took P3 beads.
     #[test]
@@ -6751,7 +6763,7 @@ mod tests {
                 ready("cb-u2", "ux:needed"),
             ]);
             buckets.assignable = p3(&["cb-a", "cb-b", "cb-c"]);
-            buckets.bugfixable = p3(&["cb-f1", "cb-f2"]);
+            buckets.assignable.extend(["cb-f1", "cb-f2"].map(|id| Candidate::bug(id, Some(3))));
             buckets.candidates.insert("ux".into(), p3(&["cb-u1", "cb-u2"]));
             buckets
         };
@@ -6759,7 +6771,7 @@ mod tests {
             let buckets = app.work.content.value().expect("a read that succeeded");
             (
                 buckets.assignable[0].id.clone(),
-                buckets.bugfixable[0].id.clone(),
+                buckets.assignable[1].id.clone(),
                 buckets.candidates["ux"][0].id.clone(),
             )
         };
@@ -6779,6 +6791,26 @@ mod tests {
         app.finish_work_refresh(Ok(board()), at(2)); // it saw the board before the write
         assert_eq!(firsts(&app), raised(), "a read that saw the old priority does not undo it");
         assert_eq!(app.work.content.value().unwrap().assignable[0].priority, Some(2));
+    }
+
+    /// A bug is Ready to produce once ranked and Unplanned at P4 (cb-ua6d.3), so ranking or
+    /// unranking one moves it on the keystroke's own frame.
+    #[test]
+    fn a_bug_ranked_or_unranked_on_screen_moves_between_unplanned_and_ready_to_produce() {
+        let bug = |id: &str, priority| {
+            let mut bead = test_bead(id, Some(priority));
+            bead.labels = vec!["bugfix".into()];
+            bead
+        };
+        let mut app = App::new();
+        let buckets = crate::model::partition_beads(vec![bug("cb-low", 4), bug("cb-high", 2)]);
+        app.finish_work_refresh(Ok(buckets), at(0));
+        app.begin_write(&priority_write("cb-low", Some(4), 3), bd_path());
+        app.begin_write(&priority_write("cb-high", Some(2), 4), bd_path());
+        let ids = |v: &Vec<Bead>| v.iter().map(|b| b.id.clone()).collect::<Vec<_>>();
+        let buckets = app.work.content.value().expect("a read that succeeded");
+        assert_eq!(ids(&buckets.ux_agreed), ["cb-low"]);
+        assert_eq!(ids(&buckets.unplanned), ["cb-high"]);
     }
 
     #[test]

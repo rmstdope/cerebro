@@ -37,7 +37,6 @@ pub enum RolePolicy {
     None,
     Ux,
     Producer,
-    Bugfixer,
 }
 
 impl RolePolicy {
@@ -54,7 +53,6 @@ impl RolePolicy {
             .map_or(Self::None, |policy| match policy {
                 "ux" => Self::Ux,
                 "producer" => Self::Producer,
-                "bugfixer" => Self::Bugfixer,
                 _ => Self::None,
             })
     }
@@ -65,6 +63,19 @@ impl RolePolicy {
 
     pub fn is_planning(self) -> bool {
         matches!(self, Self::Ux)
+    }
+}
+
+/// The role word a roster row may still say for a builder, though it is retired (cb-ua6d.3): such a
+/// row runs as a producer, and the fleet view says so. Its alias goes with cb-ua6d.4.
+pub const RETIRED_BUGFIXER_ROLE: &str = "bugfixer";
+
+/// The role a roster row runs as: the retired `bugfixer` is a `producer`, every other role itself.
+pub fn canonical_role(role: &str) -> &str {
+    if role == RETIRED_BUGFIXER_ROLE {
+        "producer"
+    } else {
+        role
     }
 }
 
@@ -525,6 +536,7 @@ mod starting_tests {
             pid: None,
             sessions: 0,
             diagnostic: None,
+            retired_role: false,
         }
     }
 
@@ -623,6 +635,10 @@ pub struct FleetRow {
     pub turn_ended: Option<DateTime<Utc>>,
     pub sessions: usize,
     pub diagnostic: Option<String>,
+    /// The roster row says the retired `bugfixer`; `role` reads `producer` regardless
+    /// (cb-ua6d.3), and only the fleet pane's `!` and warning line look at this.
+    #[serde(default)]
+    pub retired_role: bool,
 }
 
 /// The raw `state` word, mapped to `RowState` — every string this fleet has ever written, and
@@ -721,7 +737,7 @@ pub fn derive_fleet(
 
             FleetRow {
                 name: entry.name.clone(),
-                role: entry.role.clone(),
+                role: canonical_role(&entry.role).to_string(),
                 kind: entry.kind,
                 state,
                 phase,
@@ -732,6 +748,7 @@ pub fn derive_fleet(
                 pid,
                 sessions,
                 diagnostic,
+                retired_role: entry.role == RETIRED_BUGFIXER_ROLE,
             }
         })
         .collect()
@@ -953,8 +970,8 @@ pub struct WorkBuckets {
     pub claimed: Vec<Bead>,
     pub planned: Vec<Bead>,
     pub being_planned: Vec<Bead>,
-    /// The beads a producer could take: `ux:agreed` or `ux:none`, unclaimed and unplanned
-    /// yet (cb-lz5.1). Empty on every board not running the cb-lz5 trial, which is why the pane
+    /// The beads a producer could take: `ux:agreed` or `ux:none`, or a ranked `bugfix` bead
+    /// (cb-ua6d.3), unclaimed and unplanned yet (cb-lz5.1). Empty on every board not running the cb-lz5 trial, which is why the pane
     /// hides this section rather than drawing it as `(none)`.
     pub ux_agreed: Vec<Bead>,
     pub unplanned: Vec<Bead>,
@@ -970,15 +987,11 @@ pub struct WorkBuckets {
     /// against her own last pass. It must come off the raw list: a bead whose verification has
     /// settled appears in NO bucket, and a RELEASED comment is still owed on its issue.
     pub linked: Vec<LinkedBead>,
-    /// The beads a producer may be handed, in `scripts/assignable-beads`' order (priority, then
-    /// id). `partition_beads` leaves it empty; `readers::read_work` fills it (cb-10d.1). Each
+    /// The beads a builder may be handed, bugs and features alike, in `scripts/assignable-beads`'
+    /// order (priority, then id). `partition_beads` leaves it empty; `readers::read_work` fills it (cb-10d.1). Each
     /// keeps its priority so a priority key can reorder the queue before the board is read again
     /// (cb-1nuk, `app::apply_pending_priority`).
     pub assignable: Vec<Candidate>,
-    /// The beads a bugfixer may be handed, in `scripts/bugfix-candidates`' order (priority, then
-    /// id), each with its priority for `assignable`'s reason. `partition_beads` leaves it empty;
-    /// `readers::read_work` fills it.
-    pub bugfixable: Vec<Candidate>,
     /// The open beads that need Psylocke's second look, in `scripts/second-look-beads`' order.
     /// `partition_beads` leaves it empty; `readers::read_work` fills it.
     pub second_look: Vec<String>,
@@ -998,21 +1011,28 @@ pub struct WorkBuckets {
     pub epics: BTreeMap<String, String>,
 }
 
-/// One row of a queue script - the planning role's (`stage-candidates ux`), `assignable-beads`
-/// or `bugfix-candidates` - in the script's own order: priority, then id. Only these fields are
-/// read. `updated_at` is the bead's revision, what the unchanged-work guard compares
-/// (`triggers::Fingerprint`).
+/// One row of a queue script - the planning role's (`stage-candidates ux`) or `assignable-beads` -
+/// in the script's own order: priority, then id. Only these fields are read. `updated_at` is the
+/// bead's revision, what the unchanged-work guard compares (`triggers::Fingerprint`); `bug` is
+/// `assignable-beads`' mark of a `bugfix` bead, absent (false) from every other queue.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Candidate {
     pub id: String,
     pub priority: Option<u8>,
     #[serde(default)]
     pub updated_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub bug: bool,
 }
 
 impl Candidate {
     pub fn new(id: impl Into<String>, priority: Option<u8>) -> Self {
-        Self { id: id.into(), priority, updated_at: None }
+        Self { id: id.into(), priority, updated_at: None, bug: false }
+    }
+
+    /// A `bugfix` bead in the builders' queue.
+    pub fn bug(id: impl Into<String>, priority: Option<u8>) -> Self {
+        Self { bug: true, ..Self::new(id, priority) }
     }
 }
 
@@ -1055,7 +1075,8 @@ const CONDITIONAL_ISSUE_TYPE: &str = "epic";
 // Each route label this file reads is one const in `crate::labels`, held to
 // `scripts/candidate-label-policy.sh` by `fleet-view/tests/reader_contracts.rs` (cb-t51j.3).
 use crate::labels::{
-    HUMAN_LABEL, PLAN_LABEL, SKIP_LABEL, STAGE_LABEL, STALE_VERDICT_LABEL, VERIFIER_ONLY_LABEL,
+    BUGFIX_LABEL, HUMAN_LABEL, PLAN_LABEL, SKIP_LABEL, STAGE_LABEL, STALE_VERDICT_LABEL,
+    VERIFIER_ONLY_LABEL,
 };
 
 /// Whether BEAD is past the UX stage: agreed by a designer, or filed as changing nothing a person
@@ -1064,6 +1085,16 @@ pub fn past_ux_stage(bead: &Bead) -> bool {
     bead.labels
         .iter()
         .any(|l| l == STAGE_LABEL || l == SKIP_LABEL)
+}
+
+/// Whether BEAD is a bug (`bugfix`): a builder's, never UX's.
+pub fn is_bug(bead: &Bead) -> bool {
+    bead.labels.iter().any(|l| l == BUGFIX_LABEL)
+}
+
+/// Whether BEAD is ranked: P0-P3. P4, or no priority, is the navigator's still (beads-workflow).
+pub fn is_ranked(priority: Option<u8>) -> bool {
+    priority.is_some_and(|p| p < 4)
 }
 const SETTLED_LABELS: [&str; 2] = ["verification:passed", "verification:not-needed"];
 
@@ -1217,7 +1248,7 @@ pub fn partition_beads(beads: Vec<Bead>) -> WorkBuckets {
                     buckets.planned.push(bead);
                 } else if is_assigned(&bead) {
                     buckets.being_planned.push(bead);
-                } else if past_ux_stage(&bead) {
+                } else if past_ux_stage(&bead) || (is_bug(&bead) && is_ranked(bead.priority)) {
                     buckets.ux_agreed.push(bead);
                 } else {
                     buckets.unplanned.push(bead);
@@ -1886,7 +1917,33 @@ mod tests {
         assert_eq!(rows[0].sessions, 2, "one wrapped session plus one standalone session");
     }
 
+    #[test]
+    fn derive_fleet_reads_a_retired_bugfixer_row_as_a_producer_and_marks_it() {
+        let root = Path::new("/r");
+        let roster = vec![
+            RosterEntry { name: "Bishop".into(), role: "bugfixer".into(), kind: AgentKind::Implementer },
+            RosterEntry { name: "Rogue".into(), role: "producer".into(), kind: AgentKind::Implementer },
+        ];
+        let rows = derive_fleet(&roster, &StateInputs::new(), &[], root);
+        assert_eq!(rows[0].role, "producer", "a bugfixer row reads producer");
+        assert!(rows[0].retired_role, "and is marked retired");
+        assert_eq!(rows[1].role, "producer");
+        assert!(!rows[1].retired_role);
+    }
+
     // --- bead partition --------------------------------------------------------------------------
+
+    #[test]
+    fn partition_beads_puts_a_ranked_bug_in_ready_to_produce_and_an_unranked_one_in_unplanned() {
+        let ranked = bead("cb-bug", "open", "bug", &["bugfix"]);
+        let unranked = Bead { priority: Some(4), ..bead("cb-p4", "open", "bug", &["bugfix"]) };
+        let unprioritised = Bead { priority: None, ..bead("cb-none", "open", "bug", &["bugfix"]) };
+        let feature = bead("cb-feature", "open", "feature", &["ux:agreed"]);
+        let buckets = partition_beads(vec![ranked, unranked, unprioritised, feature]);
+        let ids = |v: &Vec<Bead>| v.iter().map(|b| b.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&buckets.ux_agreed), vec!["cb-bug", "cb-feature"]);
+        assert_eq!(ids(&buckets.unplanned), vec!["cb-p4", "cb-none"]);
+    }
 
     fn bead(id: &str, status: &str, issue_type: &str, labels: &[&str]) -> Bead {
         Bead {
@@ -2268,14 +2325,13 @@ mod tests {
     fn declared_role_policies_are_the_routing_boundary() {
         assert_eq!(RolePolicy::for_role("producer"), RolePolicy::Producer);
         assert_eq!(RolePolicy::for_role("implementer"), RolePolicy::None);
-        assert_eq!(RolePolicy::for_role("bugfixer"), RolePolicy::Bugfixer);
+        assert_eq!(RolePolicy::for_role("bugfixer"), RolePolicy::Producer, "retired: runs as a producer");
         assert_eq!(RolePolicy::for_role("build-design"), RolePolicy::None);
         assert_eq!(RolePolicy::for_role("planner"), RolePolicy::None);
         assert_eq!(RolePolicy::for_role("ux"), RolePolicy::Ux);
         assert_eq!(RolePolicy::for_role("verifier"), RolePolicy::None);
         assert_eq!(RolePolicy::for_role("consumer-only-role"), RolePolicy::None);
         assert!(RolePolicy::Producer.is_builder());
-        assert!(!RolePolicy::Bugfixer.is_builder());
         assert!(!RolePolicy::Producer.is_planning());
     }
 
@@ -2294,6 +2350,7 @@ mod tests {
             turn_ended: None,
             sessions: 0,
             diagnostic: None,
+            retired_role: false,
         };
         let rows = vec![
             row("Xavier", "ux"),
@@ -2430,6 +2487,7 @@ mod tests {
             pid: None,
             sessions: 0,
             diagnostic: None,
+            retired_role: false,
         }
     }
 

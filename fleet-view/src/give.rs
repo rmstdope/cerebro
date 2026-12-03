@@ -16,16 +16,14 @@ use crate::labels::{BUGFIX_LABEL, PLAN_LABEL};
 pub enum Stage {
     Builder,
     Producer,
-    Bugfixer,
     Designer,
 }
 
-/// `producer` -> Producer; `bugfixer` -> Bugfixer; the planning roles -> Designer; anything
-/// else -> None.
+/// `producer` (and the retired `bugfixer`, which runs as one) -> Producer; the planning roles ->
+/// Designer; anything else -> None.
 pub fn stage_of(role: &str) -> Option<Stage> {
     match RolePolicy::for_role(role) {
         RolePolicy::Producer => Some(Stage::Producer),
-        RolePolicy::Bugfixer => Some(Stage::Bugfixer),
         RolePolicy::Ux => Some(Stage::Designer),
         RolePolicy::None => None,
     }
@@ -37,8 +35,8 @@ pub enum Standing {
     Free,
     /// Running, starting or giving something back. BEAD is what it is busy with, when known.
     Busy { bead: Option<String> },
-    /// Not planned for a Builder, not bugfix-labelled for a Bugfixer, or already planned for a
-    /// Designer.
+    /// Not planned for a Builder, neither agreed nor a bug for a Producer, or already planned for
+    /// a Designer.
     WrongStage(Stage),
 }
 
@@ -72,8 +70,9 @@ fn standing_for(
     let ux_agreed = past_ux_stage(bead);
     match stage {
         Stage::Builder if !planned => Standing::WrongStage(Stage::Builder),
-        Stage::Producer if !ux_agreed && !planned => Standing::WrongStage(Stage::Producer),
-        Stage::Bugfixer if !bugfix => Standing::WrongStage(Stage::Bugfixer),
+        Stage::Producer if !ux_agreed && !planned && !bugfix => {
+            Standing::WrongStage(Stage::Producer)
+        }
         Stage::Designer if planned || ux_agreed => Standing::WrongStage(Stage::Designer),
         _ => Standing::Free,
     }
@@ -227,10 +226,7 @@ pub fn choose(
         Standing::Busy { bead: Some(b) } => Choice::Refuse(busy(cursor, &b)),
         Standing::Busy { bead: None } => Choice::Revalidate,
         Standing::WrongStage(Stage::Builder) => Choice::Refuse(not_planned(open_bead, cursor)),
-        Standing::WrongStage(Stage::Producer) => {
-            Choice::Refuse(format!("{open_bead} is not UX-agreed work for {cursor}"))
-        }
-        Standing::WrongStage(Stage::Bugfixer) => Choice::Refuse(not_a_bugfix(open_bead, cursor)),
+        Standing::WrongStage(Stage::Producer) => Choice::Refuse(not_buildable(open_bead, cursor)),
         Standing::WrongStage(Stage::Designer) => {
             Choice::Refuse(already_planned(open_bead, cursor))
         }
@@ -249,8 +245,7 @@ pub fn row_text(candidate: &Candidate, name_width: usize) -> String {
     match &candidate.standing {
         Standing::Busy { bead: Some(b) } => format!("{name}busy with {b}"),
         Standing::WrongStage(Stage::Builder) => format!("{name}only builds planned work"),
-        Standing::WrongStage(Stage::Producer) => format!("{name}only produces UX-agreed work"),
-        Standing::WrongStage(Stage::Bugfixer) => format!("{name}only fixes bugfix-labelled work"),
+        Standing::WrongStage(Stage::Producer) => format!("{name}only builds agreed work or bugs"),
         Standing::WrongStage(Stage::Designer) => format!("{name}only designs unplanned work"),
         Standing::Free | Standing::Busy { bead: None } => {
             format!("{name}{}  {}", candidate.role, candidate.state_word)
@@ -288,8 +283,8 @@ pub fn not_planned(bead: &str, name: &str) -> String {
 pub fn already_planned(bead: &str, name: &str) -> String {
     format!("{bead} is already planned \u{2014} {name} only designs unplanned work")
 }
-pub fn not_a_bugfix(bead: &str, name: &str) -> String {
-    format!("{bead} is not labelled bugfix \u{2014} {name} only fixes bugfix-labelled work")
+pub fn not_buildable(bead: &str, name: &str) -> String {
+    format!("{bead} is neither agreed nor a bug \u{2014} {name} only builds agreed work or bugs")
 }
 pub fn refused(bead: &str, name: &str) -> String {
     format!("bd would not give {bead} to {name}")
@@ -320,6 +315,7 @@ mod tests {
             turn_ended: None,
             sessions: 0,
             diagnostic: None,
+            retired_role: false,
         }
     }
 
@@ -368,6 +364,10 @@ mod tests {
         assert_eq!(
             already_planned("cb-44b", "Xavier"),
             "cb-44b is already planned — Xavier only designs unplanned work"
+        );
+        assert_eq!(
+            not_buildable("cb-50", "Storm"),
+            "cb-50 is neither agreed nor a bug — Storm only builds agreed work or bugs"
         );
         assert_eq!(refused("cb-44b", "Rogue"), "bd would not give cb-44b to Rogue");
         assert_eq!(
@@ -436,6 +436,32 @@ mod tests {
         let agreed = candidates(&bead("cb-x", &["ux:agreed"], None), &rows, &s, &r);
         assert_eq!(agreed[1].standing, Standing::Free);
         assert_eq!(unplanned[2].standing, Standing::Free);
+    }
+
+    /// One builder pool (cb-ua6d.3): a bug is a producer's, a retired `bugfixer` row reads as a
+    /// producer, and either can be given agreed work.
+    #[test]
+    fn a_bug_or_agreed_work_goes_to_any_free_builder() {
+        let mut bishop = row("Bishop", "producer", RowState::Standby, None);
+        bishop.retired_role = true;
+        let rows = vec![row("Storm", "producer", RowState::Standby, None), bishop];
+        let (s, r) = none();
+        let bug = bead("cb-bug", &["bugfix"], None);
+        let agreed = bead("cb-agreed", &["ux:agreed"], None);
+        for b in [&bug, &agreed] {
+            let c = candidates(b, &rows, &s, &r);
+            assert_eq!(c[0].standing, Standing::Free, "{}", b.id);
+            assert_eq!(c[1].standing, Standing::Free, "{}", b.id);
+            assert_eq!(
+                choose(&b.id, "Bishop", Some(b), &rows, &s, &r),
+                Choice::Give { name: "Bishop".into(), bead: b.id.clone() }
+            );
+        }
+        let neither = bead("cb-50", &[], None);
+        assert_eq!(
+            choose("cb-50", "Storm", Some(&neither), &rows, &s, &r),
+            Choice::Refuse(not_buildable("cb-50", "Storm"))
+        );
     }
 
     /// A bead filed as changing nothing a person sees is a producer's and never a designer's
@@ -565,7 +591,7 @@ mod tests {
         assert_eq!(c("Up", Some(&planned)), Choice::Revalidate);
         assert_eq!(
             c("Rogue", Some(&unplanned)),
-            Choice::Refuse("cb-44b is not UX-agreed work for Rogue".into())
+            Choice::Refuse(not_buildable("cb-44b", "Rogue"))
         );
         assert_eq!(c("Xavier", Some(&planned)), Choice::Refuse(already_planned("cb-44b", "Xavier")));
         assert_eq!(
@@ -597,6 +623,10 @@ mod tests {
         assert_eq!(
             row_text(&mk("Rogue", "producer", Standing::WrongStage(Stage::Builder)), 7),
             "Rogue    only builds planned work"
+        );
+        assert_eq!(
+            row_text(&mk("Storm", "producer", Standing::WrongStage(Stage::Producer)), 7),
+            "Storm    only builds agreed work or bugs"
         );
     }
 }

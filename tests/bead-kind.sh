@@ -33,7 +33,8 @@ echo '[{"id":"cb-b","labels":["bugfix","planned"]}]' > "$stub/show.json"
 run cb-b
 [[ $status -eq 0 && "$out" == bug ]] || fail "a bugfix bead is a bug, got $status '$out'"
 log="$(cat "$stub/bd.log")"
-[[ "$log" == *--readonly* && "$log" == *"show cb-b"* ]] || fail "bd is asked read-only for the bead, got: $log"
+[[ "$log" == *--readonly* && "$log" == *"-C $consumer "* && "$log" == *"show cb-b"* ]] \
+  || fail "bd is asked read-only, at the consumer's root, for the bead, got: $log"
 pass "a bead labelled bugfix is a bug"
 
 for json in '[{"id":"cb-f","labels":["planned"]}]' '[{"id":"cb-f"}]'; do

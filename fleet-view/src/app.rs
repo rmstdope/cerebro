@@ -918,6 +918,9 @@ pub enum FleetBodyLine {
     Row(usize),
     /// The diagnostic line under the row at this index.
     Diagnostic(usize),
+    /// The gold line under the last row naming the roster rows that still say `bugfixer`
+    /// (cb-ua6d.3). Never selectable: it is about the roster, not a session.
+    RetiredWarning,
 }
 
 /// The Fleet pane's body, line by line, from the pane's content alone.
@@ -933,6 +936,9 @@ pub fn fleet_body(content: &PaneContent<Vec<FleetRow>>) -> Vec<FleetBodyLine> {
             if row.state == RowState::Invalid && row.diagnostic.is_some() {
                 out.push(FleetBodyLine::Diagnostic(index));
             }
+        }
+        if rows.iter().any(|row| row.retired_role) {
+            out.push(FleetBodyLine::RetiredWarning);
         }
     }
 
@@ -961,6 +967,18 @@ pub fn fleet_body(content: &PaneContent<Vec<FleetRow>>) -> Vec<FleetBodyLine> {
 /// a loading or unavailable pane has no table at all.
 pub fn body_line_of_row(body: &[FleetBodyLine], index: usize) -> Option<usize> {
     body.iter().position(|entry| *entry == FleetBodyLine::Row(index))
+}
+
+/// The column between a work row's priority and its title (cb-ua6d.3). Drawn only in a section
+/// that holds a bug, so every other section reads exactly as it did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BeadTag {
+    /// No column: the section holds no bug.
+    None,
+    /// The gold `bug`.
+    Bug,
+    /// As wide as `bug `, blank, so a feature's title lines up with the bugs' titles.
+    Pad,
 }
 
 /// How many rows of one Work section are drawn before the rest become `+N more`.
@@ -1043,6 +1061,7 @@ pub enum WorkBodyLine<'a> {
         bead: &'a Bead,
         suffix: Option<String>,
         tone: Option<WorkBeadTone>,
+        tag: BeadTag,
     },
     /// `  (none)`.
     Empty,
@@ -1605,6 +1624,8 @@ fn section_body<'a>(
         body.push(WorkBodyLine::Empty);
         return body;
     }
+    let tagged = matches!(title, UX_AGREED_SECTION | "Unplanned")
+        && sorted.iter().any(|bead| crate::model::is_bug(bead));
     let hidden = sorted.len().saturating_sub(WORK_ROWS_PER_SECTION);
     let expanded = hidden > 0 && app.expanded.contains(title);
     let shown = if expanded { sorted.len() } else { WORK_ROWS_PER_SECTION };
@@ -1619,7 +1640,12 @@ fn section_body<'a>(
         } else {
             None
         };
-        body.push(WorkBodyLine::Bead { bead, suffix, tone });
+        let tag = match (tagged, crate::model::is_bug(bead)) {
+            (false, _) => BeadTag::None,
+            (true, true) => BeadTag::Bug,
+            (true, false) => BeadTag::Pad,
+        };
+        body.push(WorkBodyLine::Bead { bead, suffix, tone, tag });
         if let Some(picker) = app.give.as_ref().filter(|p| p.bead == bead.id) {
             let candidates = crate::give::candidates(
                 bead,

@@ -1551,6 +1551,14 @@ fn fleet_body_line(
         }
         // A malformed state file gets its parser's own words, on its own line, rather than a
         // pane-wide failure: one unreadable file must not hide eighteen readable rows.
+        FleetBodyLine::RetiredWarning => {
+            let names: Vec<&str> =
+                rows.iter().filter(|row| row.retired_role).map(|row| row.name.as_str()).collect();
+            Line::from(Span::styled(
+                retired_warning(&names, inner_width),
+                Style::default().fg(GOLD),
+            ))
+        }
         FleetBodyLine::Diagnostic(index) => Line::from(vec![
             Span::raw("  "),
             Span::styled(
@@ -1626,8 +1634,8 @@ fn work_document(app: &App, now: DateTime<Utc>, width: usize) -> Vec<Line<'stati
                 format!("{title} {count}"),
                 Style::default().add_modifier(Modifier::BOLD),
             )),
-            app::WorkBodyLine::Bead { bead, suffix, tone } => {
-                let line = work_row(bead, width, suffix.as_deref());
+            app::WorkBodyLine::Bead { bead, suffix, tone, tag } => {
+                let line = tagged_work_row(bead, width, suffix.as_deref(), *tag);
                 let mut style = match tone {
                     Some(app::WorkBeadTone::Ready) => Style::default().fg(GREEN),
                     Some(app::WorkBeadTone::Waiting) => Style::default().fg(GOLD),
@@ -1754,6 +1762,52 @@ fn work_row(bead: &Bead, width: usize, suffix: Option<&str>) -> Line<'static> {
     }
 }
 
+/// `work_row`, with the bug column after the priority when the section draws one (cb-ua6d.3).
+/// The tag is a span of its own so it stays gold under a row's tone; the title loses the four
+/// cells the column takes.
+fn tagged_work_row(bead: &Bead, width: usize, suffix: Option<&str>, tag: app::BeadTag) -> Line<'static> {
+    const TAG: &str = "bug ";
+    if tag == app::BeadTag::None {
+        return work_row(bead, width, suffix);
+    }
+    let rest = work_row(bead, width.saturating_sub(TAG.len()), suffix);
+    let text: String = rest.spans.iter().map(|span| span.content.as_ref()).collect();
+    let split = text.find(" P").map(|at| at + 1).and_then(|at| {
+        text[at..].find(' ').map(|space| at + space + 1)
+    });
+    let Some(split) = split else { return rest };
+    let tag_span = match tag {
+        app::BeadTag::Bug => Span::styled(TAG, Style::default().fg(GOLD)),
+        _ => Span::raw(" ".repeat(TAG.len())),
+    };
+    Line::from(vec![
+        Span::raw(text[..split].to_string()),
+        tag_span,
+        Span::raw(text[split..].to_string()),
+    ])
+}
+
+/// The gold line under the fleet naming the roster rows that still say `bugfixer` (cb-ua6d.3):
+/// every name when they fit WIDTH, then as many as fit and `+N`, then only the count.
+pub(crate) fn retired_warning(names: &[&str], width: usize) -> String {
+    let lead = "! bugfixer is retired — ";
+    let verb = if names.len() == 1 { "runs" } else { "run" };
+    let tail = format!(" {verb} as producer (fix in roster.conf)");
+    for shown in (1..=names.len()).rev() {
+        let mut who = names[..shown].join(", ");
+        if shown < names.len() {
+            who.push_str(&format!(" +{}", names.len() - shown));
+        }
+        let line = format!("{lead}{who}{tail}");
+        if line.width() <= width {
+            return line;
+        }
+    }
+    // The split screen's forty-cell left column cannot hold even the count: cut it visibly
+    // rather than let the border clip it.
+    truncate_cells(&format!("{lead}{} {verb} as producer", names.len()), width)
+}
+
 /// TEXT padded to WIDTH terminal cells, never cut: a bead id is a key, not a label.
 fn pad_cells(text: &str, width: usize) -> String {
     let used = text.width();
@@ -1816,7 +1870,7 @@ fn columns(
     // eleven cells against `BEAD_FLOOR`, and the column must be sized for what it draws.
     let wide = width >= WIDE_COLUMNS;
     let longest = |values: Vec<usize>| values.into_iter().max().unwrap_or(0);
-    let natural_agent = AGENT_FLOOR.max(2 + longest(rows.iter().map(|r| r.name.chars().count()).collect()));
+    let natural_agent = AGENT_FLOOR.max(2 + longest(rows.iter().map(name_cells).collect()));
     let natural_role = ROLE_FLOOR.max(1 + longest(rows.iter().map(|r| r.role.chars().count()).collect()));
     let natural_bead = BEAD_FLOOR.max(
         1 + longest(
@@ -1877,7 +1931,12 @@ const ROLE_MIN: usize = 4;
 /// one gap. `AGENT_FLOOR` sits above this on any ordinary roster, and the difference is part of
 /// what pays for the ROLE column in a narrow pane.
 fn narrow_agent_content(rows: &[FleetRow]) -> usize {
-    3 + rows.iter().map(|r| r.name.chars().count()).max().unwrap_or(0)
+    3 + rows.iter().map(name_cells).max().unwrap_or(0)
+}
+
+/// The cells the AGENT column draws for ROW's name: the name, and ` !` after a retired one.
+fn name_cells(row: &FleetRow) -> usize {
+    row.name.chars().count() + if row.retired_role { 2 } else { 0 }
 }
 
 /// What the STATE column actually needs - the widest cell it draws, and one gap.
@@ -2177,10 +2236,19 @@ fn row_line(
 
     let stuck = lifecycle::stuck_for(&row.state, row.turn_ended, now);
     let mut spans = vec![glyph(&row.state, stuck.is_some()), Span::raw(" ")];
-    spans.push(Span::styled(
-        pad(&row.name, columns.agent - 2),
-        emphasized(name_style, attention),
-    ));
+    if row.retired_role {
+        // The gold `!` straight after the name (cb-ua6d.3); the column was sized with it.
+        let name = truncate(&row.name, (columns.agent - 2).saturating_sub(2));
+        let used = name.chars().count() + 2;
+        spans.push(Span::styled(name, emphasized(name_style, attention)));
+        spans.push(Span::styled(" !", emphasized(Style::default().fg(GOLD), attention)));
+        spans.push(Span::raw(" ".repeat((columns.agent - 2).saturating_sub(used))));
+    } else {
+        spans.push(Span::styled(
+            pad(&row.name, columns.agent - 2),
+            emphasized(name_style, attention),
+        ));
+    }
     if columns.role > 0 {
         // In a narrow pane one cell of the column is always the gap, so a cut `build…` never runs
         // into `standby`. The wide layout keeps `pad`'s own rule exactly as it was: its column is
@@ -6764,5 +6832,134 @@ mod tests {
         let mut app = give_app(false);
         app.work_cursor = Some(app::WorkCursor::Finding("unassign:cb-a".into()));
         assert!(!hint_clauses(&app).iter().any(|c| c.text == "a give"));
+    }
+
+    // --- one builder pool (cb-ua6d.3) ------------------------------------------------------
+
+    #[test]
+    fn retired_warning_names_the_rows_then_counts_them_when_the_width_runs_out() {
+        let one = ["Bishop"];
+        let two = ["Bishop", "Gambit"];
+        let five = ["Bishop", "Nightcrawler", "Shadowcat", "Gambit", "Rogue"];
+        assert_eq!(
+            retired_warning(&one, 120),
+            "! bugfixer is retired — Bishop runs as producer (fix in roster.conf)"
+        );
+        assert_eq!(
+            retired_warning(&two, 120),
+            "! bugfixer is retired — Bishop, Gambit run as producer (fix in roster.conf)"
+        );
+        assert_eq!(
+            retired_warning(&five, 95),
+            "! bugfixer is retired — Bishop, Nightcrawler, Shadowcat +2 run as producer (fix in roster.conf)"
+        );
+        assert_eq!(retired_warning(&two, 60), "! bugfixer is retired — 2 run as producer");
+        assert_eq!(retired_warning(&one, 50), "! bugfixer is retired — 1 runs as producer");
+        for width in [30, 38, 40, 60, 79, 95, 120] {
+            assert!(retired_warning(&five, width).width() <= width, "{width}");
+        }
+        assert_eq!(retired_warning(&two, 38), "! bugfixer is retired — 2 run as prod…");
+    }
+
+    fn retired(name: &str, state: RowState) -> FleetRow {
+        FleetRow { retired_role: true, ..row(name, "producer", state) }
+    }
+
+    fn fleet_app(rows: Vec<FleetRow>) -> App {
+        let mut app = App::new();
+        app.finish_refresh(Ok(rows), at(86_400));
+        app
+    }
+
+    #[test]
+    fn a_retired_bugfixer_row_reads_producer_with_a_gold_mark_and_a_warning_line_below_the_fleet() {
+        let app = fleet_app(vec![
+            row("Rogue", "producer", RowState::Standby),
+            retired("Bishop", RowState::Standby),
+            FleetRow { retired_role: true, ..working("Gambit", "producer", "build", "cb-9") },
+        ]);
+        let buffer = render(&app, 99, 40);
+        let rendered = body(&buffer);
+        let bishop = line_with(&rendered, "Bishop");
+        assert!(bishop.contains("Bishop !"), "the mark follows the name: {bishop:?}");
+        assert!(bishop.contains("producer"), "{bishop:?}");
+        assert!(line_with(&rendered, "Gambit").contains("Gambit !"), "a working row keeps its mark");
+        assert!(!line_with(&rendered, "Rogue").contains('!'));
+        assert!(!rendered.iter().any(|l| l.contains("bugfixer ") && !l.contains("retired")));
+        let warning = index_of(&rendered, "! bugfixer is retired");
+        assert_eq!(warning, index_of(&rendered, "Gambit") + 1, "straight below the last fleet row");
+        assert_eq!(
+            rendered[warning].trim(),
+            "! bugfixer is retired — Bishop, Gambit run as producer (fix in roster.conf)"
+        );
+        assert_eq!(style_where(&buffer, "! bugfixer is retired").fg, Some(GOLD));
+        assert_eq!(style_where(&buffer, "Bishop !").fg, style_where(&buffer, "Rogue").fg);
+        let rendered_lines = lines(&buffer);
+        let y = index_of(&rendered_lines, "Bishop !");
+        let x = rendered_lines[y].find("Bishop !").unwrap() + "Bishop ".len();
+        let x = rendered_lines[y][..x].chars().count() as u16;
+        assert_eq!(buffer.cell((x, y as u16)).unwrap().fg, GOLD, "the mark is gold");
+    }
+
+    #[test]
+    fn a_fleet_with_no_retired_row_has_no_mark_and_no_warning() {
+        let app = fleet_app(vec![
+            row("Rogue", "producer", RowState::Standby),
+            row("Bishop", "producer", RowState::Standby),
+        ]);
+        let rendered = body(&render(&app, 140, 30));
+        assert!(!rendered.iter().any(|l| l.contains("retired")), "{rendered:?}");
+        assert!(!line_with(&rendered, "Bishop").contains('!'));
+    }
+
+    #[test]
+    fn a_narrow_fleet_pane_counts_the_retired_rows_instead_of_naming_them() {
+        let app = fleet_app(vec![
+            retired("Bishop", RowState::Standby),
+            retired("Gambit", RowState::Standby),
+        ]);
+        let rendered = body(&render(&app, 62, 30));
+        assert!(
+            rendered.iter().any(|l| l.trim() == "! bugfixer is retired — 2 run as producer"),
+            "{rendered:?}"
+        );
+    }
+
+    fn bug(id: &str, priority: u8, title: &str) -> Bead {
+        Bead { labels: vec!["bugfix".into()], ..bead(id, Some(priority), title) }
+    }
+
+    #[test]
+    fn bug_tag_marks_each_bug_in_the_builders_list_and_keeps_the_titles_aligned() {
+        let app = work_app(WorkBuckets {
+            ux_agreed: vec![bead("cb-f", Some(2), "a feature"), bug("cb-b", 1, "a bug")],
+            unplanned: vec![bug("cb-u", 4, "an unranked bug"), bead("cb-n", Some(4), "new work")],
+            claimed: vec![bead("cb-c", Some(1), "claimed work")],
+            ..WorkBuckets::default()
+        });
+        let buffer = render(&app, 99, 60);
+        let rendered = body(&buffer);
+        let ready = index_of(&rendered, "Ready to produce 2");
+        assert_eq!(rendered[ready + 1].trim_end(), "  cb-b    P1 bug a bug", "most urgent first");
+        assert_eq!(rendered[ready + 2].trim_end(), "  cb-f    P2     a feature");
+        assert_eq!(line_with(&rendered, "cb-u").trim_end(), "  cb-u    P4 bug an unranked bug");
+        assert_eq!(line_with(&rendered, "cb-n").trim_end(), "  cb-n    P4     new work");
+        assert_eq!(
+            line_with(&rendered, "cb-c").trim_end(),
+            "  cb-c    P1 claimed work",
+            "a section with no bug draws as before"
+        );
+        assert_eq!(style_where(&buffer, "bug a bug").fg, Some(GOLD));
+    }
+
+    #[test]
+    fn bug_tag_only_bugs_ranked_still_shows_ready_to_produce() {
+        let app = work_app(WorkBuckets {
+            ux_agreed: vec![bug("cb-b", 1, "a bug")],
+            ..WorkBuckets::default()
+        });
+        let rendered = body(&render(&app, 99, 40));
+        assert_eq!(line_with(&rendered, "cb-b").trim_end(), "  cb-b    P1 bug a bug");
+        assert!(rendered.iter().any(|l| l.starts_with("Ready to produce 1")), "{rendered:?}");
     }
 }

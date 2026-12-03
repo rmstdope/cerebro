@@ -13,8 +13,8 @@ built, and verify it once it has merged.
 ## How you and the fleet work together
 
 A piece of work is a bead on the board, and it moves along the middle line from one role to the
-next; a bug takes the line above. Yellow boxes are where you take part, blue are the board's
-queues, and grey run without you. A dotted line is work parked with a question it cannot settle
+next; a bug takes the line above. Yellow is where you take part, *Waiting on you* included; blue
+are the board's other queues, and grey run without you. A dotted line is work parked with a question it cannot settle
 alone: it waits in *Waiting on you*, which the fleet view shows.
 
 <!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart; the ~~~ links
@@ -33,7 +33,7 @@ flowchart LR
     ranked -- "a bug" --> bugfixer["<b>Bugfixer</b><br/>reproduces, fixes"]
     ranked -- "a person<br/>will see it" --> ux["<b>UX</b><br/><i>agrees the drawings<br/>with you</i>"]
     ranked -- "nothing<br/>to see" --> agreed
-    ux -- "experience<br/>recorded" --> agreed[("UX-agreed")]
+    ux -- "experience<br/>recorded" --> agreed[("Ready to<br/>produce")]
     agreed --> producer["<b>Producer</b><br/>plans, tests, builds,<br/>has it reviewed<br/><i>optional gates with you:<br/>plan, review, merge</i>"]
     bugfixer -- "reviewed<br/>pull request" --> ship
     producer -- "reviewed<br/>pull request" --> ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]

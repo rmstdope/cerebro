@@ -13,57 +13,156 @@ built, and verify it once it has merged.
 ## How you and the fleet work together
 
 A piece of work is a bead on the board, and it moves along the middle line from one role to the
-next; a bug takes the line above. Yellow is you, green an agent, grey a script, and blue a queue on
-the board; white is where work comes from and where it ends. A green box with a thick yellow border
-is an agent that works it through with you; a dashed one, only where your project asks it to. A dotted line is work parked with a
-question it cannot settle alone: it waits in *Waiting on you*, which the fleet view shows.
+next. A box's border says who acts: amber is you, green an agent, grey a script, and blue a queue
+on the board; a dashed box is where work enters the chart or leaves it. An amber loop on a box is your part there, worked through with
+that agent until it is settled; a dashed one happens only where your project asks for it. A dotted
+line is work parked with a question it cannot settle alone: it waits in *Waiting on you*, which the
+fleet view shows, until you unblock it.
 
-<!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart; the ~~~ links
-     are invisible and only hold the layout in place. -->
+<!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart. It is laid out
+     by ELK, which keeps the main line straight and puts each loop on its box's top border. Boxes
+     and labels are filled with GitHub's dark background, so the white text reads in light mode too
+     and the boxes look unfilled in dark mode. -->
 ```mermaid
+---
+config:
+  layout: elk
+  elk:
+    cycleBreakingStrategy: MODEL_ORDER
+    considerModelOrder: NODES_AND_EDGES
+    forceNodeModelOrder: true
+  theme: base
+  themeVariables:
+    background: transparent
+    edgeLabelBackground: "#0d1117"
+    lineColor: "#9ca3af"
+    textColor: "#ffffff"
+    primaryTextColor: "#ffffff"
+    primaryColor: transparent
+    primaryBorderColor: "#9ca3af"
+---
 flowchart LR
-    issues["GitHub issues"] --> feedback["<b>User feedback</b><br/><i>triages each issue<br/>with you</i>"]
-    you["<b>You</b><br/><i>ask for work</i>"] --> orchestrator["<b>Orchestrator</b><br/><i>files it with you</i>"]
-    findings["<b>Architect</b> · <b>QA</b><br/><i>agree requirements<br/>with you</i>"]
+    %% Nodes in the order they stand, left to right. ELK breaks a cycle by this order, so Waiting on
+    %% you stays between UX and Producer, above Ready to produce, and the arrows into it count as
+    %% going back.
+    issues["GitHub issues"]
+    feedback["<b>User feedback</b><br/><i>triages each issue</i>"]
+    you["<b>You</b><br/><i>ask for work</i>"]
+    orchestrator["<b>Orchestrator</b><br/><i>files it</i>"]
+    findings["<b>Architect</b> · <b>QA</b><br/><i>find what to fix</i>"]
+    unranked[("Unranked")]
+    ranking["<b>Orchestrator</b><br/><i>ranks it</i>"]
+    ranked[("Ranked")]
+    ux["<b>UX</b><br/><i>draws it</i>"]
+    waiting[("Waiting on you")]
+    agreed[("Ready to<br/>produce")]
+    producer["<b>Producer</b><br/>plans (a bug: reproduces),<br/>tests, builds, has it reviewed"]
+    ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]
+    verifier["<b>Verifier</b><br/><i>prepares the check</i>"]
+    verified(["Verified"])
+    reopened(["Reopened at P0:<br/>back to UX or Producer"])
+    external["Outside pull request"]
+    reviewer["<b>Reviewer</b><br/><i>reviews it</i>"]
 
-    feedback --> unranked
-    orchestrator --> unranked
-    findings --> unranked
-
-    unranked[("Unranked")] --> ranking["<b>Orchestrator</b><br/><i>ranks it with you</i>"] --> ranked[("Ranked")]
+    issues --> feedback
+    you --> orchestrator
+    feedback & orchestrator & findings --> unranked
+    unranked --> ranking --> ranked
+    ranked -- "a person<br/>will see it" --> ux
     ranked -- "a bug" --> agreed
-    ranked -- "a person<br/>will see it" --> ux["<b>UX</b><br/><i>agrees the drawings<br/>with you</i>"]
     ranked -- "nothing<br/>to see" --> agreed
-    ux -- "experience<br/>recorded" --> agreed[("Ready to<br/>produce")]
-    agreed --> producer["<b>Producer</b><br/>plans (a bug: reproduces),<br/>tests, builds, has it reviewed<br/><i>optional gates with you:<br/>plan, review, merge</i>"]
-    producer -- "reviewed<br/>pull request" --> ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]
-    ship -- "merged" --> verifier["<b>Verifier</b><br/><i>you give the verdict</i>"]
-    verifier -- "passed" --> verified(["Verified"])
-    verifier -- "failed" --> reopened(["Reopened at P0:<br/>back to UX or Producer"])
+    ux -- "experience<br/>recorded" --> agreed
+    agreed --> producer
+    producer -- "reviewed<br/>pull request" --> ship
+    ship -- "merged" --> verifier
+    verifier -- "passed" --> verified
+    verifier -- "failed" --> reopened
+    ux & producer -.-> waiting
+    external --> reviewer
 
-    ux & producer -.-> waiting[("Waiting on you")]
+    %% Your part: a loop on each box you work through with the agent. Keep the loops last:
+    %% linkStyle counts every arrow above it, so a new arrow goes before this comment and the
+    %% numbers below move up by one.
+    feedback -- "bead, more info<br/>or close" --> feedback
+    orchestrator -- "what you want" --> orchestrator
+    findings -- "agree findings" --> findings
+    ranking -- "priority" --> ranking
+    ux -- "agree drawings" --> ux
+    producer -. "plan · review ·<br/>merge, if asked" .-> producer
+    verifier -- "verdict" --> verifier
+    reviewer -- "merge or not" --> reviewer
+    waiting -- "Unblock" --> ux
+    waiting -- "Unblock" --> producer
+    linkStyle 19,20,21,22,23,25,26,27,28 stroke:#f59e0b,stroke-width:3px,color:#ffffff,font-weight:bold
+    linkStyle 24 stroke:#f59e0b,stroke-width:3px,stroke-dasharray:6 4,color:#ffffff,font-weight:bold
 
-    %% Invisible links: they only hold the main line straight and Waiting on you below it.
-    producer ~~~ ship
-    producer ~~~ ship
-    ship ~~~ verifier
-    agreed ~~~ waiting
-
-    external["Outside pull request"] --> reviewer["<b>Reviewer</b><br/><i>recommends;<br/>you merge</i>"]
-
-    classDef human fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#1f2937
-    classDef agent fill:#dcfce7,stroke:#15803d,color:#1f2937
-    classDef script fill:#f3f4f6,stroke:#6b7280,color:#1f2937
-    classDef queue fill:#e0e7ff,stroke:#4338ca,color:#1f2937
-    classDef endpoint fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#1f2937
+    classDef human fill:#0d1117,stroke:#f59e0b,stroke-width:3px,color:#ffffff
+    classDef agent fill:#0d1117,stroke:#22c55e,stroke-width:2px,color:#ffffff
+    classDef script fill:#0d1117,stroke:#9ca3af,stroke-width:2px,color:#ffffff
+    classDef queue fill:#0d1117,stroke:#818cf8,stroke-width:2px,color:#ffffff
+    classDef endpoint fill:#0d1117,stroke:#9ca3af,stroke-dasharray:4 3,color:#ffffff
     class you human
-    classDef withyou fill:#dcfce7,stroke:#d97706,stroke-width:4px,color:#1f2937
-    classDef maybewithyou fill:#dcfce7,stroke:#d97706,stroke-width:4px,stroke-dasharray:8 4,color:#1f2937
-    class feedback,orchestrator,ranking,findings,ux,verifier,reviewer withyou
-    class producer maybewithyou
+    class feedback,orchestrator,ranking,findings,ux,producer,verifier,reviewer agent
     class ship script
     class unranked,ranked,agreed,waiting queue
     class issues,external,verified,reopened endpoint
+```
+
+
+### Inside a producer
+
+A producer takes one bead from *Ready to produce* through four steps. Before it hands the pull
+request over, a review sub-agent reads the diff cold, without the producer's context, and the
+producer answers every finding. The dashed loops are the gates a project may declare in
+`navigator_gates` (`plan`, `review`, `merge`): with none declared, the producer decides all three
+on its own; under `merge`, you merge the pull request instead of Ship.
+
+<!-- Mermaid, laid out by ELK like the chart above. -->
+```mermaid
+---
+config:
+  layout: elk
+  elk:
+    cycleBreakingStrategy: MODEL_ORDER
+    considerModelOrder: NODES_AND_EDGES
+    forceNodeModelOrder: true
+  theme: base
+  themeVariables:
+    background: transparent
+    edgeLabelBackground: "#0d1117"
+    lineColor: "#9ca3af"
+    textColor: "#ffffff"
+    primaryTextColor: "#ffffff"
+    primaryColor: transparent
+    primaryBorderColor: "#9ca3af"
+---
+flowchart LR
+    %% Nodes in the order they stand, left to right.
+    agreed[("Ready to<br/>produce")]
+    plan["<b>Plan</b><br/><i>decides the build</i>"]
+    build["<b>Build</b><br/><i>test first,<br/>gate green</i>"]
+    reviewsub["<b>Review sub-agent</b><br/><i>reads the diff cold</i>"]
+    review["<b>Review</b><br/><i>answers every finding</i>"]
+    deliver["<b>Deliver</b><br/><i>hands the pull<br/>request over</i>"]
+    ship["<b>Ship</b><br/>merges once green"]
+
+    agreed --> plan --> build --> review --> deliver --> ship
+    review -- "the diff" --> reviewsub
+    reviewsub -- "findings" --> review
+
+    %% Your part, only where your project declares the gate (navigator_gates). Keep these last:
+    %% linkStyle counts every arrow above it.
+    plan -. "approve or<br/>amend the plan" .-> plan
+    review -. "approve or<br/>request changes" .-> review
+    deliver -. "you merge,<br/>not Ship" .-> deliver
+    linkStyle 7,8,9 stroke:#f59e0b,stroke-width:3px,stroke-dasharray:6 4,color:#ffffff,font-weight:bold
+
+    classDef agent fill:#0d1117,stroke:#22c55e,stroke-width:2px,color:#ffffff
+    classDef script fill:#0d1117,stroke:#9ca3af,stroke-width:2px,color:#ffffff
+    classDef queue fill:#0d1117,stroke:#818cf8,stroke-width:2px,color:#ffffff
+    class plan,build,review,deliver,reviewsub agent
+    class ship script
+    class agreed queue
 ```
 
 ## Prerequisites

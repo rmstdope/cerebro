@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Proves `scripts/dependabot-sweep` (cb-hpwc): Cerebro runs it on every turn, and it merges every
-# open Dependabot pull request whose CI passed, files exactly one P4 bug bead on the bugfixer's route
+# open Dependabot pull request whose CI passed, files exactly one P4 bug bead on the builders' bug route
 # for every one whose CI failed (never re-running CI, never merging it), and moves an existing bead
 # onto the pull request Dependabot replaced its pull request with instead of filing a second.
 #
@@ -203,7 +203,7 @@ for rollup in "[$failure]" "[$cancelled]" "[$failure,$running]"; do
   [[ "$(jq length <<<"$(board)")" == 1 ]] || fail "a red pull request ($rollup) did not file exactly one bead: $(board)"
   bead="$(jq -c '.[0]' <<<"$(board)")"
   [[ "$(jq -r .issue_type <<<"$bead")" == bug ]] || fail "the bead is not a bug: $bead"
-  jq -e '.labels | index("bugfix")' <<<"$bead" >/dev/null || fail "the bead is not on the bugfixer's route: $bead"
+  jq -e '.labels | index("bugfix")' <<<"$bead" >/dev/null || fail "the bead is not on the builders' bug route: $bead"
   [[ "$(jq -r .priority <<<"$bead")" == 4 ]] || fail "the bead was not filed unranked at P4: $bead"
   [[ "$(jq -r '.metadata.dependabot_pr | tostring' <<<"$bead")" == 2 ]] || fail "the bead does not record its pull request: $bead"
   grep -q '#2' <<<"$(jq -r .title <<<"$bead")" || fail "the bead's title does not name #2: $bead"
@@ -507,7 +507,7 @@ out="$(run --hand-back 1 "$stub/review.md")" || fail "--hand-back exited non-zer
 [[ "$(jq length <<<"$(board)")" == 1 ]] || fail "--hand-back did not file exactly one bead: $(board)"
 bead="$(jq -c '.[0]' <<<"$(board)")"
 jq -e '.labels | index("human")' <<<"$bead" >/dev/null || fail "the hand-back bead is not in the navigator's queue: $bead"
-! jq -e '.labels | index("bugfix")' <<<"$bead" >/dev/null || fail "the hand-back bead went to the bugfixer: $bead"
+! jq -e '.labels | index("bugfix")' <<<"$bead" >/dev/null || fail "the hand-back bead went to the bug route: $bead"
 [[ "$(jq -r .priority <<<"$bead")" == 4 ]] || fail "the hand-back bead was not filed at P4: $bead"
 [[ "$(jq -r '.metadata.dependabot_pr | tostring' <<<"$bead")" == 1 ]] || fail "the hand-back bead does not record its pull request: $bead"
 grep -qF 'https://github.com/o/r/pull/1' <<<"$(jq -r .description <<<"$bead")" || fail "the hand-back bead does not link the pull request: $bead"

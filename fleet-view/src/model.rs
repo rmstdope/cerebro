@@ -66,19 +66,6 @@ impl RolePolicy {
     }
 }
 
-/// The role word a roster row may still say for a builder, though it is retired (cb-ua6d.3): such a
-/// row runs as a producer, and the fleet view says so. Its alias goes with cb-ua6d.4.
-pub const RETIRED_BUGFIXER_ROLE: &str = "bugfixer";
-
-/// The role a roster row runs as: the retired `bugfixer` is a `producer`, every other role itself.
-pub fn canonical_role(role: &str) -> &str {
-    if role == RETIRED_BUGFIXER_ROLE {
-        "producer"
-    } else {
-        role
-    }
-}
-
 /// Roles that claim a bead and receive a prepared worktree.
 pub fn is_builder_role(role: &str) -> bool {
     RolePolicy::for_role(role).is_builder()
@@ -536,7 +523,6 @@ mod starting_tests {
             pid: None,
             sessions: 0,
             diagnostic: None,
-            retired_role: false,
         }
     }
 
@@ -635,10 +621,6 @@ pub struct FleetRow {
     pub turn_ended: Option<DateTime<Utc>>,
     pub sessions: usize,
     pub diagnostic: Option<String>,
-    /// The roster row says the retired `bugfixer`; `role` reads `producer` regardless
-    /// (cb-ua6d.3), and only the fleet pane's `!` and warning line look at this.
-    #[serde(default)]
-    pub retired_role: bool,
 }
 
 /// The raw `state` word, mapped to `RowState` — every string this fleet has ever written, and
@@ -737,7 +719,7 @@ pub fn derive_fleet(
 
             FleetRow {
                 name: entry.name.clone(),
-                role: canonical_role(&entry.role).to_string(),
+                role: entry.role.clone(),
                 kind: entry.kind,
                 state,
                 phase,
@@ -748,7 +730,6 @@ pub fn derive_fleet(
                 pid,
                 sessions,
                 diagnostic,
-                retired_role: entry.role == RETIRED_BUGFIXER_ROLE,
             }
         })
         .collect()
@@ -1917,20 +1898,6 @@ mod tests {
         assert_eq!(rows[0].sessions, 2, "one wrapped session plus one standalone session");
     }
 
-    #[test]
-    fn derive_fleet_reads_a_retired_bugfixer_row_as_a_producer_and_marks_it() {
-        let root = Path::new("/r");
-        let roster = vec![
-            RosterEntry { name: "Bishop".into(), role: "bugfixer".into(), kind: AgentKind::Implementer },
-            RosterEntry { name: "Rogue".into(), role: "producer".into(), kind: AgentKind::Implementer },
-        ];
-        let rows = derive_fleet(&roster, &StateInputs::new(), &[], root);
-        assert_eq!(rows[0].role, "producer", "a bugfixer row reads producer");
-        assert!(rows[0].retired_role, "and is marked retired");
-        assert_eq!(rows[1].role, "producer");
-        assert!(!rows[1].retired_role);
-    }
-
     // --- bead partition --------------------------------------------------------------------------
 
     #[test]
@@ -2325,7 +2292,7 @@ mod tests {
     fn declared_role_policies_are_the_routing_boundary() {
         assert_eq!(RolePolicy::for_role("producer"), RolePolicy::Producer);
         assert_eq!(RolePolicy::for_role("implementer"), RolePolicy::None);
-        assert_eq!(RolePolicy::for_role("bugfixer"), RolePolicy::Producer, "retired: runs as a producer");
+        assert_eq!(RolePolicy::for_role("bugfixer"), RolePolicy::None, "retired: refused by roster");
         assert_eq!(RolePolicy::for_role("build-design"), RolePolicy::None);
         assert_eq!(RolePolicy::for_role("planner"), RolePolicy::None);
         assert_eq!(RolePolicy::for_role("ux"), RolePolicy::Ux);
@@ -2350,7 +2317,6 @@ mod tests {
             turn_ended: None,
             sessions: 0,
             diagnostic: None,
-            retired_role: false,
         };
         let rows = vec![
             row("Xavier", "ux"),
@@ -2487,7 +2453,6 @@ mod tests {
             pid: None,
             sessions: 0,
             diagnostic: None,
-            retired_role: false,
         }
     }
 

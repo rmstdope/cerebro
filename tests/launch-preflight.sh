@@ -402,17 +402,6 @@ grep -q "gate_fast" <<<"$out" || fail "no gate: expected the message to name gat
 grep -q "submodule is behind" <<<"$out" && fail "no gate: the message blames the submodule, got: $out"
 pass "a producer with no fast gate is refused, and the message names the gate"
 
-# --- a bugfixer with no fast gate is refused too (cb-cjp7) -------------------------------------
-#
-# fix-bug runs the same fast gate produce-bead does before opening a PR, so a bugfixer without one
-# would improvise a gate exactly as a producer would.
-c="$(make_consumer nogatebugfixer)"
-status=0
-out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
-[[ $status -eq 2 ]] || fail "bugfixer no gate: expected exit 2, got $status: $out"
-grep -q "gate_fast" <<<"$out" || fail "bugfixer no gate: expected the message to name gate_fast, got: $out"
-pass "a bugfixer with no fast gate is refused, and the message names the gate"
-
 # --- the navigator's gates are checked at launch (cb-z719.1) ---------------------------------------
 #
 # `navigator_gates' names which of a producer's decisions the navigator takes part in: any of
@@ -438,11 +427,6 @@ grep -q "plann" <<<"$out" || fail "gates misspelt: expected the message to name 
 grep -q "plan, review, merge\|plan review merge" <<<"$out" || fail "gates misspelt: expected the message to name the valid words, got: $out"
 pass "a producer is refused under a misspelt navigator gate, and the message names the valid words"
 
-status=0
-out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
-[[ $status -eq 2 ]] || fail "gates misspelt, bugfixer: expected exit 2, got $status: $out"
-pass "a bugfixer is refused under a misspelt navigator gate too"
-
 run_preflight "$c" ux Xavier || fail "gates misspelt, ux: expected exit 0"
 pass "a UX agent is never checked against the navigator gates"
 
@@ -459,25 +443,6 @@ c="$(make_consumer withgate)"
 echo "gate_fast make check" > "$c/.cerebro/project.conf"
 run_preflight "$c" producer Cyclops || fail "declared gate: expected exit 0"
 pass "a producer whose project declares a gate launches"
-
-# --- the bugfixer runs from the producer's agent file (cb-ua6d.1) --------------------------------
-#
-# There is no agents/bugfixer.md: the bugfixer is started from agents/producer.md, and the launcher
-# names its skill. Preflight checks the file the session will actually run from.
-c="$(make_consumer bugfixeragent)"
-echo "gate_fast make check" > "$c/.cerebro/project.conf"
-rm -f "$c/.cerebro/cerebro/agents/bugfixer.md"
-status=0
-out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
-[[ $status -eq 0 ]] || fail "bugfixer agent: expected exit 0 with no agents/bugfixer.md, got $status: $out"
-[[ -f "$c/.claude/agents/producer.md" ]] || fail "bugfixer agent: expected .claude/agents/producer.md to be linked"
-rm -f "$c/.cerebro/cerebro/agents/producer.md"
-status=0
-out="$(run_preflight "$c" bugfixer Bishop 2>&1)" || status=$?
-[[ $status -eq 2 ]] || fail "bugfixer agent: expected exit 2 with no agents/producer.md, got $status: $out"
-grep -qF "agents/producer.md is missing" <<<"$out" \
-  || fail "bugfixer agent: expected the refusal to name agents/producer.md, got: $out"
-pass "a bugfixer launches from agents/producer.md and is refused only when that file is missing"
 
 # --- a declaration left at the retired .claude/ path is refused, before anything else (cb-epr) ----
 #

@@ -918,9 +918,6 @@ pub enum FleetBodyLine {
     Row(usize),
     /// The diagnostic line under the row at this index.
     Diagnostic(usize),
-    /// The gold line under the last row naming the roster rows that still say `bugfixer`
-    /// (cb-ua6d.3). Never selectable: it is about the roster, not a session.
-    RetiredWarning,
 }
 
 /// The Fleet pane's body, line by line, from the pane's content alone.
@@ -936,9 +933,6 @@ pub fn fleet_body(content: &PaneContent<Vec<FleetRow>>) -> Vec<FleetBodyLine> {
             if row.state == RowState::Invalid && row.diagnostic.is_some() {
                 out.push(FleetBodyLine::Diagnostic(index));
             }
-        }
-        if rows.iter().any(|row| row.retired_role) {
-            out.push(FleetBodyLine::RetiredWarning);
         }
     }
 
@@ -4618,7 +4612,6 @@ mod tests {
             pid: None,
             sessions: 0,
             diagnostic: None,
-            retired_role: false,
         }
     }
 

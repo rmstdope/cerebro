@@ -12,7 +12,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$repo_root/tests/lib/consumer.sh"
 
 consumer="$(consumer_new repo --origin --link assign-bead assignable-beads roster consumer-root candidate-label-policy.jq)"
-printf 'Rogue producer\nCyclops producer\nBishop bugfixer\nBeast ux\nIceman ux\nCerebro orchestrator\n' > "$consumer/.cerebro/roster.conf"
+printf 'Rogue producer\nCyclops producer\nBeast ux\nIceman ux\nCerebro orchestrator\n' > "$consumer/.cerebro/roster.conf"
 state="$consumer/.cerebro/state"
 stub="$work_dir/stub"
 mkdir -p "$stub"
@@ -167,14 +167,6 @@ grep -q -- "--actor Beast .*update cb-x --assignee Beast --if-assignee" "$stub/b
 pass "a ux agent is assigned from the ux queue"
 
 
-reset "$open" "$ready"
-run Bishop cb-x 2>/dev/null || fail "a retired bugfixer row is exit 0"
-[[ ! -s "$stub/candidates.log" ]] \
-  || fail "a retired bugfixer row is served from the builders' queue, got: '$(cat "$stub/candidates.log")'"
-grep -q -- " ready " "$stub/bd.log" || fail "a retired bugfixer row reads assignable-beads' bd ready"
-grep -q -- "--actor Bishop .*update cb-x --claim" "$stub/bd.log" || fail "a retired bugfixer row claims as Bishop"
-pass "a retired bugfixer row is a producer: claimed from the one builders' queue (cb-ua6d.3)"
-
 reset "$unassigned"
 status=0; err="$(CANDIDATES_JSON="$candidates" run Cerebro cb-x 2>&1 >/dev/null)" || status=$?
 [[ $status -eq 2 ]] || fail "an orchestrator is exit 2, got $status"
@@ -279,12 +271,6 @@ w="$(line_of "prepare-worktree --path $tree --branch cb-x")"; d="$(line_of "dolt
 [[ "$(cat "$state/worktrees/cb-x")" == "Rogue" ]] || fail "the tree is recorded for Rogue"
 [[ "$(cat "$state/Rogue.handover")" == "cb-x" ]] || fail "the handover still names cb-x"
 pass "an producer's tree is made after the claim and recorded"
-
-reset "$open" "$ready"
-run Bishop cb-x 2>/dev/null || fail "a bugfixer with a tree is exit 0"
-grep -q "prepare-worktree" "$stub/bd.log" || fail "a bugfixer gets a prepared worktree"
-[[ "$(cat "$state/worktrees/cb-x")" == "Bishop" ]] || fail "the tree is recorded for Bishop"
-pass "a bugfixer is prepared like any claim-based builder"
 
 reset '[{"id":"cb-x","status":"open","assignee":"","design":"run disk-preflight --workload non-rust first"}]' "$ready"
 run Rogue cb-x 2>/dev/null || fail "a non-rust plan is exit 0"

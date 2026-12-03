@@ -860,7 +860,7 @@ pub fn spoken_for(
 pub fn role_peers<'a>(name: &str, role: &str, roster: &'a [RosterEntry]) -> Vec<&'a str> {
     roster
         .iter()
-        .filter(|entry| crate::model::canonical_role(&entry.role) == role && entry.name != name)
+        .filter(|entry| entry.role == role && entry.name != name)
         .map(|entry| entry.name.as_str())
         .collect()
 }
@@ -1203,7 +1203,6 @@ mod tests {
             sessions: 1,
             diagnostic: None,
             turn_ended: None,
-            retired_role: false,
         }
     }
 
@@ -2154,8 +2153,6 @@ mod tests {
             assert!(!held_by_unchanged_work(&returned, after_pass), "{role}: a new revision is held");
             assert!(trigger(&returned, after_pass, at(3_000)).is_some(), "{role}: and starts it");
         }
-        // `bugfixer` is a role word still read (cb-ua6d.3) but no queue of its own: its rows read
-        // `producer`, and are guarded as one.
         assert_eq!(guarded, ["orchestrator", "producer", "ux"]);
     }
 
@@ -2258,11 +2255,6 @@ mod tests {
         // A role with one holder has no peers, which is what makes this answer "no" for every
         // role but the UX agents and the builders without naming any of them.
         assert!(role_peers("Moira", "user-feedback", &fleet).is_empty());
-        // A roster row still saying the retired `bugfixer` is a producer's peer both ways
-        // (cb-ua6d.3): the start loop asks with the canonical role.
-        let mixed = roster(&[("Bishop", "bugfixer"), ("Cyclops", "producer"), ("Gambit", "bugfixer")]);
-        assert_eq!(role_peers("Cyclops", "producer", &mixed), vec!["Bishop", "Gambit"]);
-        assert_eq!(role_peers("Bishop", "producer", &mixed), vec!["Cyclops", "Gambit"]);
 
         let mut started = BTreeMap::new();
         started.insert("Xavier".to_string(), at(0));

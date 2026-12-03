@@ -35,8 +35,8 @@ cat > "$candidates" <<'JSON'
 [
   {"id":"cb-producer","issue_type":"task","priority":1,"labels":["ux:agreed"]},
   {"id":"cb-producer-held","issue_type":"task","priority":0,"labels":["ux:agreed","fixture-verifier-only"]},
-  {"id":"cb-bugfixer","issue_type":"bug","priority":1,"labels":["bugfix"]},
-  {"id":"cb-bugfixer-held","issue_type":"bug","priority":0,"labels":["bugfix","fixture-verifier-only"]},
+  {"id":"cb-bug","issue_type":"bug","priority":1,"labels":["bugfix"]},
+  {"id":"cb-bug-held","issue_type":"bug","priority":0,"labels":["bugfix","fixture-verifier-only"]},
   {"id":"cb-ux","issue_type":"task","priority":1,"labels":[]},
   {"id":"cb-ux-held","issue_type":"task","priority":0,"labels":["fixture-verifier-only"]}
 ]
@@ -51,7 +51,7 @@ run() {
 
 : > "$work_dir/bd.log"
 out="$(run assignable-beads)"
-[[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-bugfixer","cb-producer"]' ]] \
+[[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-bug","cb-producer"]' ]] \
   || fail "the builders' queue did not apply the shared verifier-only label policy: $out"
 [[ "$(cat "$work_dir/bd.log")" == *"--exclude-label fixture-verifier-only"* ]] \
   || fail "the builders' query did not use the shared verifier-only label: $(cat "$work_dir/bd.log")"

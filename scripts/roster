@@ -95,8 +95,7 @@ usage() {
   exit 2
 }
 
-# NAME        ROLE            (role = the agents/<role>.md file it runs and the --agent value; the
-#                              retired bugfixer runs as a producer, see role-policies.tsv)
+# NAME        ROLE            (role = the agents/<role>.md file it runs and the --agent value)
 TABLE="
 Xavier        ux
 Beast         ux
@@ -126,7 +125,6 @@ policy_of() {
   # compatibility fallback. Real checkouts always read the table above.
   case "$want" in
     ux|producer) printf '%s' "$want"; return 0 ;;
-    bugfixer)    printf 'producer'; return 0 ;;
   esac
   return 1
 }
@@ -222,7 +220,7 @@ parse_rows() {
       refuse "$source line $lineno: '$rest' is one word too many - a row is NAME ROLE and optionally autostart or standby"
     fi
     case "$role" in
-      build-design | implementer)
+      build-design | implementer | bugfixer)
         refuse "$source line $lineno: '$role' is retired - replace it with producer"
         ;;
     esac

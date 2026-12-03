@@ -130,8 +130,8 @@ were tuned against — read it before changing any role. Which names run which r
 There is one builder role and one builders' queue (cb-ua6d.3): the next free producer takes the
 most urgent ranked bead, bug or feature, and `scripts/launch` names the skill from the bead
 (`fix-bug` for a `bugfix` label, `produce-bead` otherwise), by `scripts/agent-definition.sh`. The
-`bugfixer` role is retired: a roster row that still says it runs as a producer, and the fleet view
-marks the row with a gold `!` and a warning line.
+`bugfixer` role is gone (cb-ua6d.4): `scripts/roster` refuses a row that still says it, naming
+`producer`, as it does the other retired role words.
 
 `agents/review-subagent.md` is no role: it is the review sub-agent a producer and Cerebro
 spawn on one pull request, on the `reviewer` line of `agents.conf` (`scripts/review-model`
@@ -255,9 +255,8 @@ Each of these answers one question in one place. Add a caller, never a second co
   a startup brief in the prompt, which the skill reads instead of its startup reads:
   `scripts/ux-brief` for a UX agent (`agree-experience`), `scripts/producer-brief` for a producer
   (`produce-bead`, `fix-bug`). `scripts/brief-lib.sh` is what the two share.
-- `scripts/agent-definition.sh` — which agent file a role runs from (a retired `bugfixer` row from
-  `agents/producer.md`) and which skill a builder's bead loads; `launch` and `launch-preflight`
-  source it.
+- `scripts/agent-definition.sh` — which agent file a role runs from and which skill a builder's
+  bead loads; `launch` and `launch-preflight` source it.
 - `scripts/ux-sheet` — the frame of a detailed drawing: a short spec becomes one tabbed page from
   `templates/ux-sheet.html`. Its tests are `tests/ux-sheet.sh` and, in a browser,
   `tests/ux-sheet-render`.

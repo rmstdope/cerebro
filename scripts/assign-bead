@@ -27,8 +27,7 @@
 # Which queue, and how the bead is taken, is decided by ROLE:
 #
 #   producer      `assignable-beads`               claimed (`--claim`); NAME's when in_progress
-#                 (one builders' queue, bugs and features, cb-ua6d.3; a retired `bugfixer` row's
-#                 policy is `producer`)
+#                 (one builders' queue, bugs and features, cb-ua6d.3)
 #   ux            `stage-candidates ux`            assigned; NAME's when open with assignee NAME
 #
 # A planning role's bead is NEVER claimed: `in_progress` means "being built" to Moira, Psylocke and

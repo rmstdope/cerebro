@@ -14,7 +14,8 @@ built, and verify it once it has merged.
 
 A piece of work is a bead on the board, and it moves along the middle line from one role to the
 next; a bug takes the line above. Yellow is you, green an agent, grey a script, and blue a queue on
-the board; white is where work comes from and where it ends. A dotted line is work parked with a
+the board; white is where work comes from and where it ends. A green box with a thick yellow border
+is an agent that works it through with you; a dashed one, only where your project asks it to. A dotted line is work parked with a
 question it cannot settle alone: it waits in *Waiting on you*, which the fleet view shows.
 
 <!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart; the ~~~ links
@@ -57,7 +58,11 @@ flowchart LR
     classDef queue fill:#e0e7ff,stroke:#4338ca,color:#1f2937
     classDef endpoint fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#1f2937
     class you human
-    class feedback,orchestrator,ranking,findings,ux,bugfixer,producer,verifier,reviewer agent
+    classDef withyou fill:#dcfce7,stroke:#d97706,stroke-width:4px,color:#1f2937
+    classDef maybewithyou fill:#dcfce7,stroke:#d97706,stroke-width:4px,stroke-dasharray:8 4,color:#1f2937
+    class bugfixer agent
+    class feedback,orchestrator,ranking,findings,ux,verifier,reviewer withyou
+    class producer maybewithyou
     class ship script
     class unranked,ranked,agreed,waiting queue
     class issues,external,verified,reopened endpoint

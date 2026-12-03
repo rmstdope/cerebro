@@ -1,0 +1,83 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketches, round 1 · A family of work waits for its design</title>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#fdfcf8;font-family:system-ui,sans-serif;color:#222}
+  header{padding:14px 20px;border-bottom:1px solid #ddd;background:#fff}
+  h1{margin:0;font-size:18px} p{margin:4px 0 0;font-size:13px;color:#555}
+  main{padding:20px;max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+  svg{display:block;width:100%;height:auto;background:#fffef9;border:1px solid #e6e2d6;border-radius:4px}
+</style>
+<script>
+const BLUE = '#1971c2', RED = '#c92a2a', INK = '#1e1e1e';
+function Sketch(svg, o){ this.svg = svg; this.o = Object.assign({stroke: INK, w: 2.4, jit: 1.4, double: true, font: "'Caveat', cursive"}, o || {}); this.seed = 7; }
+Sketch.prototype.r = function(){ this.seed = (this.seed * 9301 + 49297) % 233280; return this.seed / 233280 - 0.5; };
+Sketch.prototype.add = function(tag, attrs, text){ const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; this.svg.appendChild(e); return e; };
+Sketch.prototype.line = function(x1, y1, x2, y2, o){ o = Object.assign({}, this.o, o || {}); for (let p = 0; p < (o.double ? 2 : 1); p++){ const j = o.jit, mx = (x1 + x2) / 2 + this.r() * j * 2, my = (y1 + y2) / 2 + this.r() * j * 2; this.add('path', {d: `M${x1 + this.r() * j},${y1 + this.r() * j} Q${mx},${my} ${x2 + this.r() * j},${y2 + this.r() * j}`, fill: 'none', stroke: o.stroke, 'stroke-width': o.w * (p ? 0.7 : 1), 'stroke-linecap': 'round', opacity: p ? 0.6 : 1}); } };
+Sketch.prototype.rect = function(x, y, w, h, o){ this.line(x, y, x + w, y, o); this.line(x + w, y, x + w, y + h, o); this.line(x + w, y + h, x, y + h, o); this.line(x, y + h, x, y, o); };
+Sketch.prototype.hachure = function(x, y, w, h, color, gap){ gap = gap || 8; for (let i = -h; i < w; i += gap){ const ax = Math.max(x, x + i), ay = y + Math.max(0, -i), bx = Math.min(x + w, x + i + h), by = y + Math.min(h, w - i); this.line(ax, ay, bx, by, {stroke: color || BLUE, w: 1.3, double: false, jit: 0.8}); } };
+Sketch.prototype.text = function(x, y, s, o){ o = Object.assign({size: 22, fill: this.o.stroke, anchor: 'start'}, o || {}); this.add('text', {x, y, 'font-family': this.o.font, 'font-size': o.size, fill: o.fill, 'text-anchor': o.anchor}, s); };
+Sketch.prototype.arrow = function(x1, y1, x2, y2, o){ this.line(x1, y1, x2, y2, o); const a = Math.atan2(y2 - y1, x2 - x1); this.line(x2, y2, x2 - 12 * Math.cos(a - 0.5), y2 - 12 * Math.sin(a - 0.5), o); this.line(x2, y2, x2 - 12 * Math.cos(a + 0.5), y2 - 12 * Math.sin(a + 0.5), o); };
+Sketch.prototype.note = function(x, y, s){ this.text(x, y, s, {fill: RED}); };
+Sketch.prototype.ring = function(cx, cy, rx, ry){ const f = t => Math.sign(t) * Math.pow(Math.abs(t), 0.3); let d = ''; for (let a = 0; a <= 6.75; a += 0.12){ const k = 1 + this.r() * 0.025 + (a > 6.3 ? 0.04 : 0); d += (a ? ' L' : 'M') + (cx + rx * k * f(Math.cos(a))) + ',' + (cy + ry * k * f(Math.sin(a))); } this.add('path', {d, fill: 'none', stroke: RED, 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}); };
+</script></head><body>
+<header><h1 id="title"></h1><p>Rough sketches of the idea. Which idea do we build on?</p></header>
+<main id="sheet"></main>
+<script>
+const TITLE = 'A family of work waits for its design';
+const AGREED = 'A';
+function pane(s){ s.rect(10, 10, 520, 340); s.line(10, 46, 530, 46); s.text(24, 36, 'Work', {size: 24}); }
+function epicRow(s, y, right){ s.rect(30, y, 480, 30); s.hachure(30, y, 480, 30, BLUE); s.text(40, y + 22, 'P2  Epic: new routing', {fill: BLUE}); s.text(500, y + 22, right, {fill: BLUE, anchor: 'end'}); }
+const IDEAS = [
+  {letter: 'A', name: 'children stay in their list, greyed, "held"', cost: 'lists stay as long while a family waits', draw(s){
+    pane(s);
+    s.text(24, 76, 'Unplanned (5)', {fill: '#666'});
+    epicRow(s, 86, 'epic');
+    s.text(40, 142, 'P2  child one', {fill: '#aaa'}); s.text(500, 142, 'held', {fill: '#aaa', anchor: 'end'});
+    s.text(40, 168, 'P2  child two', {fill: '#aaa'}); s.text(500, 168, 'held', {fill: '#aaa', anchor: 'end'});
+    s.text(40, 194, 'P3  something else');
+    s.text(40, 220, 'P4  another thing');
+    s.text(24, 256, 'Ready to produce (1)', {fill: '#666'});
+    s.text(40, 282, 'P2  child three (agreed)', {fill: '#aaa'}); s.text(500, 282, 'held', {fill: '#aaa', anchor: 'end'});
+    s.note(230, 334, 'nothing moves or vanishes');
+  }},
+  {letter: 'B', name: 'children leave the lists; epic says "holds 3"', cost: 'held work is out of sight until agreed', draw(s){
+    pane(s);
+    s.text(24, 76, 'Unplanned (3)', {fill: '#666'});
+    epicRow(s, 86, 'holds 3');
+    s.text(40, 142, 'P3  something else');
+    s.text(40, 168, 'P4  another thing');
+    s.text(24, 216, 'Ready to produce (0)', {fill: '#666'});
+    s.text(40, 242, '(none)', {fill: '#aaa'});
+    s.note(230, 320, 'children come back once agreed');
+  }},
+  {letter: 'C', name: 'children indented under their epic', cost: 'an agreed child shows under Unplanned', draw(s){
+    pane(s);
+    s.text(24, 76, 'Unplanned (5)', {fill: '#666'});
+    epicRow(s, 86, 'epic');
+    s.line(52, 120, 52, 192, {stroke: BLUE, w: 1.5});
+    s.text(66, 142, '└ child one'); s.text(66, 168, '└ child two'); s.text(66, 194, '└ child three');
+    s.text(40, 232, 'P3  something else');
+    s.text(40, 258, 'P4  another thing');
+    s.note(280, 320, 'the family reads as one');
+  }},
+];
+document.getElementById('title').textContent = TITLE;
+(function(){
+  const sheet = document.getElementById('sheet'), x = 30, scale = 0.7, w = 460, h = 390;
+  IDEAS.forEach(idea => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    sheet.appendChild(svg);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('transform', `translate(${x},28) scale(${scale})`);
+    svg.appendChild(g);
+    idea.draw(new Sketch(g));
+    const s = new Sketch(svg);
+    s.text(x + 5, 308, `${idea.letter} — ${idea.name}`, {size: 24});
+    s.text(x + 5, 333, idea.cost, {size: 20, fill: '#666'});
+    if (AGREED === idea.letter){ s.ring(x + 190, 184, 214, 176); s.text(x + 330, 378, 'agreed', {size: 26, fill: RED}); }
+  });
+})();
+</script></body></html>

@@ -133,10 +133,10 @@ out="$(run "$tmp" --json)"
   || fail "no-op pass: got $(jq -c '.passes' <<<"$out")"
 pass "a session that ended waiting with no bead is a no-op pass"
 
-# A UX agent holds its bead by assignee rather than claim, and a bugfixer by claim like a producer:
+# A UX agent holds its bead by assignee rather than claim, a producer by claim:
 # both are holders, so a pass of theirs with no bead is a no-op pass too (cb-uhhm).
 tmp="$(new_fixture)"
-roster_conf "$tmp" "Beast ux" "Bishop bugfixer"
+roster_conf "$tmp" "Beast ux" "Bishop producer"
 : > "$tmp/.cerebro/state/decisions.jsonl"
 {
   tline "$(ago 60)" Beast working ux "" 111 ""
@@ -146,8 +146,8 @@ roster_conf "$tmp" "Beast ux" "Bishop bugfixer"
 } > "$tmp/.cerebro/state/transitions.jsonl"
 out="$(run "$tmp" --json)"
 [ "$(jq -c '[.passes[] | {agent, holds_beads}] | sort_by(.agent)' <<<"$out")" = '[{"agent":"Beast","holds_beads":true},{"agent":"Bishop","holds_beads":true}]' ] \
-  || fail "ux and bugfixer are holders: got $(jq -c '.passes' <<<"$out")"
-pass "a UX agent and a bugfixer are bead holders"
+  || fail "ux and producer are holders: got $(jq -c '.passes' <<<"$out")"
+pass "a UX agent and a producer are bead holders"
 
 # Two sessions of one agent sharing a pid - pids are recycled, so the boundary is a null `from`.
 tmp="$(new_fixture)"

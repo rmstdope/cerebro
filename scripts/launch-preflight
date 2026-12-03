@@ -50,8 +50,8 @@ fi
 # owns is said and recorded by `launch-refused` (cb-ccl), which lives beside it.
 script_dir="${script_dir:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
 
-# The file the session will run from, which is not always the role's own: a retired `bugfixer` row runs
-# from agents/producer.md (cb-ua6d.1). Every agent-file check below is of this one.
+# The file the session will run from, by `agent-definition.sh` (cb-ua6d.1). Every agent-file check
+# below is of this one.
 source "$script_dir/agent-definition.sh"
 agent="$(agent_definition_for "$role")"
 

@@ -480,7 +480,7 @@ pass "roster: autostart and standby on one row refuse as a fourth word"
 
 # Retired workflow roles must fail while the roster is parsed, before the fleet view can schedule
 # them through its generic builder paths.
-for retired_role in build-design implementer; do
+for retired_role in build-design implementer bugfixer; do
   printf 'Ada  %s\n' "$retired_role" > "$consumer_roster_file"
   set +e
   err="$("$roster_at" 2>&1 >/dev/null)"
@@ -491,7 +491,7 @@ for retired_role in build-design implementer; do
     || fail "roster with retired $retired_role role: expected migration guidance, got: $err"
 done
 rm -f "$consumer_roster_file"
-pass "roster: retired build-design and implementer roles refuse with producer migration guidance"
+pass "roster: retired build-design, implementer and bugfixer roles refuse with producer migration guidance (cb-ua6d.4)"
 
 # `standby` on an implementer row arms it like any other (cb-1or.2): since cb-1or.1 the implementer
 # trigger is a real condition - a planned, unclaimed bead - so the refusal that stood here guarded
@@ -1554,33 +1554,23 @@ grep -qF "The startup brief could not be made; confirm your bead as agree-experi
 grep -q "xxxxxxxxxx" <<<"$out" && fail "launch --bead: an oversized brief is not put in the prompt"
 pass "a ux brief that fails or says not-yours never refuses the launch"
 
-# cb-pe3y: a producer's bead arrives with `producer-brief's output the same way, and so does the bead
-# of a roster row still saying the retired `bugfixer', which runs as a producer (cb-ua6d.3). The
-# fixture's roster is the built-in one plus that row, until the cases below are done with it.
-"$fixture_scripts/roster" --built-in | cut -f1,2 > "$fixture_dir/.cerebro/roster.conf"
-printf 'Gambit\tbugfixer\n' >> "$fixture_dir/.cerebro/roster.conf"
-bugfixer_name=Gambit
-[[ "$("$fixture_scripts/roster" --entry Gambit)" == "$(printf 'Gambit\tbugfixer\timplementer')" ]] \
-  || fail "roster: a retired bugfixer row is an implementer, got: $("$fixture_scripts/roster" --entry Gambit)"
-[[ "$("$fixture_scripts/roster" --policy bugfixer)" == producer ]] \
-  || fail "roster: the retired bugfixer role's policy is producer"
-for builder in "$bead_name" "$bugfixer_name"; do
-  rm -f "$assign_log" "$builder_log" "$brief_log"
-  out="$(run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
-    || fail "launch --bead: $builder starts with a brief"
-  [[ "$(cat "$assign_log")" == "$builder cb-x" ]] \
-    || fail "launch --bead: assign-bead saw $(cat "$assign_log" 2>/dev/null)"
-  grep -qF "Your bead is cb-x; it is already claimed for you." <<<"$out" \
-    || fail "launch --bead: $builder is told its bead is claimed, got: $out"
-  grep -q '^ARG:--bead$' <<<"$out" && fail "launch --bead: --bead is not passed to the agent CLI"
-  [[ "$(cat "$builder_log")" == "$builder cb-x" ]] \
-    || fail "launch --bead: producer-brief is called with the name and the bead, got: $(cat "$builder_log" 2>/dev/null)"
-  [[ ! -e "$brief_log" ]] || fail "launch --bead: a builder's launch calls no ux-brief"
-  sentence_line="$(grep -m1 -n "Your bead is cb-x" <<<"$out" | cut -d: -f1)"
-  brief_line="$(grep -m1 -n "## Startup brief (builder stub)" <<<"$out" | cut -d: -f1)"
-  [[ -n "$sentence_line" && -n "$brief_line" && $sentence_line -lt $brief_line ]] \
-    || fail "launch --bead: $builder's brief follows the bead sentence in the prompt, got: $out"
-done
+# cb-pe3y: a producer's bead arrives with `producer-brief's output the same way.
+builder="$bead_name"
+rm -f "$assign_log" "$builder_log" "$brief_log"
+out="$(run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: $builder starts with a brief"
+[[ "$(cat "$assign_log")" == "$builder cb-x" ]] \
+  || fail "launch --bead: assign-bead saw $(cat "$assign_log" 2>/dev/null)"
+grep -qF "Your bead is cb-x; it is already claimed for you." <<<"$out" \
+  || fail "launch --bead: $builder is told its bead is claimed, got: $out"
+grep -q '^ARG:--bead$' <<<"$out" && fail "launch --bead: --bead is not passed to the agent CLI"
+[[ "$(cat "$builder_log")" == "$builder cb-x" ]] \
+  || fail "launch --bead: producer-brief is called with the name and the bead, got: $(cat "$builder_log" 2>/dev/null)"
+[[ ! -e "$brief_log" ]] || fail "launch --bead: a builder's launch calls no ux-brief"
+sentence_line="$(grep -m1 -n "Your bead is cb-x" <<<"$out" | cut -d: -f1)"
+brief_line="$(grep -m1 -n "## Startup brief (builder stub)" <<<"$out" | cut -d: -f1)"
+[[ -n "$sentence_line" && -n "$brief_line" && $sentence_line -lt $brief_line ]] \
+  || fail "launch --bead: $builder's brief follows the bead sentence in the prompt, got: $out"
 pass "a builder launched with --bead claims first and carries producer-brief's output in the prompt"
 
 # Not-yours and oversized are the ux cases' above, one path for both; the fallback sentence is the
@@ -1594,47 +1584,41 @@ pass "a builder brief that fails never refuses the launch"
 
 # cb-ua6d.1: every builder runs from one agent file, and the launcher names the skill
 # from the bead's `bugfix' label - never the role word, never the agent reading its own bead.
-for builder in "$bead_name" "$bugfixer_name"; do
-  out="$(BD_LABELS='["bugfix","ux:none"]' run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
-    || fail "launch --bead: $builder starts on a bugfix bead"
-  arg_follows "$out" '^ARG:--agent$' '^ARG:producer$' || fail "launch --bead: $builder runs from producer, got: $out"
-  grep -qF "Your skill is fix-bug, because your bead carries the bugfix label: load it and follow it exactly." <<<"$out" \
-    || fail "launch --bead: $builder on a bugfix bead is told fix-bug, got: $out"
-  grep -q "produce-bead" <<<"$out" && fail "launch --bead: $builder on a bugfix bead is never told produce-bead"
-  sentence_line="$(grep -m1 -n "Your skill is fix-bug" <<<"$out" | cut -d: -f1)"
-  brief_line="$(grep -m1 -n "## Startup brief (builder stub)" <<<"$out" | cut -d: -f1)"
-  [[ -n "$sentence_line" && -n "$brief_line" && $sentence_line -lt $brief_line ]] \
-    || fail "launch --bead: the skill sentence comes before $builder's brief, got: $out"
+builder="$bead_name"
+out="$(BD_LABELS='["bugfix","ux:none"]' run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: $builder starts on a bugfix bead"
+arg_follows "$out" '^ARG:--agent$' '^ARG:producer$' || fail "launch --bead: $builder runs from producer, got: $out"
+grep -qF "Your skill is fix-bug, because your bead carries the bugfix label: load it and follow it exactly." <<<"$out" \
+  || fail "launch --bead: $builder on a bugfix bead is told fix-bug, got: $out"
+grep -q "produce-bead" <<<"$out" && fail "launch --bead: $builder on a bugfix bead is never told produce-bead"
+sentence_line="$(grep -m1 -n "Your skill is fix-bug" <<<"$out" | cut -d: -f1)"
+brief_line="$(grep -m1 -n "## Startup brief (builder stub)" <<<"$out" | cut -d: -f1)"
+[[ -n "$sentence_line" && -n "$brief_line" && $sentence_line -lt $brief_line ]] \
+  || fail "launch --bead: the skill sentence comes before $builder's brief, got: $out"
 
-  out="$(BD_LABELS='["ux:agreed"]' run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
-    || fail "launch --bead: $builder starts on another bead"
-  grep -qF "Your skill is produce-bead, because your bead carries no bugfix label: load it and follow it exactly." <<<"$out" \
-    || fail "launch --bead: $builder on a non-bugfix bead is told produce-bead, got: $out"
-  grep -q "fix-bug" <<<"$out" && fail "launch --bead: $builder on a non-bugfix bead is never told fix-bug"
+out="$(BD_LABELS='["ux:agreed"]' run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: $builder starts on another bead"
+grep -qF "Your skill is produce-bead, because your bead carries no bugfix label: load it and follow it exactly." <<<"$out" \
+  || fail "launch --bead: $builder on a non-bugfix bead is told produce-bead, got: $out"
+grep -q "fix-bug" <<<"$out" && fail "launch --bead: $builder on a non-bugfix bead is never told fix-bug"
 
-  out="$(BD_LABELS='["bugfix"]' BUILDER_EXIT=1 run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
-    || fail "launch --bead: $builder starts when its brief cannot be made"
-  grep -qF "Your skill is fix-bug, because" <<<"$out" \
-    || fail "launch --bead: $builder is told its skill when the brief cannot be made, got: $out"
-  grep -qF "The startup brief could not be made; do your startup reads as fix-bug says." <<<"$out" \
-    || fail "launch --bead: $builder's fallback names the chosen skill, got: $out"
-done
-pass "a bugfix bead loads fix-bug and any other produce-bead, from producer, under either role word"
+out="$(BD_LABELS='["bugfix"]' BUILDER_EXIT=1 run_launcher launch "$builder" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: $builder starts when its brief cannot be made"
+grep -qF "Your skill is fix-bug, because" <<<"$out" \
+  || fail "launch --bead: $builder is told its skill when the brief cannot be made, got: $out"
+grep -qF "The startup brief could not be made; do your startup reads as fix-bug says." <<<"$out" \
+  || fail "launch --bead: $builder's fallback names the chosen skill, got: $out"
+pass "a bugfix bead loads fix-bug and any other produce-bead, from producer"
 
-out="$(BD_EXIT=1 run_launcher launch "$bugfixer_name" --bead cb-x 2>/dev/null)" \
-  || fail "launch --bead: an unreadable bead still starts the session"
-grep -qF "Your skill is produce-bead: your bead's labels could not be read, so it is your role's own. Load it and follow it exactly." <<<"$out" \
-  || fail "launch --bead: an unreadable bead falls back to a retired bugfixer row's producer skill, got: $out"
 out="$(BD_EXIT=1 run_launcher launch "$bead_name" --bead cb-x 2>/dev/null)" \
   || fail "launch --bead: an unreadable bead still starts a producer"
-grep -qF "Your skill is produce-bead: your bead's labels could not be read" <<<"$out" \
+grep -qF "Your skill is produce-bead: your bead's labels could not be read, so it is your role's own. Load it and follow it exactly." <<<"$out" \
   || fail "launch --bead: an unreadable bead falls back to the producer's own skill, got: $out"
 pass "a bead whose labels cannot be read falls back to the role's own skill"
 
-out="$(run_launcher launch "$bugfixer_name" 2>/dev/null)" || fail "launch: a retired bugfixer row without --bead still starts"
+out="$(run_launcher launch "$bead_name" 2>/dev/null)" || fail "launch: a producer without --bead still starts"
 grep -qF "Your skill is produce-bead: load it and follow it exactly." <<<"$out" \
-  || fail "launch: a retired bugfixer row without a bead is told the producer's skill, got: $out"
-rm -f "$fixture_dir/.cerebro/roster.conf"
+  || fail "launch: a producer without a bead is told its own skill, got: $out"
 out="$(run_launcher launch "$planning_name" 2>/dev/null)" || fail "launch: a ux agent without --bead still starts"
 grep -q "Your skill is" <<<"$out" && fail "launch: a role that builds nothing is named no skill"
 pass "a builder without a bead is named its role's skill, and no other role is named one"
@@ -1679,7 +1663,7 @@ kind_case() {  # kind_case <kind> <exit> <expected model> <expected sentence>
   [[ "$(arg_value "$out" --model)" == "$3" ]] || fail "launch --bead ($1): expected --model $3, got: $out"
   grep -qF "$4" "$kind_err" || fail "launch --bead ($1): expected '$4', got: $(cat "$kind_err")"
 }
-printf '%s\n' "producer tool=claude model=sonnet" "bugfixer tool=claude model=sonnet" \
+printf '%s\n' "producer tool=claude model=sonnet" \
   "bead:bug tool=claude model=haiku" "bead:feature tool=claude model=opus" \
   > "$fixture_dir/.cerebro/agents.conf"
 kind_case bug 0 haiku 'launch: agents.conf ("bead:bug") -> claude, haiku'

@@ -279,7 +279,7 @@ pass "plan-fault-flips-the-labels"
 
 # --- a bug has no agreed experience to revise (cb-0elv.5) ---------------------------------------
 #
-# `--fault plan` on a `bugfix` bead is read as build: the bugfixer route never went through UX, so
+# `--fault plan` on a `bugfix` bead is read as build: the bug route never went through UX, so
 # `plan:revise` would send it to a stage that excludes it, and there is no stage label to strip.
 reset_stub
 set_show '[{"id":"tt-a","status":"closed","parent":null,"labels":["bugfix","verification:failed"]}]'

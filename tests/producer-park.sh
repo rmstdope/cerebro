@@ -130,7 +130,7 @@ for kind in build plan missing; do
 done
 pass "refuses parking for a non-UX, non-scope reason"
 
-# --- a bug bead is the bugfixer's, and never enters the UX route (cb-0elv.5) ---------------------
+# --- a bug bead is a builder's, and never enters the UX route (cb-0elv.5) -----------------------
 #
 # `stage-candidates` excludes `bugfix`, so the `ux` branch would strand it; a product decision on
 # a bug is a `human` hand-back through produce-bead's *Handing back* block instead.

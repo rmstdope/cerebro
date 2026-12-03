@@ -17,7 +17,7 @@ next. A box's border says who acts: amber is you, green an agent, grey a script,
 on the board; a dashed box is where work comes from and where it ends. An amber loop on a box is your part there, worked through with
 that agent until it is settled; a dashed one happens only where your project asks for it. A dotted
 line is work parked with a question it cannot settle alone: it waits in *Waiting on you*, which the
-fleet view shows.
+fleet view shows, until you unblock it.
 
 <!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart. It is laid out
      by ELK, which keeps the main line straight and puts each loop on its box's top border. -->
@@ -25,6 +25,10 @@ fleet view shows.
 ---
 config:
   layout: elk
+  elk:
+    cycleBreakingStrategy: MODEL_ORDER
+    considerModelOrder: NODES_AND_EDGES
+    forceNodeModelOrder: true
   theme: base
   themeVariables:
     background: transparent
@@ -36,29 +40,42 @@ config:
     primaryBorderColor: "#9ca3af"
 ---
 flowchart LR
-    issues["GitHub issues"] --> feedback["<b>User feedback</b><br/><i>triages each issue</i>"]
-    you["<b>You</b><br/><i>ask for work</i>"] --> orchestrator["<b>Orchestrator</b><br/><i>files it</i>"]
+    %% Nodes in the order they stand, left to right. ELK breaks a cycle by this order, so Waiting on
+    %% you stays between UX and Producer and the arrows into it count as going back.
+    issues["GitHub issues"]
+    feedback["<b>User feedback</b><br/><i>triages each issue</i>"]
+    you["<b>You</b><br/><i>ask for work</i>"]
+    orchestrator["<b>Orchestrator</b><br/><i>files it</i>"]
     findings["<b>Architect</b> · <b>QA</b><br/><i>find what to fix</i>"]
+    unranked[("Unranked")]
+    ranking["<b>Orchestrator</b><br/><i>ranks it</i>"]
+    ranked[("Ranked")]
+    ux["<b>UX</b><br/><i>draws it</i>"]
+    agreed[("Ready to<br/>produce")]
+    waiting[("Waiting on you")]
+    producer["<b>Producer</b><br/>plans (a bug: reproduces),<br/>tests, builds, has it reviewed"]
+    ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]
+    verifier["<b>Verifier</b><br/><i>prepares the check</i>"]
+    verified(["Verified"])
+    reopened(["Reopened at P0:<br/>back to UX or Producer"])
+    external["Outside pull request"]
+    reviewer["<b>Reviewer</b><br/><i>reviews it</i>"]
 
-    feedback --> unranked
-    orchestrator --> unranked
-    findings --> unranked
-
-    unranked[("Unranked")] --> ranking["<b>Orchestrator</b><br/><i>ranks it</i>"] --> ranked[("Ranked")]
+    issues --> feedback
+    you --> orchestrator
+    feedback & orchestrator & findings --> unranked
+    unranked --> ranking --> ranked
+    ranked -- "a person<br/>will see it" --> ux
     ranked -- "a bug" --> agreed
-    ranked -- "a person<br/>will see it" --> ux["<b>UX</b><br/><i>draws it</i>"]
     ranked -- "nothing<br/>to see" --> agreed
-    ux -- "experience<br/>recorded" --> agreed[("Ready to<br/>produce")]
-    agreed --> producer["<b>Producer</b><br/>plans (a bug: reproduces),<br/>tests, builds, has it reviewed"]
-    producer -- "reviewed<br/>pull request" --> ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]
-    ship -- "merged" --> verifier["<b>Verifier</b><br/><i>prepares the check</i>"]
-    verifier -- "passed" --> verified(["Verified"])
-    verifier -- "failed" --> reopened(["Reopened at P0:<br/>back to UX or Producer"])
-
-    ux & producer -.-> waiting[("Waiting on you")]
-
-
-    external["Outside pull request"] --> reviewer["<b>Reviewer</b><br/><i>reviews it</i>"]
+    ux -- "experience<br/>recorded" --> agreed
+    agreed --> producer
+    producer -- "reviewed<br/>pull request" --> ship
+    ship -- "merged" --> verifier
+    verifier -- "passed" --> verified
+    verifier -- "failed" --> reopened
+    ux & producer -.-> waiting
+    external --> reviewer
 
     %% Your part: a loop on each box you work through with the agent. Keep the loops last:
     %% linkStyle counts every arrow above it, so a new arrow goes before this comment and the
@@ -71,7 +88,15 @@ flowchart LR
     producer -. "plan · review ·<br/>merge, if asked" .-> producer
     verifier -- "verdict" --> verifier
     reviewer -- "merge or not" --> reviewer
-    linkStyle 19,20,21,22,23,25,26 stroke:#f59e0b,stroke-width:3px,color:#ffffff,font-weight:bold
+    waiting -- "Unblock" --> ux
+    waiting -- "Unblock" --> producer
+    %% Invisible links: they pull UX and Producer level with Ready to produce, so Waiting on you
+    %% sits below them.
+    ux ~~~ agreed
+    agreed ~~~ producer
+    ux ~~~ agreed
+    agreed ~~~ producer
+    linkStyle 19,20,21,22,23,25,26,27,28 stroke:#f59e0b,stroke-width:3px,color:#ffffff,font-weight:bold
     linkStyle 24 stroke:#f59e0b,stroke-width:3px,stroke-dasharray:6 4,color:#ffffff,font-weight:bold
 
     classDef human fill:none,stroke:#f59e0b,stroke-width:3px,color:#ffffff

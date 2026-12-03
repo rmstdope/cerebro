@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Proves the producer, bugfixer and UX queues all apply the shared verifier-only label policy.
+# Proves the builders' and UX queues both apply the shared verifier-only label policy.
 #
 #     bash tests/candidate-label-policy.sh
 
@@ -51,19 +51,12 @@ run() {
 
 : > "$work_dir/bd.log"
 out="$(run assignable-beads)"
-[[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-producer"]' ]] \
-  || fail "the producer queue did not apply the shared verifier-only label policy: $out"
+[[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-bugfixer","cb-producer"]' ]] \
+  || fail "the builders' queue did not apply the shared verifier-only label policy: $out"
 [[ "$(cat "$work_dir/bd.log")" == *"--exclude-label fixture-verifier-only"* ]] \
-  || fail "the producer query did not use the shared verifier-only label: $(cat "$work_dir/bd.log")"
-pass "the producer queue applies the shared verifier-only label policy"
+  || fail "the builders' query did not use the shared verifier-only label: $(cat "$work_dir/bd.log")"
+pass "the builders' queue applies the shared verifier-only label policy, to bugs and features alike"
 
-: > "$work_dir/bd.log"
-out="$(run bugfix-candidates)"
-[[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-bugfixer"]' ]] \
-  || fail "the bugfixer queue did not apply the shared verifier-only label policy: $out"
-[[ "$(cat "$work_dir/bd.log")" == *"--exclude-label fixture-verifier-only"* ]] \
-  || fail "the bugfixer query did not use the shared verifier-only label: $(cat "$work_dir/bd.log")"
-pass "the bugfixer queue applies the shared verifier-only label policy"
 
 out="$(run stage-candidates ux)"
 [[ "$(jq -c '[.[].id]' <<<"$out")" == '["cb-ux"]' ]] \

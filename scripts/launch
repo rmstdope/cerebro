@@ -184,8 +184,8 @@ source "$here/session-marker.sh"
 # How a policy takes its bead, claim or assign, as `assign-bead' does it (cb-yb37).
 source "$here/bead-mode.sh"
 
-# Which agent file the role runs from, and which skill a builder loads (cb-ua6d.1): producers and
-# the bugfixer run from agents/producer.md, and the skill is named below from the bead.
+# Which agent file the role runs from, and which skill a builder loads (cb-ua6d.1): every builder
+# runs from agents/producer.md, and the skill is named below from the bead.
 source "$here/agent-definition.sh"
 agent="$(agent_definition_for "$role")"
 
@@ -415,8 +415,8 @@ fi
 
 if [[ -n "$bead" ]]; then
   # A session's startup reads are done once here and ride in the prompt, so its first request
-  # already holds them: `ux-brief' for a UX agent (cb-9tnf), `producer-brief' for a producer or the
-  # bugfixer (cb-pe3y). By POLICY, as assign-bead decides, not by role name. `$$' is the pid the
+  # already holds them: `ux-brief' for a UX agent (cb-9tnf), `producer-brief' for a builder
+  # (cb-pe3y). By POLICY, as assign-bead decides, not by role name. `$$' is the pid the
   # agent CLI keeps across the `exec' below; the state `ux-brief' writes with it removes the
   # handover before the session exists, and `producer-brief' writes none (its header says why).
   # A brief that cannot be made never refuses the start: the skill does the reads itself when the
@@ -426,7 +426,7 @@ if [[ -n "$bead" ]]; then
     ux)
       brief_command=("$here/ux-brief" "$name" "$bead" --pid $$)
       brief_fallback="confirm your bead as agree-experience says." ;;
-    producer|bugfixer)
+    producer)
       brief_command=("$here/producer-brief" "$name" "$bead")
       brief_fallback="do your startup reads as $skill says." ;;
   esac

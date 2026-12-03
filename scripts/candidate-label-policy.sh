@@ -2,7 +2,7 @@
 # move one between roles.
 #
 # SOURCED, NEVER EXECUTED, by the scripts that read a queue (`stage-candidates`,
-# `assignable-beads`, `bugfix-candidates`, `second-look-beads`), `ship`, the fleet view's sweeps
+# `assignable-beads`, `second-look-beads`), `ship`, the fleet view's sweeps
 # (`sweep-paused.sh`, `sweep-verdicts.sh`), the scripts that write a route (`producer-park`,
 # `reopen-failed`, `verifier-pass-epic-family`, `ux-deliver`) and `dependabot-sweep`, which files
 # beads; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
@@ -48,7 +48,7 @@ kept_pause_label="pause:kept"
 stale_verdict_label="verdict:stale"
 # A producer's hand-back with nothing to build: the verifier's alone (cb-wf24).
 verifier_only_label="second-look"
-# A bug: the bugfixer's alone, set at filing and never removed.
+# A bug: a builder's, never UX's (it loads `fix-bug`), set at filing and never removed.
 bugfix_label="bugfix"
 # A reviewed pull request `scripts/ship` is merging: in progress, held by `ship`, nobody's queue.
 ship_label="shipping"
@@ -69,7 +69,7 @@ drawing_label="mockup:shipping"
 #                         fault. Every past-UX label off, `plan:revise` on. `reopen-failed --fault plan`.
 #   fresh_verdict         a verdict has just been given: `verdict:stale` and `second-look` off. With
 #                         nothing else, this is the reopen for a build fault: the bead keeps its stage
-#                         label and plan and goes back to a producer, or a bug to the bugfixer.
+#                         label and plan and goes back to the builders' queue.
 #                         `reopen-failed` (both faults); `verifier-pass-epic-family`; the verifier's
 #                         close of a handed-back bead.
 #   park_for_navigator    to the navigator: the work itself is in question. `planned` off, `human` on;
@@ -94,7 +94,7 @@ drawing_label="mockup:shipping"
 #   hand_to_ship          from a builder to `scripts/ship`: `shipping` on and nothing else; the
 #                         caller reassigns the claim to `ship`. `ship <Name> <id> …`.
 #   return_from_ship      from `ship` back to a builder: `shipping` off, so the labels under it send
-#                         a producer or the bugfixer to resume it. `ship --sweep`.
+#                         a builder to resume it. `ship --sweep`.
 #   park_from_ship        from `ship` to the navigator: `shipping` off, `human` on, the plan kept.
 #                         `ship --sweep`.
 #   unpark                the navigator's answer to any park: `human` and `pause:kept` off, nothing

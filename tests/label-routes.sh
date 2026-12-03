@@ -3,7 +3,7 @@
 # Proves that every named hand-off in `scripts/candidate-label-policy.sh` sends a bead to the queue
 # meant to take it, and to no other (cb-q6yb). The writers (`producer-park`, `reopen-failed`, and the
 # three hand-offs agents apply by hand through `route_flags_for`) and the four queues
-# (`stage-candidates`, `assignable-beads`, `bugfix-candidates`, `second-look-beads`) are run for
+# (`stage-candidates`, `assignable-beads`, `second-look-beads`) are run for
 # real against one board,
 # held by a `bd` that applies every write: each case asks the readers about the bead the writer has
 # just changed, not about a fixture written to look like it. A writer and a reader that disagree
@@ -129,8 +129,6 @@ offered_by() {
   jq -e --arg id "$id" 'any(.[]; .id == $id)' <<<"$out" >/dev/null && queues="$queues ux"
   out="$(bd_env bash "$scripts/assignable-beads")" || fail "assignable-beads failed"
   jq -e --arg id "$id" 'any(.[]; .id == $id)' <<<"$out" >/dev/null && queues="$queues producer"
-  out="$(bd_env bash "$scripts/bugfix-candidates")" || fail "bugfix-candidates failed"
-  jq -e --arg id "$id" 'any(.[]; .id == $id)' <<<"$out" >/dev/null && queues="$queues bugfixer"
   out="$(bd_env bash "$scripts/second-look-beads")" || fail "second-look-beads failed"
   grep -qxF "$id" <<<"$out" && queues="$queues verifier"
   printf '%s' "${queues# }"
@@ -197,16 +195,16 @@ got="$(offered_by cb-x)"
 [[ "$got" == "producer" ]] || fail "a build-fault reopen is offered by [$got], not by the producer queue alone"
 pass "reopen-failed build: the bead goes to the producer queue alone"
 
-# --- reopen-failed: a bug goes back to the bugfixer, whatever fault was named -----------------------
+# --- reopen-failed: a bug goes back to the builders' queue, whatever fault was named -----------------------
 
 for fault in plan build; do
   with_board '[{"id":"cb-x","status":"closed","assignee":"Bishop","priority":2,"issue_type":"bug","labels":["bugfix"]}]'
   bd_env "$scripts/reopen-failed" cb-x --sha "$sha" --notes "It still crashes" --fault "$fault" >/dev/null 2>&1 \
     || fail "reopen-failed refused a bug with --fault $fault"
   got="$(offered_by cb-x)"
-  [[ "$got" == "bugfixer" ]] || fail "a bug reopened with --fault $fault is offered by [$got], not by the bugfixer alone"
+  [[ "$got" == "producer" ]] || fail "a bug reopened with --fault $fault is offered by [$got], not by the builders' queue alone"
 done
-pass "reopen-failed on a bug: the bead goes to the bugfixer queue alone, plan or build"
+pass "reopen-failed on a bug: the bead goes to the builders' queue alone, plan or build"
 
 # --- Cerebro's send-back: a parked bead goes to the UX queue, whatever stage label it carried -------
 
@@ -231,7 +229,7 @@ pass "park_for_ui_decision by hand: the navigator's, then the UX queue's alone w
 
 # --- the escalation (`beads-workflow`, *Escalating*): the navigator's, then back where it came from -
 
-for case in 'task|["ux:agreed","planned"]|producer' 'bug|["bugfix"]|bugfixer'; do
+for case in 'task|["ux:agreed","planned"]|producer' 'bug|["bugfix"]|producer'; do
   IFS='|' read -r type labels queue <<<"$case"
   with_board '[{"id":"cb-x","status":"in_progress","assignee":"Storm","priority":1,"issue_type":"'"$type"'","labels":'"$labels"'}]'
   apply_route cb-x park_for_navigator --if-assignee Storm
@@ -302,7 +300,7 @@ pass "agree_experience by hand: a bead the UX stage records goes to the producer
 
 # --- ship: a bead being shipped is in no queue; returned, its builder's; parked, nobody's -----------
 
-for case in 'task|["ux:agreed","planned"]|producer' 'task|["ux:none","planned"]|producer' 'bug|["bugfix"]|bugfixer'; do
+for case in 'task|["ux:agreed","planned"]|producer' 'task|["ux:none","planned"]|producer' 'bug|["bugfix"]|producer'; do
   IFS='|' read -r type labels queue <<<"$case"
   board='[{"id":"cb-x","status":"in_progress","assignee":"Storm","priority":1,"issue_type":"'"$type"'","labels":'"$labels"'}]'
   with_board "$board"

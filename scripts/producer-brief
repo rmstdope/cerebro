@@ -9,7 +9,7 @@
 #   exit 2  usage
 #   exit 3  the bead is not claimed for NAME; one line on stdout saying so
 #
-# `scripts/launch <Name> --bead <id>` is its caller, for a producer and the bugfixer, after
+# `scripts/launch <Name> --bead <id>` is its caller, for a builder, after
 # `assign-bead' and before the agent CLI is exec'd. The brief rides in the opening prompt, so the
 # session's first request already holds what every pass used to spend several reading: the board
 # pull, the bead with its design and notes, what already shipped for it, the worktree, the mockup,

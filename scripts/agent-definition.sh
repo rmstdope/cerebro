@@ -2,10 +2,10 @@
 # Sourced, never run. Which agent file a role runs from, and which skill a builder loads (cb-ua6d.1):
 # `scripts/launch' starts the session by them and `scripts/launch-preflight' checks the file.
 #
-# Producers and the bugfixer run from one agent definition, `agents/producer.md`. The skill is not
-# the agent's to choose from its own bead: the launcher names it in the prompt, from the bead's
-# `bugfix' label, so a `bugfix' bead loads `fix-bug' and any other `produce-bead', under either
-# role word.
+# Every builder runs from one agent definition, `agents/producer.md`, and a roster row still saying
+# the retired `bugfixer` runs it as a producer (cb-ua6d.3; the alias goes with cb-ua6d.4). The skill
+# is not the agent's to choose from its own bead: the launcher names it in the prompt, from the
+# bead's `bugfix' label, so a `bugfix' bead loads `fix-bug' and any other `produce-bead'.
 
 # agent_definition_for ROLE: the basename of the agent file ROLE runs from.
 agent_definition_for() {
@@ -20,7 +20,6 @@ agent_definition_for() {
 builder_skill_for_policy() {
   case "$1" in
     producer) echo produce-bead ;;
-    bugfixer) echo fix-bug ;;
     *)        return 1 ;;
   esac
 }

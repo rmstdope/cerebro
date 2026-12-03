@@ -1596,6 +1596,53 @@ err="$(ASSIGN_EXIT=1 run_launcher launch "$bead_name" --bead cb-x 2>&1 >/dev/nul
 grep -qF "could not claim cb-x for $bead_name" <<<"$err" || fail "launch --bead: the refusal names the claim, got: $err"
 pass "a claim that fails is a refusal with exit 2"
 
+# cb-ua6d.2: a builder starts on the agents.conf line named for its bead's kind, when there is one.
+# A stub `bead-kind' answers $KIND_OUT and exits $KIND_EXIT, logging its argv.
+kind_log="$stub_dir/kind.log"
+mv "$fixture_scripts/bead-kind" "$stub_dir/bead-kind.real"
+cat > "$fixture_scripts/bead-kind" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$kind_log"
+[[ -n "\${KIND_OUT:-}" ]] && printf '%s\n' "\$KIND_OUT"
+exit "\${KIND_EXIT:-0}"
+STUB
+chmod +x "$fixture_scripts/bead-kind"
+kind_err="$stub_dir/kind.err"
+kind_case() {  # kind_case <kind> <exit> <expected model> <expected sentence>
+  rm -f "$kind_log"
+  out="$(KIND_OUT="$1" KIND_EXIT="$2" run_launcher launch "$bead_name" --bead cb-x 2>"$kind_err")" \
+    || fail "launch --bead ($1): the builder starts, got: $(cat "$kind_err")"
+  [[ "$(cat "$kind_log")" == "cb-x" ]] || fail "launch --bead ($1): bead-kind is asked about cb-x"
+  [[ "$(arg_value "$out" --model)" == "$3" ]] || fail "launch --bead ($1): expected --model $3, got: $out"
+  grep -qF "$4" "$kind_err" || fail "launch --bead ($1): expected '$4', got: $(cat "$kind_err")"
+}
+printf '%s\n' "producer tool=claude model=sonnet" "bugfixer tool=claude model=sonnet" \
+  "bead:bug tool=claude model=haiku" "bead:feature tool=claude model=opus" \
+  > "$fixture_dir/.cerebro/agents.conf"
+kind_case bug 0 haiku 'launch: agents.conf ("bead:bug") -> claude, haiku'
+kind_case feature 0 opus 'launch: agents.conf ("bead:feature") -> claude, opus'
+pass "a bug session and a feature session start on the lines named for their kind"
+
+printf '%s\n' "producer tool=claude model=sonnet" > "$fixture_dir/.cerebro/agents.conf"
+kind_case bug 0 sonnet 'launch: agents.conf ("producer") -> claude, sonnet'
+kind_case feature 0 sonnet 'launch: agents.conf ("producer") -> claude, sonnet'
+pass "with only a producer line, both kinds start on it and the start names it"
+
+printf '%s\n' "producer tool=claude model=sonnet" "bead:bug tool=claude model=haiku" \
+  > "$fixture_dir/.cerebro/agents.conf"
+kind_case "" 1 sonnet "launch: could not read cb-x's kind - agents.conf's bead lines are skipped"
+grep -qF 'agents.conf ("producer")' "$kind_err" || fail "launch --bead: an unread kind falls to the role line"
+pass "a kind that cannot be read starts the builder on its role line and says so"
+
+rm -f "$kind_log"
+run_launcher launch "$planning_name" --bead cb-x >/dev/null 2>&1 || fail "launch --bead: ux still starts"
+[[ ! -e "$kind_log" ]] || fail "launch --bead: a ux agent's bead has no kind to read"
+run_launcher launch "$bead_name" >/dev/null 2>&1 || fail "launch: a producer without --bead still starts"
+[[ ! -e "$kind_log" ]] || fail "launch: without --bead no kind is read"
+pass "only a builder handed a bead reads its kind"
+rm -f "$fixture_dir/.cerebro/agents.conf"
+mv -f "$stub_dir/bead-kind.real" "$fixture_scripts/bead-kind"
+
 mv -f "$stub_dir/assign-bead.real" "$fixture_scripts/assign-bead"
 mv -f "$stub_dir/ux-brief.real" "$fixture_scripts/ux-brief"
 mv -f "$stub_dir/producer-brief.real" "$fixture_scripts/producer-brief"

@@ -194,9 +194,25 @@ source "$here/bead-mode.sh"
 # takes the substitution's status, so an unguarded capture would end this launcher BEFORE the
 # refusal could be said (.cerebro/traps.md, "an advisory step can eat the exit status that follows
 # it").
+#
+# A builder handed a bead is resolved by the bead's kind too (cb-ua6d.2): `bead-kind' answers `bug'
+# or `feature', and `agents-conf' ranks a `bead:<kind>' line between the name and the role. Only a
+# builder: a UX agent's bead has no kind a line could mean. A kind that cannot be read is advisory -
+# said, and the launch resolves as it would without one - so its status is captured, never errexit's.
+kind_flag=()
+if [[ -n "$bead" && "$(bead_mode_for_policy "$policy" || true)" == claim ]]; then
+  bead_kind="" kind_status=0
+  bead_kind="$("$here/bead-kind" "$bead" 2>/dev/null)" || kind_status=$?
+  if [[ $kind_status -eq 0 && ( "$bead_kind" == bug || "$bead_kind" == feature ) ]]; then
+    kind_flag=(--kind "$bead_kind")
+  else
+    echo "launch: could not read $bead's kind - agents.conf's bead lines are skipped" >&2 || true
+  fi
+fi
 conf_out=""
 conf_status=0
-conf_out="$("$here/agents-conf" --name "$name" --role "$role")" || conf_status=$?
+conf_out="$("$here/agents-conf" --name "$name" --role "$role" ${kind_flag[@]+"${kind_flag[@]}"})" \
+  || conf_status=$?
 
 # Split on TAB by hand, and not with `IFS=$'\t' read -r a b c d e'. Tab is IFS *whitespace*, so a
 # `read' folds a run of them into one delimiter: a hit whose model is empty and whose effort is not

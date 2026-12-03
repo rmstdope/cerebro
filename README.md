@@ -13,43 +13,57 @@ built, and verify it once it has merged.
 ## How you and the fleet work together
 
 A piece of work is a bead on the board, and it moves along the middle line from one role to the
-next; a bug takes the line above. Yellow is you, green an agent, grey a script, and blue a queue on
-the board; white is where work comes from and where it ends. A green box with a thick yellow border
-is an agent that works it through with you; a dashed one, only where your project asks it to. A dotted line is work parked with a
-question it cannot settle alone: it waits in *Waiting on you*, which the fleet view shows.
+next. Yellow is you, green an agent, grey a script, and blue a queue on the board; white is where
+work comes from and where it ends. An amber loop on a box is your part there, worked through with
+that agent until it is settled; a dashed one happens only where your project asks for it. A dotted
+line is work parked with a question it cannot settle alone: it waits in *Waiting on you*, which the
+fleet view shows.
 
-<!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart; the ~~~ links
-     are invisible and only hold the layout in place. -->
+<!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart. It is laid out
+     by ELK, which keeps the main line straight and puts each loop on its box's top border. -->
 ```mermaid
+---
+config:
+  layout: elk
+---
 flowchart LR
-    issues["GitHub issues"] --> feedback["<b>User feedback</b><br/><i>triages each issue<br/>with you</i>"]
-    you["<b>You</b><br/><i>ask for work</i>"] --> orchestrator["<b>Orchestrator</b><br/><i>files it with you</i>"]
-    findings["<b>Architect</b> · <b>QA</b><br/><i>agree requirements<br/>with you</i>"]
+    issues["GitHub issues"] --> feedback["<b>User feedback</b><br/><i>triages each issue</i>"]
+    you["<b>You</b><br/><i>ask for work</i>"] --> orchestrator["<b>Orchestrator</b><br/><i>files it</i>"]
+    findings["<b>Architect</b> · <b>QA</b><br/><i>find what to fix</i>"]
 
     feedback --> unranked
     orchestrator --> unranked
     findings --> unranked
 
-    unranked[("Unranked")] --> ranking["<b>Orchestrator</b><br/><i>ranks it with you</i>"] --> ranked[("Ranked")]
+    unranked[("Unranked")] --> ranking["<b>Orchestrator</b><br/><i>ranks it</i>"] --> ranked[("Ranked")]
     ranked -- "a bug" --> agreed
-    ranked -- "a person<br/>will see it" --> ux["<b>UX</b><br/><i>agrees the drawings<br/>with you</i>"]
+    ranked -- "a person<br/>will see it" --> ux["<b>UX</b><br/><i>draws it</i>"]
     ranked -- "nothing<br/>to see" --> agreed
     ux -- "experience<br/>recorded" --> agreed[("Ready to<br/>produce")]
-    agreed --> producer["<b>Producer</b><br/>plans (a bug: reproduces),<br/>tests, builds, has it reviewed<br/><i>optional gates with you:<br/>plan, review, merge</i>"]
+    agreed --> producer["<b>Producer</b><br/>plans (a bug: reproduces),<br/>tests, builds, has it reviewed"]
     producer -- "reviewed<br/>pull request" --> ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]
-    ship -- "merged" --> verifier["<b>Verifier</b><br/><i>you give the verdict</i>"]
+    ship -- "merged" --> verifier["<b>Verifier</b><br/><i>prepares the check</i>"]
     verifier -- "passed" --> verified(["Verified"])
     verifier -- "failed" --> reopened(["Reopened at P0:<br/>back to UX or Producer"])
 
     ux & producer -.-> waiting[("Waiting on you")]
 
-    %% Invisible links: they only hold the main line straight and Waiting on you below it.
-    producer ~~~ ship
-    producer ~~~ ship
-    ship ~~~ verifier
-    agreed ~~~ waiting
 
-    external["Outside pull request"] --> reviewer["<b>Reviewer</b><br/><i>recommends;<br/>you merge</i>"]
+    external["Outside pull request"] --> reviewer["<b>Reviewer</b><br/><i>reviews it</i>"]
+
+    %% Your part: a loop on each box you work through with the agent. Keep the loops last:
+    %% linkStyle counts every arrow above it, so a new arrow goes before this comment and the
+    %% numbers below move up by one.
+    feedback -- "bead, more info<br/>or close" --> feedback
+    orchestrator -- "what you want" --> orchestrator
+    findings -- "agree findings" --> findings
+    ranking -- "priority" --> ranking
+    ux -- "agree drawings" --> ux
+    producer -. "plan · review ·<br/>merge, if asked" .-> producer
+    verifier -- "verdict" --> verifier
+    reviewer -- "merge or not" --> reviewer
+    linkStyle 19,20,21,22,23,25,26 stroke:#d97706,stroke-width:3px,color:#92400e
+    linkStyle 24 stroke:#d97706,stroke-width:3px,stroke-dasharray:6 4,color:#92400e
 
     classDef human fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#1f2937
     classDef agent fill:#dcfce7,stroke:#15803d,color:#1f2937
@@ -57,10 +71,7 @@ flowchart LR
     classDef queue fill:#e0e7ff,stroke:#4338ca,color:#1f2937
     classDef endpoint fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#1f2937
     class you human
-    classDef withyou fill:#dcfce7,stroke:#d97706,stroke-width:4px,color:#1f2937
-    classDef maybewithyou fill:#dcfce7,stroke:#d97706,stroke-width:4px,stroke-dasharray:8 4,color:#1f2937
-    class feedback,orchestrator,ranking,findings,ux,verifier,reviewer withyou
-    class producer maybewithyou
+    class feedback,orchestrator,ranking,findings,ux,producer,verifier,reviewer agent
     class ship script
     class unranked,ranked,agreed,waiting queue
     class issues,external,verified,reopened endpoint

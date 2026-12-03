@@ -29,7 +29,7 @@ flowchart LR
     orchestrator --> unranked
     findings --> unranked
 
-    unranked[("Unranked")] -- "<b>Orchestrator</b><br/>ranks it with you" --> ranked[("Ranked")]
+    unranked[("Unranked")] --> ranking["<b>Orchestrator</b><br/><i>ranks it with you</i>"] --> ranked[("Ranked")]
     ranked -- "a bug" --> bugfixer["<b>Bugfixer</b><br/>reproduces, fixes"]
     ranked -- "a person<br/>will see it" --> ux["<b>UX</b><br/><i>agrees the drawings<br/>with you</i>"]
     ranked -- "nothing<br/>to see" --> agreed
@@ -57,7 +57,7 @@ flowchart LR
     classDef queue fill:#e0e7ff,stroke:#4338ca,color:#1f2937
     classDef endpoint fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#1f2937
     class you human
-    class feedback,orchestrator,findings,ux,bugfixer,producer,verifier,reviewer agent
+    class feedback,orchestrator,ranking,findings,ux,bugfixer,producer,verifier,reviewer agent
     class ship script
     class unranked,ranked,agreed,waiting queue
     class issues,external,verified,reopened endpoint

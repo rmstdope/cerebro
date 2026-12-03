@@ -13,8 +13,8 @@ built, and verify it once it has merged.
 ## How you and the fleet work together
 
 A piece of work is a bead on the board, and it moves along the middle line from one role to the
-next. Yellow is you, green an agent, grey a script, and blue a queue on the board; white is where
-work comes from and where it ends. An amber loop on a box is your part there, worked through with
+next. A box's border says who acts: amber is you, green an agent, grey a script, and blue a queue
+on the board; a dashed box is where work comes from and where it ends. An amber loop on a box is your part there, worked through with
 that agent until it is settled; a dashed one happens only where your project asks for it. A dotted
 line is work parked with a question it cannot settle alone: it waits in *Waiting on you*, which the
 fleet view shows.
@@ -25,6 +25,15 @@ fleet view shows.
 ---
 config:
   layout: elk
+  theme: base
+  themeVariables:
+    background: transparent
+    edgeLabelBackground: transparent
+    lineColor: "#9ca3af"
+    textColor: "#ffffff"
+    primaryTextColor: "#ffffff"
+    primaryColor: transparent
+    primaryBorderColor: "#9ca3af"
 ---
 flowchart LR
     issues["GitHub issues"] --> feedback["<b>User feedback</b><br/><i>triages each issue</i>"]
@@ -62,14 +71,14 @@ flowchart LR
     producer -. "plan · review ·<br/>merge, if asked" .-> producer
     verifier -- "verdict" --> verifier
     reviewer -- "merge or not" --> reviewer
-    linkStyle 19,20,21,22,23,25,26 stroke:#d97706,stroke-width:3px,color:#1f2937,font-weight:bold
-    linkStyle 24 stroke:#d97706,stroke-width:3px,stroke-dasharray:6 4,color:#1f2937,font-weight:bold
+    linkStyle 19,20,21,22,23,25,26 stroke:#f59e0b,stroke-width:3px,color:#ffffff,font-weight:bold
+    linkStyle 24 stroke:#f59e0b,stroke-width:3px,stroke-dasharray:6 4,color:#ffffff,font-weight:bold
 
-    classDef human fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#1f2937
-    classDef agent fill:#dcfce7,stroke:#15803d,color:#1f2937
-    classDef script fill:#f3f4f6,stroke:#6b7280,color:#1f2937
-    classDef queue fill:#e0e7ff,stroke:#4338ca,color:#1f2937
-    classDef endpoint fill:#ffffff,stroke:#6b7280,stroke-dasharray:4 3,color:#1f2937
+    classDef human fill:none,stroke:#f59e0b,stroke-width:3px,color:#ffffff
+    classDef agent fill:none,stroke:#22c55e,stroke-width:2px,color:#ffffff
+    classDef script fill:none,stroke:#9ca3af,stroke-width:2px,color:#ffffff
+    classDef queue fill:none,stroke:#818cf8,stroke-width:2px,color:#ffffff
+    classDef endpoint fill:none,stroke:#9ca3af,stroke-dasharray:4 3,color:#ffffff
     class you human
     class feedback,orchestrator,ranking,findings,ux,producer,verifier,reviewer agent
     class ship script

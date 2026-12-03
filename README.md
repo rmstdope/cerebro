@@ -62,8 +62,8 @@ flowchart LR
     producer -. "plan · review ·<br/>merge, if asked" .-> producer
     verifier -- "verdict" --> verifier
     reviewer -- "merge or not" --> reviewer
-    linkStyle 19,20,21,22,23,25,26 stroke:#d97706,stroke-width:3px,color:#92400e
-    linkStyle 24 stroke:#d97706,stroke-width:3px,stroke-dasharray:6 4,color:#92400e
+    linkStyle 19,20,21,22,23,25,26 stroke:#d97706,stroke-width:3px,color:#1f2937,font-weight:bold
+    linkStyle 24 stroke:#d97706,stroke-width:3px,stroke-dasharray:6 4,color:#1f2937,font-weight:bold
 
     classDef human fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#1f2937
     classDef agent fill:#dcfce7,stroke:#15803d,color:#1f2937

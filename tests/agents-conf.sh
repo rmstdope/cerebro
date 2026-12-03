@@ -142,6 +142,31 @@ run_in "$c" --name Xavier --role planner
 expect_hit planner claude opus "" "the other planner"
 pass "an agent's own name beats its role, so two agents of one role can differ"
 
+# cb-ua6d.2: the kind of bead a builder holds ranks between its name and its role.
+c="$(new_consumer "default tool=claude" "producer tool=claude model=sonnet" \
+                  "bead:bug tool=copilot model=gpt-5.5" "bead:feature tool=claude model=opus" \
+                  "Storm tool=claude effort=high")"
+run_in "$c" --name Rogue --role producer --kind bug
+expect_hit bead:bug copilot gpt-5.5 "" "a bug session's kind line beats its role line"
+run_in "$c" --name Rogue --role producer --kind feature
+expect_hit bead:feature claude opus "" "a feature session's kind line"
+run_in "$c" --name Storm --role producer --kind bug
+expect_hit Storm claude "" high "a name line beats the kind line"
+run_in "$c" --name Rogue --role producer
+expect_hit producer claude sonnet "" "without --kind no bead: line is probed"
+c="$(new_consumer "default tool=claude" "producer tool=claude model=sonnet")"
+for kind in bug feature; do
+  run_in "$c" --name Rogue --role producer --kind "$kind"
+  expect_hit producer claude sonnet "" "only a producer line covers a $kind session"
+done
+c="$(new_consumer "default tool=claude model=opus")"
+run_in "$c" --name Rogue --role producer --kind bug
+expect_hit default claude opus "" "only a default line covers a bug session"
+run_in "$c" --name Rogue --role producer --kind chore
+[[ "$status" -eq 2 && -z "$out" && "$err" == usage:* ]] \
+  || fail "a kind other than bug or feature is usage, got $status '$out' '$err'"
+pass "a kind line ranks between the name and the role, and a file without one sees no change"
+
 c="$(new_consumer "planner tool=claude model=opus effort=high" "Beast tool=copilot")"
 run_in "$c" --name Beast --role planner
 expect_hit Beast copilot "" "" "the winning line wins outright"

@@ -186,7 +186,10 @@ to give every clone the same fleet, or ignore it to keep it yours. Copy `.cerebr
 line. Keys are an agent's name, a role, or `default`, most specific first, so
 `default tool=copilot model=gpt-5.5` moves everybody and
 `Beast tool=claude model=opus` moves one `ux` agent — which is the cheap way to compare two tools or
-models on the same queue. It takes effect at the next launch; a session already running keeps the
+models on the same queue. A builder handed a bead also matches `bead:bug` (a bead labelled
+`bugfix`) or `bead:feature` (any other), ranked after its own name and before its role, so
+`bead:bug tool=claude model=opus` runs bug work on its own model while `producer` still covers
+whatever has no kind line. It takes effect at the next launch; a session already running keeps the
 tool and model it started with, and the launcher says which key it matched when it starts one.
 
 Copilot agents can also select a reusable external OpenAI model from the same file:

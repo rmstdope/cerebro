@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#
+# The kind of bead a builder is handed, for `agents-conf --kind' (cb-ua6d.2):
+#
+#     bead-kind <id>
+#
+#     stdout  `bug' when the bead carries the bugfix label, `feature' for any other bead
+#     exit 0  answered
+#     exit 1  the bead could not be read; nothing on stdout, one line on stderr
+#     exit 2  usage
+#
+# The label is `candidate-label-policy.sh's, the one that already routes a bug to its builder.
+set -euo pipefail
+
+if [[ $# -ne 1 || -z "$1" ]]; then
+  echo "usage: bead-kind <id>" >&2
+  exit 2
+fi
+id="$1"
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$here/candidate-label-policy.sh"
+
+unread() {
+  { echo "bead-kind: could not read $id"; } >&2 || true
+  exit 1
+}
+
+root="$("$here/consumer-root" --shared 2>/dev/null)" || unread
+raw="$(bd --readonly -C "$root" show "$id" --json 2>/dev/null)" || unread
+kind="$(jq -r --arg label "$bugfix_label" \
+  'if type == "array" then .[0] else . end
+   | if type != "object" then error("no bead") end
+   | if ((.labels // []) | index($label)) then "bug" else "feature" end' <<<"$raw" 2>/dev/null)" \
+  || unread
+[[ -n "$kind" ]] || unread
+printf '%s\n' "$kind"

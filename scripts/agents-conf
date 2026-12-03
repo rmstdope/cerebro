@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The one place `.cerebro/agents.conf' is answered:
 #
-#     agents-conf --name <Name> --role <role>
+#     agents-conf --name <Name> --role <role> [--kind <bug|feature>]
 #     agents-conf --role <role>
 #
 #     stdout  EXACTLY ONE LINE, TAB separated, in one of four shapes:
@@ -18,7 +18,8 @@
 #             --known', which this script forks on the winning-line path and does not redirect: a
 #             `--known' that ever grew an advisory would break it for every caller.
 #     exit 0  hit or miss
-#     exit 2  usage - an unknown flag, a flag with no value, or --role missing
+#     exit 2  usage - an unknown flag, a flag with no value, --role missing, or a --kind other
+#             than bug or feature
 #     exit 3  refused
 #
 # A caller branches on $kind, and SPLITS THE LINE BY HAND rather than with
@@ -42,9 +43,12 @@
 #     default   tool=claude
 #     planner   tool=claude   model=opus   effort=high
 #     Beast     tool=copilot                            # this agent, and nothing inherited
+#     bead:bug  tool=claude   model=sonnet              # a builder holding a bug bead
 #     external  research      openai https://api.openai.com/v1 ${OPENAI_API_KEY} gpt-5.4
 #
-# Most specific wins - the agent's own name, then its role, then `default' - and THE WINNING LINE
+# Most specific wins - the agent's own name, then the kind of bead it holds (`bead:bug' or
+# `bead:feature', probed only when the caller passes --kind: `launch' does for a builder handed a
+# bead, cb-ua6d.2), then its role, then `default' - and THE WINNING LINE
 # WINS OUTRIGHT: a setting it does not name is empty, never the less specific line's value. Two
 # lines carrying one key: the first in file order wins. Only the winning line is ever validated, so
 # a malformed line naming an agent this fleet does not run costs nothing.
@@ -80,15 +84,17 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 SETTINGS="tool model effort"
 
 usage() {
-  echo "usage: agents-conf [--name <Name>] --role <role>" >&2
+  echo "usage: agents-conf [--name <Name>] --role <role> [--kind <bug|feature>]" >&2
   exit 2
 }
 
-name="" role=""
+name="" role="" kind=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --name) [[ $# -ge 2 ]] || usage; name="$2"; shift 2 ;;
     --role) [[ $# -ge 2 ]] || usage; role="$2"; shift 2 ;;
+    --kind) [[ $# -ge 2 ]] || usage; kind="$2"; shift 2
+            [[ "$kind" == bug || "$kind" == feature ]] || usage ;;
     *)      usage ;;
   esac
 done
@@ -168,11 +174,12 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   conf_rest+=("${line#*"${fields[0]}"}")
 done < "$agents_conf"
 
-# Three probe keys, most specific first. The FIRST line whose key equals a probe key wins, and the
+# Up to four probe keys, most specific first. The FIRST line whose key equals a probe key wins, and the
 # probes stop there outright - no less specific line is consulted, and a refusal below is the
 # answer rather than a reason to keep looking. "Nothing ever runs on a setting nobody wrote."
 probe_keys=()
 [[ -n "$name" ]] && probe_keys+=("$name")
+[[ -n "$kind" ]] && probe_keys+=("bead:$kind")
 probe_keys+=("$role" default)
 
 winning_key="" winning_rest="" found=""

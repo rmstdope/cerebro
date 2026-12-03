@@ -86,7 +86,7 @@ gh pr view <n> --json reviews,headRefOid \
   | jq -r '{head: .headRefOid, mine: [.reviews[] | select(.author.login == "'"$me"'") | .submittedAt] | last}'
 ```
 
-An internal PR — one the navigator, a producer opened — is **not yours**. If the navigator
+An internal PR — one the navigator or a producer opened — is **not yours**. If the navigator
 asks you to look at one anyway, say that it is not the ordinary path, and do it.
 
 ## Before you run anything: the code is not trusted yet

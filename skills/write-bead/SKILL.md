@@ -102,7 +102,7 @@ If several, the request is an **epic with children**, filed as one family in one
 nobody has to decompose it later by hand:
 
 1. Interview the pieces one at a time, the same three things each (the first two only for a
-   bug: its route never enters UX); a piece is a child when a producer, or the bugfixer, could
+   bug: its route never enters UX); a piece is a child when a producer could
    deliver it on its own and a person could tell it landed.
 2. File the parent first, then each child under it. Every one at P4; a child takes its parent's
    priority when the parent is ranked (*Dependencies and breakdown* in `beads-workflow`), and the

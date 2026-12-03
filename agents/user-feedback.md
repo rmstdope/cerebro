@@ -298,7 +298,7 @@ For an open or in-progress bead, the state is the **furthest** one that is true:
 | `CREATED` | the bead exists |
 | `RANKED` | its priority is below P4: the navigator has ranked it with Cerebro |
 | `DESIGNED` | it carries `ux:agreed`: a designer has agreed what a person will see. A `ux:none` bead skips this rung; the navigator said at filing there was nothing to design |
-| `CLAIMED` | its status is `in_progress`: a producer or the bugfixer is building it |
+| `CLAIMED` | its status is `in_progress`: a producer is building it |
 
 `RANKED` is posted **once**, on the first ranking, and never again on a re-rank: the ladder is
 walked by the furthest rung that is true, so a bead re-ranked from P2 to P1 is still `RANKED` and
@@ -484,7 +484,7 @@ bd dolt push
 ```
 
 Check first whether any bead of the issue is claimed, with `bd list --external-ref gh-<n> --all`:
-`in_progress` with an assignee means a producer or the bugfixer is building it (the open-only
+`in_progress` with an assignee means a producer is building it (the open-only
 sweep above cannot see that). Say so in the question; stopping one is Cerebro's job.
 
 **3. Unlink the bead from the issue.** The work stands on its own (a duplicate thread, say):

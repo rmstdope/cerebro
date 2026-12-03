@@ -23,7 +23,7 @@ fleet). `<Name>` below is that name.
 
 Both live in the project, tracked, beside its other declarations. The navigator may edit either by
 hand; **the next pass reads whatever is there, as written**, and never "corrects" a hand edit.
-A producer or the bugfixer also writes one thing without asking: the test it added, in place of a
+A producer also writes one thing without asking: the test it added, in place of a
 requirement's `Proven by: nothing yet` (`produce-bead`, *The requirements list*). It leaves the
 header date, and every other change to that file stays agreed with the navigator.
 

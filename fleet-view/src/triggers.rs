@@ -860,7 +860,7 @@ pub fn spoken_for(
 pub fn role_peers<'a>(name: &str, role: &str, roster: &'a [RosterEntry]) -> Vec<&'a str> {
     roster
         .iter()
-        .filter(|entry| entry.role == role && entry.name != name)
+        .filter(|entry| crate::model::canonical_role(&entry.role) == role && entry.name != name)
         .map(|entry| entry.name.as_str())
         .collect()
 }
@@ -2258,6 +2258,11 @@ mod tests {
         // A role with one holder has no peers, which is what makes this answer "no" for every
         // role but the UX agents and the builders without naming any of them.
         assert!(role_peers("Moira", "user-feedback", &fleet).is_empty());
+        // A roster row still saying the retired `bugfixer` is a producer's peer both ways
+        // (cb-ua6d.3): the start loop asks with the canonical role.
+        let mixed = roster(&[("Bishop", "bugfixer"), ("Cyclops", "producer"), ("Gambit", "bugfixer")]);
+        assert_eq!(role_peers("Cyclops", "producer", &mixed), vec!["Bishop", "Gambit"]);
+        assert_eq!(role_peers("Bishop", "producer", &mixed), vec!["Cyclops", "Gambit"]);
 
         let mut started = BTreeMap::new();
         started.insert("Xavier".to_string(), at(0));

@@ -1514,6 +1514,8 @@ fn start_given(
 /// trigger cannot disagree about a P4 - cb-10d.2.2), or `None` - which launches with no bead, and
 /// the agent says there is nothing and ends its pass.
 fn bead_for_start(app: &App, role: &str) -> Option<String> {
+    // A roster row still saying the retired `bugfixer` is handed a producer's bead (cb-ua6d.3).
+    let role = cerebro_tui::model::canonical_role(role);
     if !triggers::hands_a_bead(role) {
         return None;
     }
@@ -3015,6 +3017,17 @@ impl<M: TerminalModes> Drop for TerminalGuard<M> {
 #[cfg(test)]
 mod main_tests {
     use super::*;
+
+    #[test]
+    fn a_retired_bugfixer_row_started_by_declaration_gets_the_builders_first_bead() {
+        let mut app = App::new();
+        let bug = cerebro_tui::model::Candidate::bug("cb-bug", Some(1));
+        app.finish_work_refresh(
+            Ok(cerebro_tui::model::WorkBuckets { assignable: vec![bug], ..Default::default() }),
+            Utc::now(),
+        );
+        assert_eq!(bead_for_start(&app, "bugfixer").as_deref(), Some("cb-bug"));
+    }
 
     #[test]
     fn copy_writer_emits_one_osc52_clipboard_sequence() {

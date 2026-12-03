@@ -12,46 +12,51 @@ built, and verify it once it has merged.
 
 ## How you and the fleet work together
 
-A piece of work is a bead on the board, and it moves from one agent to the next. Yellow boxes are
-where you take part; blue are the board's queues; grey run without you. Anything an agent cannot
-settle alone is parked in *Waiting on you*, which the fleet view shows.
+A piece of work is a bead on the board, and it moves along the middle line from one role to the
+next; a bug takes the line above. Yellow boxes are where you take part, blue are the board's
+queues, and grey run without you. A dotted line is work parked with a question it cannot settle
+alone: it waits in *Waiting on you*, which the fleet view shows.
 
-<!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart. -->
+<!-- Mermaid: GitHub draws it from this block. Edit the text to change the chart; the ~~~ links
+     are invisible and only hold the layout in place. -->
 ```mermaid
-flowchart TD
-    issues["GitHub issues"] --> moira["<b>Moira</b> · user feedback<br/><i>triages each issue with you</i>"]
-    you["<b>You</b><br/><i>ask for work</i>"] --> cerebro
-    forge["<b>Forge</b> · architect<br/><b>Sage</b> · QA<br/><i>agree requirements with you</i>"]
+flowchart LR
+    issues["GitHub issues"] --> feedback["<b>User feedback</b><br/><i>triages each issue<br/>with you</i>"]
+    you["<b>You</b><br/><i>ask for work</i>"] --> orchestrator["<b>Orchestrator</b><br/><i>files it with you</i>"]
+    findings["<b>Architect</b> · <b>QA</b><br/><i>agree requirements<br/>with you</i>"]
 
-    moira -- "files a bead" --> unranked
-    cerebro["<b>Cerebro</b> · orchestrator<br/><i>files it with you</i>"] -- "files a bead" --> unranked
-    forge -- "files a finding" --> unranked
+    feedback --> unranked
+    orchestrator --> unranked
+    findings --> unranked
 
-    unranked[("Unranked")] -- "<b>Cerebro</b> ranks it with you" --> ranked[("Ranked")]
-
-    ranked -- "a person will see it" --> ux["<b>UX agent</b><br/><i>agrees the drawings with you</i>"]
-    ranked -- "nothing to see" --> agreed
-    ranked -- "a bug" --> bishop["<b>Bishop</b> · bugfixer<br/>reproduces, fixes"]
-    ux -- "experience recorded" --> agreed[("UX-agreed")]
+    unranked[("Unranked")] -- "<b>Orchestrator</b><br/>ranks it with you" --> ranked[("Ranked")]
+    ranked -- "a bug" --> bugfixer["<b>Bugfixer</b><br/>reproduces, fixes"]
+    ranked -- "a person<br/>will see it" --> ux["<b>UX</b><br/><i>agrees the drawings<br/>with you</i>"]
+    ranked -- "nothing<br/>to see" --> agreed
+    ux -- "experience<br/>recorded" --> agreed[("UX-agreed")]
     agreed --> producer["<b>Producer</b><br/>plans, tests, builds,<br/>has it reviewed<br/><i>optional gates with you:<br/>plan, review, merge</i>"]
+    bugfixer -- "reviewed<br/>pull request" --> ship
+    producer -- "reviewed<br/>pull request" --> ship["<b>Ship</b><br/>merges once green;<br/>parks what it can't"]
+    ship -- "merged" --> verifier["<b>Verifier</b><br/><i>you give the verdict</i>"]
+    verifier -- "passed" --> verified(["Verified"])
+    verifier -- "failed" --> reopened(["Reopened at P0:<br/>back to UX or Producer"])
 
-    producer -- "reviewed pull request" --> ship["<b>ship</b><br/>merges once green"]
-    bishop -- "reviewed pull request" --> ship
-    ship -- "merged and closed" --> psylocke["<b>Psylocke</b> · verifier<br/><i>you give the verdict</i>"]
-    psylocke -- "passed" --> verified(["Verified"])
-    psylocke -- "failed: the build" --> agreed
-    psylocke -- "failed: the experience" --> ux
+    ux & producer & bugfixer -.-> waiting[("Waiting on you")]
 
-    ux & producer & bishop & ship -. "parked" .-> waiting[("Waiting on you")]
+    %% Invisible links: they only hold the main line straight and Waiting on you below it.
+    producer ~~~ ship
+    producer ~~~ ship
+    ship ~~~ verifier
+    agreed ~~~ waiting
 
-    external["Outside pull request"] --> cypher["<b>Cypher</b> · reviewer<br/><i>recommends; you merge</i>"]
+    external["Outside pull request"] --> reviewer["<b>Reviewer</b><br/><i>recommends;<br/>you merge</i>"]
 
     classDef withyou fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#1f2937
     classDef queue fill:#e0e7ff,stroke:#4338ca,color:#1f2937
     classDef machine fill:#f3f4f6,stroke:#6b7280,color:#1f2937
-    class you,waiting,moira,cerebro,forge,ux,psylocke,cypher,producer withyou
+    class you,waiting,feedback,orchestrator,findings,ux,verifier,reviewer,producer withyou
     class unranked,ranked,agreed queue
-    class ship,bishop machine
+    class ship,bugfixer machine
 ```
 
 ## Prerequisites

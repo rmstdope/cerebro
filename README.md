@@ -106,6 +106,63 @@ flowchart LR
     class issues,external,verified,reopened endpoint
 ```
 
+
+### Inside a producer
+
+A producer takes one bead from *Ready to produce* through four steps. Before it hands the pull
+request over, a review sub-agent reads the diff cold, without the producer's context, and the
+producer answers every finding. The dashed loops are the gates a project may declare in
+`navigator_gates` (`plan`, `review`, `merge`): with none declared, the producer decides all three
+on its own; under `merge`, you merge the pull request instead of Ship.
+
+<!-- Mermaid, laid out by ELK like the chart above. -->
+```mermaid
+---
+config:
+  layout: elk
+  elk:
+    cycleBreakingStrategy: MODEL_ORDER
+    considerModelOrder: NODES_AND_EDGES
+    forceNodeModelOrder: true
+  theme: base
+  themeVariables:
+    background: transparent
+    edgeLabelBackground: transparent
+    lineColor: "#9ca3af"
+    textColor: "#ffffff"
+    primaryTextColor: "#ffffff"
+    primaryColor: transparent
+    primaryBorderColor: "#9ca3af"
+---
+flowchart LR
+    %% Nodes in the order they stand, left to right.
+    agreed[("Ready to<br/>produce")]
+    plan["<b>Plan</b><br/><i>decides the build</i>"]
+    build["<b>Build</b><br/><i>test first,<br/>gate green</i>"]
+    reviewsub["<b>Review sub-agent</b><br/><i>reads the diff cold</i>"]
+    review["<b>Review</b><br/><i>answers every finding</i>"]
+    deliver["<b>Deliver</b><br/><i>hands the pull<br/>request over</i>"]
+    ship["<b>Ship</b><br/>merges once green"]
+
+    agreed --> plan --> build --> review --> deliver --> ship
+    review -- "the diff" --> reviewsub
+    reviewsub -- "findings" --> review
+
+    %% Your part, only where your project declares the gate (navigator_gates). Keep these last:
+    %% linkStyle counts every arrow above it.
+    plan -. "approve or<br/>amend the plan" .-> plan
+    review -. "approve or<br/>request changes" .-> review
+    deliver -. "you merge,<br/>not Ship" .-> deliver
+    linkStyle 7,8,9 stroke:#f59e0b,stroke-width:3px,stroke-dasharray:6 4,color:#ffffff,font-weight:bold
+
+    classDef agent fill:none,stroke:#22c55e,stroke-width:2px,color:#ffffff
+    classDef script fill:none,stroke:#9ca3af,stroke-width:2px,color:#ffffff
+    classDef queue fill:none,stroke:#818cf8,stroke-width:2px,color:#ffffff
+    class plan,build,review,deliver,reviewsub agent
+    class ship script
+    class agreed queue
+```
+
 ## Prerequisites
 
 The fleet is bash and Rust on top of programs it does not ship. Have these on `PATH`:

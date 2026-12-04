@@ -22,7 +22,8 @@ server; everything before that is `prepare`.
 
 Prepare as *Preparing, before you ask for anything* in `agents/verifier.md` says: the outcome, the
 acceptance, both halves of the plan's **User-facing decisions**, the latest `## The bug, as fixed`
-note for a bug bead, and every in-scope child for an epic. The briefing it asks for is written for
+note for a bug bead, and every in-scope child for an epic, with the epic's record (its outcome and
+success criteria) where it has one. The briefing it asks for is written for
 your own report rather than for the navigator: for each criterion, what you will do in the app and
 what success looks like.
 
@@ -86,7 +87,8 @@ Open the app in Chrome and walk the journey the bead changed, as a person would:
 the navigation, and the empty, loading, error and phone-width states where the acceptance names
 them, sized as *The navigator's window* says. Along the path, notice whether what the bead did not
 touch still behaves. For an epic, walk every child in scope: a family verdict must not hide a child
-nobody looked at.
+nobody looked at. Where the epic carries a record, walk its journey as a whole too, one log entry per
+success criterion.
 
 The evidence is a log, one entry per criterion: what you did, what appeared, and a screenshot taken
 through the Chrome integration, named in the entry. A test result, a reading of the source, or the
@@ -110,11 +112,14 @@ re-asked from that note, with no new look (a question that must show `verify`: t
 ordinary spellings*). A report at any other sha is stale: main has moved, and you look again, as the
 sha rule demands.
 
-The report, one per bead and per child where a family was walked, answers the two questions the
+The report, one per bead and per child where a family was walked (and one on the epic where it
+carries a record), answers the two questions the
 verdict turns on in `agents/verifier.md`'s *Taking the verdict*, each from the log:
 
 1. **Does it do what was agreed?** The acceptance, and the mockup where there is one.
-2. **Does it solve the problem it was filed for?** The `## Outcome`.
+2. **Does it solve the problem it was filed for?** The `## Outcome`. For a family whose epic carries
+   a record, the record's `## Outcome` and each of its `## Success criteria`, answered once for the
+   family on the epic's report, as `agents/verifier.md`'s *Taking the verdict* says for an epic.
 
 The recommendation follows that section's rule: yes and yes is **Passed**; yes and no is **Passed,
 with a follow-up** unless the delivered work should not stand, which is **Failed**, `--fault plan`;

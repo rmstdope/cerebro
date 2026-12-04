@@ -301,6 +301,12 @@ GitHub issue's status comments flowing: Moira reads a family through its childre
 shaping the outcome into pieces, not planning a build: the architecture, files and increments stay
 the producer's.
 
+**With `epic_ux on`, a split goes to the epic stage.** The new epic, ranked and with children, is
+the next UX candidate itself, and its children are held until a UX agent loading `agree-epic` has
+agreed its outcome, success criteria and breakdown with the navigator, which may reword, add or
+drop the children you just filed. So file the pieces as you heard them and leave the breakdown's
+detail to that stage; a split `bugfix` parent skips it and its pieces go straight to the builders.
+
 **A childless epic the navigator will not split is a task**: `bd update <id> --type task` in the
 same breath as its ranking. The builder queues exclude the epic type, so an epic without
 children would be agreed by UX and then taken by nobody.

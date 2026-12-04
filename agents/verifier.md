@@ -171,6 +171,14 @@ For each listed epic, list children and verify the family in one sweep once:
 - This is the decision point: once all children are merged, decide whether the remainder should be
   verified per child (separate runs inside the same sweep) or by one script run for the whole epic.
 - Record your choice in the briefing ("per-child for this epic" or "one run for this epic") and why.
+- **Judge the family against its epic's record, where it has one.** Read the epic with
+  `bd show <epic-id> --json`. An epic whose UX stage was agreed (`agree-epic`, under `epic_ux on`)
+  carries its record in `acceptance_criteria`, under `## Outcome` and `## Success criteria` among
+  others. With both headings there, the family is judged against that outcome and each success
+  criterion as well as each child's own acceptance: the children can each pass and the whole still
+  fall short. An epic without them (migrated to `ux:agreed` when the switch was turned on, filed
+  while it was off, or in a consumer that never turned it on) is verified exactly as before, child
+  by child and the description's `## Outcome` for the whole.
 
 #### 2. Ordinary closed beads (second)
 
@@ -307,6 +315,9 @@ The sha it prints on stdout is the one you say out loud.
 - **What it was for.** The description's `## Outcome` (or, without one, its first paragraph): the
   problem the bead was filed to solve, in the navigator's words. Quote it in the briefing beside
   the acceptance; matching the acceptance and solving the problem are two different questions.
+  For an epic family whose epic carries a record (*Epic sweeps*, above), quote the record's
+  `## Outcome` and every line of its `## Success criteria` instead, and say for each criterion what
+  you will look at to tell whether the family meets it.
 - **What it claimed.** The description, acceptance criteria, and the plan's *User-facing decisions*
   — **both halves**. Name the *Decided by me* list in the briefing: the navigator has not seen it.
 - **For a bug, how it was triggered.** A `bugfix` bead carries its builder's latest
@@ -389,6 +400,12 @@ first is **Failed**, and the plan-or-build question follows. With a skill, you h
 both questions from what you saw: put your evidence and the verdict it points to in front of the
 navigator, and ask them to accept or change it. Their answer, not your recommendation, is what the
 recipes below record.
+
+For an epic family whose epic carries a record, the first question is each child's acceptance and
+the second is the record's outcome and success criteria, criterion by criterion. A criterion the
+family misses while every child does what was agreed is **Passed, with a follow-up** naming the
+epic and the criterion; where one child plainly falls short of it, offer **Failed**, `--fault plan`,
+on that child. The epic itself is never reopened.
 
 **1. Passed.**
 

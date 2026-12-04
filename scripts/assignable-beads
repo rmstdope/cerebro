@@ -23,6 +23,13 @@
 # a session that has ended, and a builder handed it would build what a planner still holds
 # (cb-10d.2.2).
 #
+# THE EPIC GATE (cb-lsbk.1), behind `project-conf epic_ux on` and off when absent. On, a bead under
+# an open epic not yet past UX, at any depth, is held: the epic's experience is agreed before any
+# of its pieces is built. `bd ready` carries no parent, and excludes epics, so the holders come from
+# one more read, `work-beads --status open --keep-split-epics`, and the rule from `gate_held` in
+# `candidate-label-policy.jq`, the one spelling `stage-candidates` uses too. A `bugfix` epic holds
+# nothing. Off, that read is not made and the answer is today's.
+#
 # It fails LOUDLY - non-zero, a message on stderr, nothing on stdout - when `bd` fails or prints
 # something this script cannot read. An empty array that meant "the query broke" would tell the view
 # there is nothing to build.
@@ -58,14 +65,30 @@ if ! raw="$(bd --readonly -C "$root" ready --exclude-label "$human_label" \
   exit 1
 fi
 
+holders='[]'
+if [[ "$("$script_dir/project-conf" epic_ux off 2>/dev/null)" == on ]]; then
+  if ! board="$("$script_dir/work-beads" --status open --keep-split-epics)"; then
+    echo "assignable-beads: work-beads failed - cannot tell which beads an epic holds" >&2
+    exit 1
+  fi
+  if ! holders="$(printf '%s' "$board" | jq -c -L "$script_dir" --arg bugfix "$bugfix_label" '
+        include "candidate-label-policy";
+        gate_holders($ARGS.positional; $bugfix)' --args "${past_ux_labels[@]}" 2>/dev/null)"; then
+    echo "assignable-beads: work-beads did not print JSON this script can read" >&2
+    exit 1
+  fi
+fi
+
 # P4 is unranked: the navigator has not chosen a priority, and only Cerebro touches such a bead
 # (beads-workflow, *Writing a good bead*). The fleet view hands a producer this list's first entry,
 # so the filter lives here, with a missing priority read the same way (cb-7dun).
 if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg verifier_only_label "$verifier_only_label" \
-      --arg stage "$stage_label" --arg skip "$skip_label" --arg bugfix "$bugfix_label" '
+      --arg stage "$stage_label" --arg skip "$skip_label" --arg bugfix "$bugfix_label" \
+      --argjson holders "$holders" '
       include "candidate-label-policy";
       [ .[]
       | select((.priority // 4) < 4)
+      | select(gate_held($holders) | not)
       | without_verifier_only_label($verifier_only_label)
       | ((.labels // []) | index($bugfix) != null) as $bug
       | select($bug or ((.labels // []) | index($stage)) or ((.labels // []) | index($skip)))

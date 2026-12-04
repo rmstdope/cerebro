@@ -19,7 +19,7 @@ use axum::{
     Json, Router,
 };
 use cerebro_tui::{
-    read_bead_record, read_fleet, read_health, read_work, BeadRecord, CommandRunner, Commands, FleetHealth, FleetRow, Programs,
+    read_bead_record, read_fleet, read_health, read_work_gated, BeadRecord, CommandRunner, Commands, FleetHealth, FleetRow, Programs,
     PublishedSession, ReaderPaths, SupervisionMode, WorkBuckets,
 };
 use chrono::{DateTime, Utc};
@@ -62,6 +62,8 @@ pub struct ReadOnlyService {
     /// Where the Time tab reads transcripts from; the consumer's kept copies by default.
     transcript_dirs: Arc<Vec<PathBuf>>,
     time_caches: Arc<time::TimeCaches>,
+    /// The project's epic gate (cb-lsbk.1); off unless `with_epic_ux` says otherwise.
+    epic_ux: bool,
 }
 
 #[derive(Clone)]
@@ -72,6 +74,7 @@ struct SnapshotState {
     snapshots: Arc<SnapshotCache>,
     transcript_dirs: Arc<Vec<PathBuf>>,
     time_caches: Arc<time::TimeCaches>,
+    epic_ux: bool,
 }
 
 #[derive(Default)]
@@ -133,6 +136,7 @@ impl ReadOnlyService {
             snapshots: Arc::new(SnapshotCache::default()),
             transcript_dirs,
             time_caches: Arc::new(time::TimeCaches::default()),
+            epic_ux: false,
         }
     }
 
@@ -140,6 +144,13 @@ impl ReadOnlyService {
     /// consumer's kept copies, say. A session in more than one is read once.
     pub fn with_transcript_dirs(mut self, dirs: Vec<PathBuf>) -> Self {
         self.transcript_dirs = Arc::new(dirs);
+        self
+    }
+
+    /// Partition the work board under the project's epic gate (`readers::read_epic_ux`, read once
+    /// at startup as the fleet view reads it), so the two views agree on what is held (cb-lsbk.1).
+    pub fn with_epic_ux(mut self, epic_ux: bool) -> Self {
+        self.epic_ux = epic_ux;
         self
     }
 
@@ -180,6 +191,7 @@ impl ReadOnlyService {
             snapshots: Arc::clone(&self.snapshots),
             transcript_dirs: Arc::clone(&self.transcript_dirs),
             time_caches: Arc::clone(&self.time_caches),
+            epic_ux: self.epic_ux,
         };
         Router::new()
             .route("/api/fleet", get(fleet_snapshot))
@@ -261,11 +273,12 @@ impl SnapshotState {
     async fn work(&self, fresh: Duration, after: Option<Instant>) -> (Instant, Snapshot<WorkBuckets>) {
         let reader = self.clone();
         snapshot(&self.snapshots.work, fresh, after, move || {
-            read_work(
+            read_work_gated(
                 &reader.reader_paths,
                 &reader.programs,
                 reader.commands.as_ref(),
                 &BTreeSet::new(),
+                reader.epic_ux,
             )
         })
         .await

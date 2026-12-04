@@ -54,12 +54,13 @@ case "$sub" in
     done
     jq --arg status "$status" '[ .[] | select($status == "" or .status == $status) ]' "$board" ;;
   ready)
-    with=(); without=(); unassigned=false
+    with=(); without=(); unassigned=false; exclude_type=""
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --label) with+=("$2"); shift 2 ;;
         --exclude-label) without+=("$2"); shift 2 ;;
-        --exclude-type|-n) shift 2 ;;
+        --exclude-type) exclude_type="$2"; shift 2 ;;
+        -n) shift 2 ;;
         --unassigned) unassigned=true; shift ;;
         *) shift ;;
       esac
@@ -67,8 +68,8 @@ case "$sub" in
     json_list() { printf '%s\n' "$@" | jq -R . | jq -s 'map(select(. != ""))'; }
     jq --argjson with "$(json_list ${with[@]+"${with[@]}"})" \
        --argjson without "$(json_list ${without[@]+"${without[@]}"})" \
-       --argjson unassigned "$unassigned" '
-      [ .[] | select(.status == "open")
+       --argjson unassigned "$unassigned" --arg exclude_type "$exclude_type" '
+      [ .[] | select(.status == "open") | select(.issue_type != $exclude_type)
         | (.labels // []) as $ls
         | select(all($with[]; . as $l | $ls | index($l)))
         | select(any($without[]; . as $l | $ls | index($l)) | not)
@@ -367,6 +368,45 @@ for transition in park_for_ui_decision send_to_ux revise_plan agree_experience; 
   ! has_label "$drawing_label" || fail "$transition left a pending drawing on the bead"
 done
 pass "a newer UX decision cancels a pending drawing"
+
+# --- the epic gate (cb-lsbk.1): both queues answer tests/lib/epic-gate.json ---------------------------
+
+queue_ids() {
+  jq -r '[.[].id] | join(" ")'
+}
+gate_table="$repo_root/tests/lib/epic-gate.json"
+cases="$(jq '[.[] | select(has("_") | not)] | length' "$gate_table")"
+for ((i = 0; i < cases; i++)); do
+  name="$(jq -r --argjson i "$i" '[.[] | select(has("_") | not)][$i].name' "$gate_table")"
+  row="$(jq -c --argjson i "$i" '[.[] | select(has("_") | not)][$i]' "$gate_table")"
+  if [[ "$(jq -r '.epic_ux' <<<"$row")" == true ]]; then
+    printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+  else
+    rm -f "$consumer/.cerebro/project.conf"
+  fi
+  with_board "$(jq -c '.beads' <<<"$row")"
+  want="$(jq -r '.ux | join(" ")' <<<"$row")"
+  got="$(bd_env bash "$scripts/stage-candidates" ux | queue_ids)" || fail "$name: stage-candidates failed"
+  [[ "$got" == "$want" ]] || fail "$name: the UX queue offers [$got], not [$want]"
+  want="$(jq -r '.producer | join(" ")' <<<"$row")"
+  got="$(bd_env bash "$scripts/assignable-beads" | queue_ids)" || fail "$name: assignable-beads failed"
+  [[ "$got" == "$want" ]] || fail "$name: the producer queue offers [$got], not [$want]"
+done
+rm -f "$consumer/.cerebro/project.conf"
+pass "the epic gate: both queues answer every row of tests/lib/epic-gate.json"
+
+with_board '[{"id":"eg-a","status":"open","assignee":"Xavier","priority":2,"issue_type":"epic","labels":[]},
+             {"id":"eg-a.1","status":"open","assignee":"","priority":2,"issue_type":"task","labels":["ux:agreed"]}]'
+printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+got="$(offered_by eg-a.1)"
+[[ -z "$got" ]] || fail "a child under an epic being designed is offered by [$got]"
+apply_route eg-a agree_experience --assignee "" --if-assignee Xavier
+got="$(offered_by eg-a.1)"
+[[ "$got" == "producer" ]] || fail "a child whose epic the UX stage recorded is offered by [$got], not by the producer queue alone"
+got="$(offered_by eg-a)"
+[[ -z "$got" ]] || fail "an agreed epic is offered by [$got]"
+rm -f "$consumer/.cerebro/project.conf"
+pass "agree_experience on an epic releases its children to the producer queue"
 
 # --- several transitions in one call: every one's flags; one unknown name refuses them all ----------
 

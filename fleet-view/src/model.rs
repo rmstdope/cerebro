@@ -990,6 +990,15 @@ pub struct WorkBuckets {
     /// The title of every epic that has a child on the board, keyed by id; a child's epic is its
     /// id before the last dot. Nothing in the fleet view renders it; the web console groups by it.
     pub epics: BTreeMap<String, String>,
+    /// Under the epic gate (`project.conf epic_ux on`, cb-lsbk.1): every bead with an open epic
+    /// above it, at any depth, that is not yet past UX and not a bug. Empty with the gate off.
+    /// The pane marks the rows still to be picked up; the queues hold them in the scripts.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub held: BTreeSet<String>,
+    /// Under the epic gate: the split epics listed as work because they wait for their own design,
+    /// and are not themselves held by an epic above them. Empty with the gate off.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub waiting_epics: BTreeSet<String>,
 }
 
 /// One row of a queue script - the planning role's (`stage-candidates ux`) or `assignable-beads` -
@@ -1196,7 +1205,42 @@ pub fn apply_second_look(buckets: &mut WorkBuckets) {
 /// `ux:agreed` stage label, and anything else open is unplanned; `closed` is merged unless it carries a settled verification label; every other
 /// status (blocked, deferred, an unknown future status) appears in no bucket.
 pub fn partition_beads(beads: Vec<Bead>) -> WorkBuckets {
+    partition_beads_gated(beads, false)
+}
+
+/// Every dot-prefix of ID, nearest last: `cb-a.1.2` is under `cb-a` and `cb-a.1`. The parentage
+/// rule `parent_ids` uses, walked all the way up.
+fn ancestor_ids(id: &str) -> impl Iterator<Item = &str> {
+    id.match_indices('.').map(move |(at, _)| &id[..at])
+}
+
+/// The open epics that hold what is under them under the epic gate: not past UX (`planned`
+/// counts, as in `candidate-label-policy.sh`'s `past_ux_labels`) and not a bug. The one Rust
+/// spelling of `gate_holders` in `scripts/candidate-label-policy.jq`, held to it by
+/// `tests/lib/epic-gate.json`.
+fn gate_holders(beads: &[Bead]) -> BTreeSet<String> {
+    beads
+        .iter()
+        .filter(|bead| bead.issue_type == CONDITIONAL_ISSUE_TYPE && bead.status == "open")
+        .filter(|bead| !past_ux_stage(bead) && !bead.labels.iter().any(|l| l == PLAN_LABEL))
+        .filter(|bead| !is_bug(bead))
+        .map(|bead| bead.id.clone())
+        .collect()
+}
+
+/// `partition_beads`, and with EPIC_UX the epic gate (cb-lsbk.1): an open split epic not yet past
+/// UX is work waiting for its design, routed like any open bead (Unplanned, Being planned when a
+/// UX agent holds it, Waiting on you when parked), and every bead under one is named in `held`.
+/// With EPIC_UX false this is `partition_beads` exactly.
+pub fn partition_beads_gated(beads: Vec<Bead>, epic_ux: bool) -> WorkBuckets {
     let mut buckets = WorkBuckets::default();
+    let holders = if epic_ux { gate_holders(&beads) } else { BTreeSet::new() };
+    buckets.held = beads
+        .iter()
+        .filter(|bead| !is_event(bead))
+        .filter(|bead| ancestor_ids(&bead.id).any(|a| holders.contains(a)))
+        .map(|bead| bead.id.clone())
+        .collect();
     buckets.linked = linked_beads(&beads);
     buckets.needs_navigator = beads
         .iter()
@@ -1210,8 +1254,13 @@ pub fn partition_beads(beads: Vec<Bead>) -> WorkBuckets {
         .filter(|bead| bead.issue_type == CONDITIONAL_ISSUE_TYPE && parents.contains(&bead.id))
         .map(|bead| (bead.id.clone(), bead.title.clone()))
         .collect();
+    buckets.waiting_epics = holders
+        .iter()
+        .filter(|id| parents.contains(*id) && !buckets.held.contains(*id))
+        .cloned()
+        .collect();
     for bead in beads {
-        if is_bookkeeping(&bead, &parents, &closed_parents) {
+        if is_bookkeeping(&bead, &parents, &closed_parents) && !holders.contains(&bead.id) {
             continue;
         }
         match bead.status.as_str() {
@@ -2170,6 +2219,78 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// One row of `tests/lib/epic-gate.json`. The queues' expectations (`ux`, `producer`) are the
+    /// scripts'; this crate answers the pane's two.
+    #[derive(Deserialize)]
+    struct EpicGateRow {
+        name: String,
+        epic_ux: bool,
+        beads: Vec<Bead>,
+        held: Vec<String>,
+        waiting: Vec<String>,
+    }
+
+    /// The epic gate (cb-lsbk.1) the queues and the pane share: which beads an unagreed epic
+    /// holds, and which epics are listed as waiting for their own design - and that every open
+    /// epic the gate keeps is drawn in some open section, so a held bead is never held by
+    /// something out of sight.
+    #[test]
+    fn the_epic_gate_table_is_answered() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/lib/epic-gate.json");
+        let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("epic-gate.json: {e}"));
+        let values: Vec<serde_json::Value> =
+            serde_json::from_str(&text).expect("epic-gate.json is a JSON array");
+        let rows: Vec<EpicGateRow> = values
+            .into_iter()
+            .filter(|value| value.get("_").is_none())
+            .map(|value| serde_json::from_value(value).expect("a well-formed row"))
+            .collect();
+        assert!(!rows.is_empty(), "epic-gate.json has no rows");
+
+        for row in rows {
+            let ids = |set: &BTreeSet<String>| set.iter().cloned().collect::<Vec<_>>();
+            let mut want_held = row.held.clone();
+            want_held.sort();
+            let mut want_waiting = row.waiting.clone();
+            want_waiting.sort();
+            let buckets = partition_beads_gated(row.beads.clone(), row.epic_ux);
+            assert_eq!(ids(&buckets.held), want_held, "{}: held", row.name);
+            assert_eq!(ids(&buckets.waiting_epics), want_waiting, "{}: waiting", row.name);
+            for epic in &row.waiting {
+                assert!(
+                    buckets.unplanned.iter().any(|b| &b.id == epic),
+                    "{}: {epic} is not listed under Unplanned",
+                    row.name
+                );
+            }
+            if !row.epic_ux {
+                assert_eq!(buckets, partition_beads(row.beads), "{}: off is today", row.name);
+            }
+        }
+    }
+
+    /// An epic a UX agent holds is Being planned; one inside an unagreed epic is listed, held.
+    #[test]
+    fn a_gated_epic_is_routed_like_open_work() {
+        let mut outer = bead("eg-a", "open", "epic", &[]);
+        outer.assignee = Some("Xavier".into());
+        let beads = vec![
+            outer,
+            bead("eg-a.1", "open", "epic", &[]),
+            bead("eg-a.1.1", "open", "task", &["ux:agreed"]),
+        ];
+        let buckets = partition_beads_gated(beads, true);
+        assert_eq!(buckets.being_planned.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["eg-a"]);
+        let unplanned: Vec<_> = buckets.unplanned.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(unplanned, ["eg-a.1"]);
+        assert!(buckets.held.contains("eg-a.1"));
+        assert_eq!(
+            buckets.ux_agreed.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(),
+            ["eg-a.1.1"],
+            "a held piece keeps its section"
+        );
     }
 
     /// The set is DIRECT parents, not ancestors: everything before an id's LAST dot. A

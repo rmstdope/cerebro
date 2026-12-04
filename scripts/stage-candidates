@@ -20,6 +20,13 @@
 # direct child is bookkeeping - and this script must add NO epic rule of its own. A second copy of
 # that rule is what this script exists to end.
 #
+# THE EPIC GATE (cb-lsbk.1), behind `project-conf epic_ux on` and off when absent. On, this script
+# asks `work-beads --keep-split-epics`, so an epic with children is in the list too: one not yet
+# past UX is a candidate like any other bead (the rules below already refuse an agreed or `bugfix`
+# one), and every bead under it, at any depth, is held (`gate_held` in `candidate-label-policy.jq`,
+# the one spelling of the rule). An epic inside an unagreed epic is held like any other bead, and
+# becomes a candidate once the outer one is agreed. Off, the call and the answer are today's.
+#
 # Four jq traps, each of which fails silently if it is got wrong:
 #
 #   1. `index(...)` returns the POSITION, null when absent; in jq only null and false are falsy, so
@@ -86,7 +93,12 @@ done
 # call: under `pipefail` a `work-beads` failure inside a pipeline is this
 # script's failure too, but this script must leave stdout EMPTY on a failure, and a pipeline that
 # has already started writing cannot promise that.
-if ! raw="$("$script_dir/work-beads" --status open)"; then
+gate=false
+if [[ "$("$script_dir/project-conf" epic_ux off 2>/dev/null)" == on ]]; then gate=true; fi
+work_args=(--status open)
+if $gate; then work_args+=(--keep-split-epics); fi
+
+if ! raw="$("$script_dir/work-beads" "${work_args[@]}")"; then
   echo "stage-candidates: work-beads failed - cannot list the candidates" >&2
   exit 1
 fi
@@ -95,10 +107,12 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg mode "$mode" \
     --arg human "$human_label" \
     --arg stale "$stale_verdict_label" --arg verifier_only_label "$verifier_only_label" \
     --arg bugfix "$bugfix_label" --arg ui_question "$ui_question_label" \
-    --arg plan_revise "$plan_revise_label" --arg drawing "$drawing_label" '
+    --arg plan_revise "$plan_revise_label" --arg drawing "$drawing_label" \
+    --argjson gate "$gate" '
     include "candidate-label-policy";
     $ARGS.positional as $past
     | . as $all
+    | (if $gate then gate_holders($past; $bugfix) else [] end) as $holders
     | (reduce $all[] as $b ({}; .[$b.id] = $b)) as $by_id
     | def held: ((.assignee // "") != "");
       def satisfied: past_ux($past);
@@ -120,6 +134,7 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg mode "$mode" \
         | select([ (.dependencies // [])[]
                    | select(.type == "blocks")
                    | select(unsatisfied_blocker(.depends_on_id)) ] | length == 0)
+        | select(gate_held($holders) | not)
       ] | sort_by(.priority, .id)' --args "${past_ux_labels[@]}" 2>/dev/null)"; then
   echo "stage-candidates: the bead list is not JSON this script can filter" >&2
   exit 1

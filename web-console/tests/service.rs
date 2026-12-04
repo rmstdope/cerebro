@@ -1538,3 +1538,37 @@ async fn time_with_a_broken_or_unreadable_log_is_a_502() {
         assert!(body["error"].as_str().unwrap().contains("could not read the transition log"), "{body}");
     }
 }
+
+/// The board as the fleet view's gate sees it (cb-lsbk.1): an unagreed epic and one piece under
+/// it. Every other read answers as `ToggleCommands` does.
+struct GatedBoard;
+
+impl cerebro_tui::CommandRunner for GatedBoard {
+    fn run(
+        &self,
+        program: &std::path::Path,
+        args: &[&str],
+        cwd: Option<&std::path::Path>,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, cerebro_tui::ReadError> {
+        if program.file_name().is_some_and(|name| name == "bd") && args.contains(&"list") {
+            return Ok(br#"[{"id":"cb-e","title":"an epic","status":"open","issue_type":"epic","priority":2},
+                {"id":"cb-e.1","title":"a piece","status":"open","issue_type":"task","priority":2,"labels":["ux:agreed"]}]"#
+                .to_vec());
+        }
+        ToggleCommands { fails: AtomicBool::new(false) }.run(program, args, cwd, timeout)
+    }
+}
+
+#[tokio::test]
+async fn work_snapshot_carries_the_epic_gate_the_project_declares() {
+    let response = service_with_commands(PathBuf::from("/assets"), Arc::new(GatedBoard))
+        .with_epic_ux(true)
+        .router()
+        .oneshot(Request::builder().method(Method::GET).uri("/api/work").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let body = String::from_utf8(to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap();
+    assert!(body.contains(r#""held":["cb-e.1"]"#), "{body}");
+    assert!(body.contains(r#""waiting_epics":["cb-e"]"#), "{body}");
+}

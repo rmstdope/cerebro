@@ -321,7 +321,10 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     // that a test about parsing answers from a table instead of starting a process.
     let commands: Commands = Arc::new(RealCommands);
     let fleet_worker = FleetWorker::spawn(paths.clone(), Programs::default(), commands.clone());
-    let work_worker = WorkWorker::spawn(paths.clone(), Programs::default(), commands.clone());
+    // Before the work worker, which partitions under it; its complaint joins the others below.
+    let (epic_ux, epic_ux_complaint) = readers::read_epic_ux(&paths, commands.as_ref());
+    let work_worker =
+        WorkWorker::spawn(paths.clone(), Programs::default(), commands.clone(), epic_ux);
     // A fourth thread for `gh`, on its own ten-minute cadence: three network calls behind a
     // rate limit would otherwise freeze the screen, keys and all (cb-kcs.4.3).
     // A seventh thread for one bead's `bd show`, spawned per `Enter` rather than on a cadence
@@ -405,6 +408,7 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     // Onto the same vector, so a bad declaration reaches the header by the path the spacing
     // complaint already uses.
     complaints.extend(multiple_complaint);
+    complaints.extend(epic_ux_complaint);
     let (work_refresh, work_refresh_complaint) =
         readers::read_work_refresh(&paths, commands.as_ref());
     app.set_work_refresh_interval(work_refresh);
@@ -3687,7 +3691,7 @@ mod main_tests {
 
     fn work_worker() -> WorkWorker {
         let (paths, programs) = nowhere();
-        WorkWorker::spawn(paths, programs, Arc::new(RealCommands))
+        WorkWorker::spawn(paths, programs, Arc::new(RealCommands), false)
     }
 
     fn detail_worker() -> DetailWorker {
@@ -4113,6 +4117,7 @@ mod main_tests {
             },
             Programs::default(),
             Arc::new(slow),
+            false,
         );
 
         let mut terminal = Terminal::new(TestBackend::new(100, 20)).unwrap();

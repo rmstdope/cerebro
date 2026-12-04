@@ -33,7 +33,7 @@ use crate::lifecycle::LastExit;
 use crate::session::SessionView;
 use crate::readers::{
     read_bead_detail, read_fleet, read_gh, read_health, read_history,
-    read_ship, read_sweeps, read_work, ShipAct,
+    read_ship, read_sweeps, read_work_gated, ShipAct,
     Commands, Judged, Programs, ReaderPaths, ReadError,
 };
 use crate::sweeps::Finding;
@@ -975,6 +975,21 @@ pub enum BeadTag {
     Pad,
 }
 
+/// What the epic gate (cb-lsbk.1, `epic_ux on`) says about a work row. Always `None` with the
+/// switch off, so the pane reads exactly as it did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GateMark {
+    None,
+    /// An epic waiting for its design: its `epic` is drawn in the blue accent.
+    WaitingEpic,
+    /// A bead under an unagreed epic, still to be picked up: the whole row dimmed, `held`.
+    Held,
+}
+
+/// The sections whose rows are still to be picked up, and so can be drawn held. Claimed, Being
+/// planned and Waiting on you show a held bead exactly as before (the agreed experience).
+const HOLDABLE_SECTIONS: [&str; 3] = [UX_AGREED_SECTION, "Unplanned", "Planned, unclaimed"];
+
 /// How many rows of one Work section are drawn before the rest become `+N more`.
 ///
 /// Eight, so the sections worth reading are not pushed off the bottom by the third. The way past
@@ -1056,6 +1071,7 @@ pub enum WorkBodyLine<'a> {
         suffix: Option<String>,
         tone: Option<WorkBeadTone>,
         tag: BeadTag,
+        mark: GateMark,
     },
     /// `  (none)`.
     Empty,
@@ -1592,7 +1608,7 @@ fn sections_body<'a>(
         if index > 0 {
             body.push(WorkBodyLine::Blank);
         }
-        body.extend(section_body(app, title, beads, kind, &planned_ready, now));
+        body.extend(section_body(app, title, beads, kind, &planned_ready, buckets, now));
     }
     body
 }
@@ -1607,6 +1623,7 @@ fn section_body<'a>(
     beads: &'a [Bead],
     kind: SectionKind,
     planned_ready: &std::collections::BTreeSet<String>,
+    buckets: &WorkBuckets,
     now: DateTime<Utc>,
 ) -> Vec<WorkBodyLine<'a>> {
     let sorted = match kind {
@@ -1624,8 +1641,20 @@ fn section_body<'a>(
     let expanded = hidden > 0 && app.expanded.contains(title);
     let shown = if expanded { sorted.len() } else { WORK_ROWS_PER_SECTION };
     for bead in sorted.iter().take(shown) {
-        let suffix = row_suffix(bead, kind, now);
-        let tone = if title == "Planned, unclaimed" {
+        let mut suffix = row_suffix(bead, kind, now);
+        let held = HOLDABLE_SECTIONS.contains(&title) && buckets.held.contains(&bead.id);
+        let mark = if held {
+            suffix = Some("held".to_string());
+            GateMark::Held
+        } else if buckets.waiting_epics.contains(&bead.id) && kind != SectionKind::Paused {
+            suffix = Some("epic".to_string());
+            GateMark::WaitingEpic
+        } else {
+            GateMark::None
+        };
+        let tone = if held {
+            None
+        } else if title == "Planned, unclaimed" {
             if planned_ready.contains(&bead.id) {
                 Some(WorkBeadTone::Ready)
             } else {
@@ -1639,7 +1668,7 @@ fn section_body<'a>(
             (true, true) => BeadTag::Bug,
             (true, false) => BeadTag::Pad,
         };
-        body.push(WorkBodyLine::Bead { bead, suffix, tone, tag });
+        body.push(WorkBodyLine::Bead { bead, suffix, tone, tag, mark });
         if let Some(picker) = app.give.as_ref().filter(|p| p.bead == bead.id) {
             let candidates = crate::give::candidates(
                 bead,
@@ -4169,9 +4198,9 @@ impl Worker<Vec<FleetRow>> {
 }
 
 impl Worker<WorkBuckets, BTreeSet<String>> {
-    pub fn spawn(paths: ReaderPaths, programs: Programs, commands: Commands) -> Self {
+    pub fn spawn(paths: ReaderPaths, programs: Programs, commands: Commands, epic_ux: bool) -> Self {
         Self::spawn_reader(move |roles: BTreeSet<String>| {
-            read_work(&paths, &programs, commands.as_ref(), &roles)
+            read_work_gated(&paths, &programs, commands.as_ref(), &roles, epic_ux)
         })
     }
 }

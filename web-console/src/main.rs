@@ -29,18 +29,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let transcript_dirs: Vec<PathBuf> = std::iter::once(shared_root.join(".cerebro/state/transcripts"))
         .chain(claude_projects)
         .collect();
+    let reader_paths = ReaderPaths {
+        scripts_dir: shared_root.join(".cerebro/cerebro/scripts"),
+        consumer_root,
+        shared_root,
+    };
+    let (epic_ux, epic_ux_complaint) = cerebro_tui::readers::read_epic_ux(&reader_paths, &RealCommands);
+    if let Some(complaint) = epic_ux_complaint {
+        eprintln!("cerebro-web: {complaint}");
+    }
     let service = ReadOnlyService::new(
-        ReaderPaths {
-            scripts_dir: shared_root.join(".cerebro/cerebro/scripts"),
-            consumer_root,
-            shared_root,
-        },
+        reader_paths,
         Programs::default(),
         Arc::new(RealCommands),
         SupervisionMode::ReadOnly(cerebro_tui::ReadOnlyReason::NotOwned),
         assets_dir,
     )
-    .with_transcript_dirs(transcript_dirs);
+    .with_transcript_dirs(transcript_dirs)
+    .with_epic_ux(epic_ux);
     service.validate_listener_address(address)?;
 
     let listener = tokio::net::TcpListener::bind(address).await?;

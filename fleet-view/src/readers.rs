@@ -552,6 +552,29 @@ pub fn read_work_refresh(
     }
 }
 
+/// The project.conf switch for the epic gate (cb-lsbk.1): `on` lists an unagreed epic with
+/// children as work waiting for its design and marks every bead under it held, as the queue
+/// scripts hold it. ABSENT, or `off`, is the pane before the switch existed.
+pub const EPIC_UX_KEY: &str = "epic_ux";
+
+/// Whether this project declares the epic gate on, and a complaint if it declared something
+/// that is neither `on` nor `off` - by `read_ux_multiple`'s rules, read as off. The queue scripts
+/// read anything but `on` as off too, so the pane never shows a gate the queues do not apply.
+///
+/// Runs once, at startup, beside `read_ux_multiple`.
+pub fn read_epic_ux(paths: &ReaderPaths, commands: &dyn CommandRunner) -> (bool, Option<String>) {
+    match read_declaration(paths, EPIC_UX_KEY, commands) {
+        Ok(Some(raw)) if raw == "on" => (true, None),
+        Ok(Some(raw)) if raw == "off" => (false, None),
+        Ok(None) => (false, None),
+        Ok(Some(raw)) => (
+            false,
+            Some(format!("project.conf: {EPIC_UX_KEY} is neither on nor off (\"{raw}\"); using off.")),
+        ),
+        Err(error) => (false, Some(unreadable(paths, EPIC_UX_KEY, "off", &error))),
+    }
+}
+
 /// Where this checkout's supervision lease lives: the three answers `fleet-supervisor` gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SupervisorLocation {
@@ -752,7 +775,18 @@ pub fn read_work(
     commands: &dyn CommandRunner,
     planning_roles: &BTreeSet<String>,
 ) -> Result<WorkBuckets, ReadError> {
-    let mut buckets = model::partition_beads(read_beads(paths, programs, commands)?);
+    read_work_gated(paths, programs, commands, planning_roles, false)
+}
+
+/// `read_work`, partitioned under the epic gate when EPIC_UX (`read_epic_ux`, cb-lsbk.1).
+pub fn read_work_gated(
+    paths: &ReaderPaths,
+    programs: &Programs,
+    commands: &dyn CommandRunner,
+    planning_roles: &BTreeSet<String>,
+    epic_ux: bool,
+) -> Result<WorkBuckets, ReadError> {
+    let mut buckets = model::partition_beads_gated(read_beads(paths, programs, commands)?, epic_ux);
     buckets.assignable = read_assignable(paths, commands)?;
     buckets.second_look = read_second_look(paths, commands)?;
     model::apply_second_look(&mut buckets);
@@ -2142,6 +2176,24 @@ mod tests {
         // Nothing declared: 1.
         let absent = FakeCommands::new(|_: &Call| Ok(b"\n".to_vec()));
         assert_eq!(read_ux_multiple(&paths, &absent), (1, None));
+    }
+
+    #[test]
+    fn project_conf_declares_the_epic_gate_and_names_a_bad_one() {
+        let paths = paths_at(Path::new("/consumer"));
+        let answer = |text: &'static str| FakeCommands::new(move |_: &Call| Ok(text.as_bytes().to_vec()));
+        assert_eq!(read_epic_ux(&paths, &answer("on\n")), (true, None));
+        assert_eq!(read_epic_ux(&paths, &answer("off\n")), (false, None));
+        assert_eq!(read_epic_ux(&paths, &answer("\n")), (false, None));
+        assert_eq!(
+            read_epic_ux(&paths, &answer("yes\n")),
+            (false, Some("project.conf: epic_ux is neither on nor off (\"yes\"); using off.".to_string()))
+        );
+        let refused = FakeCommands::failing(|| exit(2, "gone\n"));
+        assert_eq!(
+            read_epic_ux(&paths, &refused).1.as_deref(),
+            Some("project.conf: epic_ux could not be read, using off: fake exited with status Some(2): gone")
+        );
     }
 
     #[test]

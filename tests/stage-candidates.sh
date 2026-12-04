@@ -291,11 +291,35 @@ ids="$(run ux | ids_of)"
 pass "the ux stage accepts an agreed blocker"
 
 
+# --- the epic gate's switch decides the work-beads call (cb-lsbk.1) -----------------------------
+#
+# What the gate admits and holds is tests/label-routes.sh's, against tests/lib/epic-gate.json; here,
+# that off (absent, or anything but `on`) is today's call exactly, and on asks for every epic.
+# An epic whose child is outside the open list: bd children says it is split.
+split='[{"id":"tt-e","issue_type":"epic","priority":2,"labels":[]}]'
+for declared in "" "epic_ux off" "epic_ux yes"; do
+  if [ -n "$declared" ]; then printf '%s\n' "$declared" > "$consumer/.cerebro/project.conf"; else rm -f "$consumer/.cerebro/project.conf"; fi
+  set_stub "$split"
+  set_stub_for children '[{"id":"tt-e.1","issue_type":"task"}]'
+  ids="$(run ux | ids_of)"
+  [ "$ids" = "" ] || fail "'$declared' listed a split epic: '$ids'"
+done
+printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+set_stub "$split"
+set_stub_for children '[{"id":"tt-e.1","issue_type":"task"}]'
+ids="$(run ux | ids_of)"
+[ "$ids" = "tt-e " ] || fail "epic_ux on did not list the unagreed split epic: '$ids'"
+[ ! -f "$stub_dir/argv.children" ] || fail "epic_ux on still asked bd children"
+rm -f "$consumer/.cerebro/project.conf"
+pass "only epic_ux on lists a split epic; anything else is today's answer"
+
 # --- stage-candidates spells no epic rule of its own ---------------------------------------------
 #
 # `work-beads` has owned that rule since cb-hzl. The header may explain it; the code may not restate
 # it. The assertion is on the code with comment lines stripped.
-code="$(grep -v '^[[:space:]]*#' "$consumer/.cerebro/cerebro/scripts/stage-candidates")"
+# The epic gate's switch and the flag it passes work-beads name the word without being a rule.
+code="$(grep -v '^[[:space:]]*#' "$consumer/.cerebro/cerebro/scripts/stage-candidates" \
+  | sed -e 's/--keep-split-epics//g' -e 's/epic_ux//g')"
 if grep -q 'epic' <<<"$code"; then
   fail "stage-candidates spells an epic rule of its own; work-beads owns that since cb-hzl"
 fi

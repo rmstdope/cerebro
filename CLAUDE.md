@@ -118,7 +118,7 @@ were tuned against — read it before changing any role. Which names run which r
 
 | role            | agent file              | skill                | job                                     |
 |-----------------|-------------------------|----------------------|-----------------------------------------|
-| `ux`            | `agents/ux.md`          | `agree-experience`   | agrees what a person will see           |
+| `ux`            | `agents/ux.md`          | `agree-experience`, or `agree-epic` for an epic | agrees what a person will see           |
 | `producer`      | `agents/producer.md`    | `produce-bead`, or `fix-bug` for a bug | builds the most urgent ranked bead, agreed work or a bug, and hands it to `ship` |
 | `orchestrator`  | `agents/orchestrator.md`| `write-bead`         | ranks, files beads, stops producers  |
 | `verifier`      | `agents/verifier.md`    | `verify-bead` (when `verification_skill` names it) | verifies merged beads with the navigator|
@@ -236,8 +236,8 @@ Rules a change must keep:
   `epic-family.json`).
 - No const here has a literal twin in the scripts, but some bounds must fit one another; change
   either side with the other in view. `scripts/producer-brief`'s two bounded reads together, and
-  `scripts/ux-brief`'s pull, stay under `HANDOVER_GRACE_SECONDS`; `app::SHIP_INTERVAL` stays well
-  under `scripts/ship`'s `heartbeat_seconds`.
+  `scripts/ux-brief`'s two bounded reads (the pull and an epic's children) together, stay under
+  `HANDOVER_GRACE_SECONDS`; `app::SHIP_INTERVAL` stays well under `scripts/ship`'s `heartbeat_seconds`.
 
 ## Where each rule lives
 
@@ -253,10 +253,10 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/launch <Name>` — the only way a session is started; runs `launch-preflight`, reads
   `agents.conf`, passes `hooks/` through `agent-hooks-env` and `--settings`. With `--bead` it puts
   a startup brief in the prompt, which the skill reads instead of its startup reads:
-  `scripts/ux-brief` for a UX agent (`agree-experience`), `scripts/producer-brief` for a producer
-  (`produce-bead`, `fix-bug`). `scripts/brief-lib.sh` is what the two share.
+  `scripts/ux-brief` for a UX agent (`agree-experience`, or `agree-epic` with an epic-mode brief),
+  `scripts/producer-brief` for a producer (`produce-bead`, `fix-bug`). `scripts/brief-lib.sh` is what the two share.
 - `scripts/agent-definition.sh` — which agent file a role runs from and which skill a builder's
-  bead loads; `launch` and `launch-preflight` source it.
+  or a UX agent's bead loads; `launch` and `launch-preflight` source it.
 - `scripts/ux-sheet` — the frame of a detailed drawing: a short spec becomes one tabbed page from
   `templates/ux-sheet.html`. Its tests are `tests/ux-sheet.sh` and, in a browser,
   `tests/ux-sheet-render`.

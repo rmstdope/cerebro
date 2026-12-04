@@ -35,7 +35,9 @@ case "${args[0]}" in
             [ "${args[1]}" != "${BD_SHOW_FAIL_ID:-}" ] || exit 1
             cat "$STUB_DIR/show-${args[1]}.json" ;;
   children) [ "${BD_CHILDREN_EXIT:-0}" = 0 ] || exit "$BD_CHILDREN_EXIT"
-            cat "$STUB_DIR/children.json" ;;
+            sleep "${BD_CHILDREN_SLEEP:-0}"
+            if [ -f "$STUB_DIR/children-${args[1]}.json" ]; then cat "$STUB_DIR/children-${args[1]}.json"
+            else cat "$STUB_DIR/children.json"; fi ;;
 esac
 exit 0
 STUB
@@ -65,7 +67,7 @@ bead_json() {  # <id> <status> <assignee> [parent]
 }
 
 reset() {
-  rm -f "$stub/bd.log" "$state"/*.state.json "$stub"/show-*.json "$stub/children.json"
+  rm -f "$stub/bd.log" "$state"/*.state.json "$stub"/show-*.json "$stub"/children*.json
   rm -rf "$consumer/docs"
   : > "$consumer/.cerebro/project.conf"
   bead_json cb-a open Beast cb-epic > "$stub/show-cb-a.json"
@@ -208,6 +210,78 @@ printf 'ux_sketches maybe\n' > "$consumer/.cerebro/project.conf"
 out="$(run_brief Beast cb-a --pid 4242)" || fail "ux-brief: sketches maybe exits 0"
 grep -qF "ux_sketches off" <<<"$out" || fail "ux-brief: anything but on is printed off, got: $out"
 pass "ux_sketches is on when absent and off for anything but on"
+
+# --- an epic (cb-lsbk.7) ----------------------------------------------------------------------------
+
+epic_reset() {
+  reset
+  jq -n '[{id: "cb-e", title: "Drawings everywhere", status: "open", assignee: "Beast", priority: 1,
+           issue_type: "epic", labels: ["feature"],
+           description: "Every drawing opens anywhere.",
+           acceptance_criteria: "## Outcome\nA designer opens any drawing on any device."}]' \
+    > "$stub/show-cb-e.json"
+  jq -n '[{id: "cb-e.1", title: "Phone link", status: "open", labels: ["ux:none"],
+           description: "Link a drawing to a phone.", acceptance_criteria: "The link opens.",
+           dependencies: [{issue_id: "cb-e.1", depends_on_id: "cb-e", type: "parent-child"}]},
+          {id: "cb-e.2", title: "Tablet layout", status: "closed", labels: [],
+           description: "Lay it out on a tablet.", acceptance_criteria: "",
+           dependencies: [{issue_id: "cb-e.2", depends_on_id: "cb-e.1", type: "blocks"},
+                          {issue_id: "cb-e.2", depends_on_id: "cb-other", type: "blocks"}]},
+          {id: "cb-e.9", title: "set-state audit record", status: "closed", issue_type: "event"}]' \
+    > "$stub/children-cb-e.json"
+  mkdir -p "$consumer/docs/ui"
+  echo journey > "$consumer/docs/ui/cb-e-journey.html"
+  echo other > "$consumer/docs/ui/cb-ex-other.html"
+  echo child > "$consumer/docs/ui/cb-e.1-phone.html"
+  printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+}
+
+epic_reset
+out="$(run_brief Beast cb-e --pid 4242)" || fail "ux-brief: an epic exits 0"
+for want in "### Its children" "cb-e.1 [open]: Phone link" "Labels: ux:none" "> Link a drawing to a phone." \
+            "> The link opens." "cb-e.2 [closed]: Tablet layout" "> Lay it out on a tablet." \
+            "### Their order" "cb-e.2 after cb-e.1" "### The epic's drawings" "docs/ui/cb-e-journey.html" \
+            "> ## Outcome"; do
+  grep -qF -- "$want" <<<"$out" || fail "ux-brief: an epic's brief carries '$want', got: $out"
+done
+grep -qF "cb-e.9" <<<"$out" && fail "ux-brief: an event is no child, got: $out"
+grep -qF "cb-other" <<<"$out" && fail "ux-brief: an edge to a bead outside the family is no order, got: $out"
+epic_drawings="$(sed -n '/### The epic.s drawings/,/^### The project/p' <<<"$out")"
+grep -qE "cb-ex-other|cb-e\.1-phone" <<<"$epic_drawings" \
+  && fail "ux-brief: a child's or another bead's drawing is not the epic's, got: $epic_drawings"
+pass "an epic's brief lists its children, their order and its drawings"
+
+epic_reset
+jq -n '[{id: "cb-e.1", title: "Phone link", status: "open", labels: []}]' > "$stub/children-cb-e.json"
+rm -f "$consumer/docs/ui/cb-e-journey.html"
+out="$(run_brief Beast cb-e --pid 4242)" || fail "ux-brief: an epic with no order exits 0"
+grep -qF "No order between them is recorded." <<<"$out" || fail "ux-brief: no order is said, got: $out"
+grep -qF "None yet under docs/ui/cb-e-*." <<<"$out" || fail "ux-brief: no epic drawings is said, got: $out"
+pass "an epic with no order and no drawings says so"
+
+epic_reset
+out="$(BD_CHILDREN_EXIT=1 run_brief Beast cb-e --pid 4242 2>/dev/null)" \
+  || fail "ux-brief: a failed children read does not decide the exit status"
+grep -qF "Its children: could not read them." <<<"$out" || fail "ux-brief: a failed children read says so, got: $out"
+grep -qF "No order between them" <<<"$out" && fail "ux-brief: a failed children read is not 'no order', got: $out"
+pass "a failed read of an epic's children is said, not left as none"
+
+epic_reset
+started=$SECONDS
+out="$(BD_CHILDREN_SLEEP=20 CEREBRO_UX_BRIEF_READ_SECONDS=1 run_brief Beast cb-e --pid 4242 2>/dev/null)" \
+  || fail "ux-brief: a hung children read does not decide the exit status"
+[[ $((SECONDS - started)) -lt 10 ]] || fail "ux-brief: a hung children read is cut off, took $((SECONDS - started))s"
+grep -qF "Its children: could not read them." <<<"$out" || fail "ux-brief: a hung children read says so, got: $out"
+pass "a hung read of an epic's children is cut off at its bound"
+
+epic_reset
+: > "$consumer/.cerebro/project.conf"
+out="$(run_brief Beast cb-e --pid 4242)" || fail "ux-brief: an epic with the gate off exits 0"
+grep -qF "### Its children" <<<"$out" && fail "ux-brief: with epic_ux off an epic gets today's brief, got: $out"
+reset
+out="$(run_brief Beast cb-a --pid 4242)" || fail "ux-brief: a task exits 0"
+grep -qF "### Its children" <<<"$out" && fail "ux-brief: a task's brief has no epic section, got: $out"
+pass "a task, or an epic with epic_ux off, gets today's brief"
 
 # --- usage ---------------------------------------------------------------------------------------
 

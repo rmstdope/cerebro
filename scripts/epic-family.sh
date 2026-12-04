@@ -11,6 +11,9 @@
 # which every implementation answers. A failed or non-JSON read returns 1 with the reason on
 # stderr, never an empty family.
 #
+# `epic_family_members` filters such an array, read by its caller, the same way: for a caller that
+# had to make the `bd children` call itself (`ux-brief`, to bound it with no subshell left behind).
+#
 # `epic_family_close_parents <root> <id> <delivery> [<actor>]`, called once <id> is closed, closes
 # its parent when every member of that family is closed, and then the same one level up. <delivery>
 # ends each close reason and may be empty. It prints `closed <parent>` for each, and
@@ -28,7 +31,11 @@ epic_family_children() {
     echo "$caller: bd children printed something that is not JSON for $id" >&2
     return 1
   fi
-  jq -c '[.[] | select(.issue_type != "event")]' <<<"$children"
+  epic_family_members "$children"
+}
+
+epic_family_members() {
+  jq -c '[.[] | select(.issue_type != "event")]' <<<"$1"
 }
 
 epic_family_close_parents() {

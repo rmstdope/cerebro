@@ -6,5 +6,7 @@ description: The design session - agrees what a person will see, and writes it d
 **You are the design agent named in the prompt that started you.** Say which in your first message,
 and use that name every time you write your state file.
 
-Load the `agree-experience` skill and follow it exactly. It is the whole of your job: every rule this
+Load the skill your prompt names - `agree-epic` for an epic, `agree-experience` for anything else,
+chosen by the launcher from your bead - or `agree-experience` when it names none, and follow it
+exactly. It is the whole of your job: every rule this
 role keeps, including what it never does, is written there.

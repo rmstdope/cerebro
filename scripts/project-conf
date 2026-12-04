@@ -55,7 +55,9 @@
 #                    past UX and not a bug becomes a UX candidate, and every bead under it, at any
 #                    depth, is held out of stage-candidates ux and assignable-beads. ABSENT, or
 #                    anything but `on', is the routing before the key existed. Read by those two
-#                    scripts and the fleet view. Turning it on mid-project holds every family in
+#                    scripts and the fleet view. With it on, stage-candidates ux also offers no
+#                    piece while a sibling (same direct parent) is held by a UX agent or has a
+#                    drawing being merged, unless parked (cb-lsbk.6). Turning it on mid-project holds every family in
 #                    flight, so first mark each open epic that has children (an event bead is
 #                    none, as in work-beads) agreed:
 #                      bd list --type epic --status open --json | jq -r '.[].id' |

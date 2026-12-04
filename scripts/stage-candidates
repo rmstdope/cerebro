@@ -27,6 +27,12 @@
 # the one spelling of the rule). An epic inside an unagreed epic is held like any other bead, and
 # becomes a candidate once the outer one is agreed. Off, the call and the answer are today's.
 #
+# THE FAMILY LOCK (cb-lsbk.6), under the same switch: a bead is not offered while a sibling (same
+# direct parent by id prefix) is held by a UX agent or has a drawing being merged (`mockup:shipping`),
+# so two UX agents never edit one epic's drawings. A parked sibling (`human`) holds nothing, and
+# other families and top-level beads are unaffected. The rule is `family_locked` in
+# `candidate-label-policy.jq`; the fleet view's UX queue runs this script, so it agrees.
+#
 # Four jq traps, each of which fails silently if it is got wrong:
 #
 #   1. `index(...)` returns the POSITION, null when absent; in jq only null and false are falsy, so
@@ -113,6 +119,7 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg mode "$mode" \
     $ARGS.positional as $past
     | . as $all
     | (if $gate then gate_holders($past; $bugfix) else [] end) as $holders
+    | (if $gate then family_holders($past; $human; $drawing) else [] end) as $family_holders
     | (reduce $all[] as $b ({}; .[$b.id] = $b)) as $by_id
     | def held: ((.assignee // "") != "");
       def satisfied: past_ux($past);
@@ -135,6 +142,7 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg mode "$mode" \
                    | select(.type == "blocks")
                    | select(unsatisfied_blocker(.depends_on_id)) ] | length == 0)
         | select(gate_held($holders) | not)
+        | select(family_locked($family_holders) | not)
       ] | sort_by(.priority, .id)' --args "${past_ux_labels[@]}" 2>/dev/null)"; then
   echo "stage-candidates: the bead list is not JSON this script can filter" >&2
   exit 1

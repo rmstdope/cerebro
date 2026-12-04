@@ -21,3 +21,21 @@ def gate_holders($past; $bugfix):
 # True when any epic above the bead is a holder.
 def gate_held($holders):
   any(ancestor_ids[]; . as $a | $holders | index($a));
+# The family lock (cb-lsbk.6), answered by `stage-candidates ux` alone and only under the epic gate:
+# a family is the beads sharing one direct parent by id prefix (`cb-a.1` and `cb-a.2`; `cb-a.1.1`
+# is another), so two UX agents never design pieces of one epic, and its drawings, at once. The lock
+# is per family, not per drawing, on purpose. A top-level bead has no family.
+def family_id:
+  (.id | split(".")) as $parts | if ($parts | length) > 1 then $parts[0:-1] | join(".") else null end;
+# The families held by a UX agent (assigned, not past UX) or by a drawing being merged
+# (`mockup:shipping`, assigned to `ship`). A parked bead (`human`) holds nothing.
+def family_holders($past; $human; $drawing):
+  [ .[] | select((.labels // []) | index($human) | not)
+        | select(past_ux($past) | not)
+        | select(((.assignee // "") != "") or ((.labels // []) | index($drawing)))
+        | select(family_id != null)
+        | {family: family_id, id} ];
+# True when a sibling holds the bead's family; the holder itself is not locked out by its own hold.
+def family_locked($holders):
+  family_id as $f | .id as $id
+  | $f != null and any($holders[]; .family == $f and .id != $id);

@@ -11,8 +11,11 @@
 #       [--mockup <file>[=<name>]]... [--wait <seconds>]
 #
 #   --mockup <file>[=<name>]  a drawing for docs/ui/, under its own basename or <name> (a plain file
-#                             name). Repeated for a kept sketch sheet. None at all is invisible work:
-#                             no worktree and no pull request, only the record.
+#                             name). Repeated for a kept sketch sheet. None at all is invisible work,
+#                             or a child whose record names its epic's drawings, already on the
+#                             default branch, as settling it (cb-lsbk.3): no worktree and no pull
+#                             request, only the record. A child updating its epic's drawing in place
+#                             passes it under the epic's own name.
 #   --wait <seconds>          with no fleet view shipping, how long this call waits on the pull
 #                             request's checks (default 480, so one call stays inside an agent's
 #                             ten-minute tool limit).

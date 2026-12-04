@@ -191,6 +191,23 @@ grep -q -- "--if-assignee Xavier" "$stub/bd.log" || fail "the record is guarded 
 [[ -e "$stub/pushed" ]] || fail "the board is pushed"
 pass "records invisible work with no pull request, guarded, and pushes the board"
 
+# --- a child reusing its epic's drawing: no --mockup, no pull request (cb-lsbk.3) ----------------------
+
+fresh
+mkdir -p "$consumer/docs/ui"
+echo journey > "$consumer/docs/ui/cb-e-journey.html"
+git_q -C "$consumer" add docs/ui
+git_q -C "$consumer" commit -q -m "docs(cb-e): mockup"
+git_q -C "$consumer" push -q origin HEAD
+printf '## The agreed experience\n\nA list beside the fleet.\n\n## The mockup\n\ndocs/ui/cb-e-journey.html, the epic'"'"'s, settles it.\n' \
+  > "$work_dir/acceptance-$case_n.md"
+run_deliver Xavier --bead cb-x --acceptance "$work_dir/acceptance-$case_n.md"
+[[ $status -eq 0 ]] || fail "a record naming the epic's drawing delivers, got $status: $err"
+[[ ! -e "$stub/gh.log" ]] || fail "reusing the epic's drawing opens no pull request: $(cat "$stub/gh.log")"
+recorded || fail "the record naming the epic's drawing is recorded: $(cat "$stub/bead.json")"
+[[ "$(labels)" == '["ux:agreed"]' ]] || fail "the bead is agreed, got $(labels)"
+pass "a record naming an epic's drawing already on main, with no --mockup, is recorded with no pull request"
+
 # --- not yours: refused at check, nothing written ----------------------------------------------------
 
 fresh

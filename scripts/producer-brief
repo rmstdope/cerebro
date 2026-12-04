@@ -20,6 +20,10 @@
 # a session that died at startup would leave a claim the fleet view keeps for ever
 # (`release-bead --ended' keeps undelivered work) instead of one it takes back and retries.
 #
+# Under an epic, with epic_ux on, the brief carries every epic above the bead, its record and its
+# drawings (`brief_epics', cb-lsbk.3): local reads after the pull, so the two bounds below still
+# hold the whole wait.
+#
 # The pull, the fetch and every read after `bd show' are advisory: each failure is said in the
 # brief and none decides the exit status (.cerebro/traps.md, first entry). A failed read is never
 # printed as an empty answer - "could not read the log" is not "nothing shipped".
@@ -158,6 +162,17 @@ mockups() {
   [[ -z "$failed" ]] || echo "Could not read the tracked drawings under docs/ui/."
 }
 
+# Under an epic, with epic_ux on (cb-lsbk.3): every epic above the bead, its record and its drawings,
+# read from the tree when there is one. Context for the build: the bead's own acceptance decides it.
+epics() {
+  local on dir="$root"
+  on="$("$script_dir/project-conf" epic_ux off 2>/dev/null)" || on=off
+  if [[ "$on" != on || -z "$(field parent)" ]]; then return 0; fi
+  [[ -z "$tree_is_one" ]] || dir="$tree"
+  printf '\n\n### The epics above it\n\nContext for the build: your acceptance still decides it.\n\n'
+  brief_epics "$root" "$bead" "$dir"
+}
+
 traps() {
   local file="$root/.cerebro/traps.md" text
   if [[ ! -e "$file" ]]; then
@@ -236,7 +251,7 @@ $(worktree)
 
 ### Mockups
 
-$(mockups)
+$(mockups)$(epics)
 
 ### Traps
 

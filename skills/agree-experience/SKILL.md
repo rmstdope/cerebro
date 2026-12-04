@@ -91,11 +91,36 @@ bd show <id> --json | jq -r '(if type=="array" then .[0] else . end) | "\(.statu
 ```
 
 Run the `agent-state` line only on `open <your-name>`; otherwise say so in one line, write nothing,
-end the pass. Then read what the brief would have carried as you need it, `project-conf` included.
+end the pass. Then read what the brief would have carried as you need it, `project-conf` included,
+and with `epic_ux on` each epic above the bead (`bd show <parent> --json`, walking up) with its
+`docs/ui/<epic>-*` drawings.
 
 No such sentence in the prompt: say *Nothing is waiting* (*Opening the session*) and end the pass.
 
 Agree the bead as a whole; it has no children (an epic with children never reaches this stage).
+
+### A piece of work inside an epic
+
+With `epic_ux on`, a piece of work under an agreed epic arrives with a *The epics above it* section
+in the brief: each epic's record (its outcome, breakdown, and shared words and states) and its
+drawings. The family's shape was already agreed with the navigator, so **start from it**: open on
+the epic's journey drawing, use its shared words and states as they stand, and settle only what this
+part adds.
+
+- **They already settle it.** Draw nothing new: *The mockup* names the epic's drawings by their
+  paths (`docs/ui/<epic>-<name>.html`), and `ux-deliver` runs with no `--mockup`; only the record
+  is filed.
+- **The epic's drawing needs a change for this part.** Update it in place: draw from the copy on
+  main and deliver it under the epic's own name, `--mockup <scratchpad>/<file>=<epic>-<name>.html`,
+  so every part keeps reading one drawing.
+- **This part needs detail the journey does not draw.** Add a detailed drawing of its own, under
+  this piece of work's id, as *Drawing the details* says.
+
+A shared word or state is used as the epic's page writes it; one this part needs and the page lacks
+is added to that page in place, the same way. **Never contradict the epic's outcome silently**: a
+part that cannot be agreed without changing what the family is for, or its breakdown, is the
+epic's question, not this session's. Park it (*When nobody answers*) with the conflict as the open
+question.
 
 ### A piece of work that came back
 

@@ -46,3 +46,37 @@ brief_field() {
 brief_quoted() {
   if [[ -n "$1" ]]; then printf '%s\n' "$1" | sed 's/^/> /'; else printf '(none)\n'; fi
 }
+
+# brief_epics <root> <bead json> <drawings dir> (cb-lsbk.3): every epic above the bead, nearest
+# first - its record (the acceptance its UX stage agreed) and its drawings, `docs/ui/<epic>-*' under
+# the drawings dir, so `cb-e' never takes `cb-e.1-...''s or `cb-ex-...''s. An ancestor that is no
+# epic is walked through and not printed. The reads are local `bd show's after the brief's pull, so
+# they add nothing to its bounds. Advisory, and status 0 on every path: a failed read is said and
+# ends the walk, never printed as "no epic above it".
+brief_epics() {
+  local root="$1" dir="$3" parent shown depth=0 found="" path drawings
+  parent="$(brief_field "$2" parent)"
+  while [[ -n "$parent" && $depth -lt 8 ]]; do
+    depth=$((depth + 1))
+    if ! shown="$(bd -C "$root" show "$parent" --json 2>/dev/null \
+          | jq -ce '(if type=="array" then .[0] else . end) | objects' 2>/dev/null)"; then
+      printf 'Above it, %s: could not read it, nor anything above it.\n' "$parent"
+      return 0
+    fi
+    if [[ "$(brief_field "$shown" issue_type)" == epic ]]; then
+      found=yes
+      drawings=""
+      for path in "$dir/docs/ui/$parent"-*; do
+        if [[ -e "$path" ]]; then drawings+="- docs/ui/${path##*/}"$'\n'; fi
+      done
+      [[ -n "$drawings" ]] || drawings="None under docs/ui/$parent-*."$'\n'
+      printf '#### %s [%s]: %s\n\nLabels: %s\n\nIts record:\n\n%s\n\nIts drawings:\n\n%s\n' \
+        "$parent" "$(brief_field "$shown" status)" "$(brief_field "$shown" title)" \
+        "$(l="$(brief_field "$shown" labels)"; printf '%s' "${l:-(none)}")" \
+        "$(brief_quoted "$(brief_field "$shown" acceptance_criteria)")" "$drawings"
+    fi
+    parent="$(brief_field "$shown" parent)"
+  done
+  [[ -n "$found" ]] || echo "No epic above it."
+  return 0
+}

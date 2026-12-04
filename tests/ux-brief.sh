@@ -283,6 +283,51 @@ out="$(run_brief Beast cb-a --pid 4242)" || fail "ux-brief: a task exits 0"
 grep -qF "### Its children" <<<"$out" && fail "ux-brief: a task's brief has no epic section, got: $out"
 pass "a task, or an epic with epic_ux off, gets today's brief"
 
+# --- a child of an epic starts from the epic's agreement (cb-lsbk.3) ---------------------------------
+
+child_reset() {
+  reset
+  jq -n '[{id: "cb-epic", title: "Drawings everywhere", status: "open", issue_type: "epic", parent: "cb-mid",
+           labels: ["ux:agreed"], acceptance_criteria: "## Outcome\nA designer opens any drawing anywhere."}]' \
+    > "$stub/show-cb-epic.json"
+  jq -n '[{id: "cb-mid", title: "A grouping", status: "open", issue_type: "task", parent: "cb-top"}]' \
+    > "$stub/show-cb-mid.json"
+  jq -n '[{id: "cb-top", title: "The whole product", status: "open", issue_type: "epic",
+           labels: ["ux:agreed"], acceptance_criteria: "## Outcome\nEvery designer is at home."}]' \
+    > "$stub/show-cb-top.json"
+  mkdir -p "$consumer/docs/ui"
+  echo journey > "$consumer/docs/ui/cb-epic-journey.html"
+  echo shared > "$consumer/docs/ui/cb-epic-shared.html"
+  echo top > "$consumer/docs/ui/cb-top-map.html"
+  echo sibling > "$consumer/docs/ui/cb-epic.2-tablet.html"
+  printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+}
+
+child_reset
+out="$(run_brief Beast cb-a --pid 4242)" || fail "ux-brief: a child of an epic exits 0"
+above="$(sed -n '/^### The epics above it/,/^### The project/p' <<<"$out")"
+for want in "cb-epic [open]: Drawings everywhere" "> A designer opens any drawing anywhere." \
+            "docs/ui/cb-epic-journey.html" "docs/ui/cb-epic-shared.html" \
+            "cb-top [open]: The whole product" "> Every designer is at home." "docs/ui/cb-top-map.html"; do
+  grep -qF -- "$want" <<<"$above" || fail "ux-brief: a child's brief carries '$want' above it, got: $out"
+done
+grep -qF "cb-mid" <<<"$above" && fail "ux-brief: an ancestor that is no epic is not printed, got: $above"
+grep -qF "cb-epic.2-tablet" <<<"$above" && fail "ux-brief: a sibling's drawing is not the epic's, got: $above"
+pass "a child's brief carries every epic above it: its record and its drawings"
+
+child_reset
+out="$(BD_SHOW_FAIL_ID=cb-mid run_brief Beast cb-a --pid 4242 2>/dev/null)" \
+  || fail "ux-brief: a failed ancestor read does not decide the exit status"
+grep -qF "cb-mid: could not read it" <<<"$out" || fail "ux-brief: a failed ancestor read says so, got: $out"
+grep -qF "No epic above it." <<<"$out" && fail "ux-brief: a failed ancestor read is not 'no epic', got: $out"
+pass "a failed read of an epic above it is said, not left as none"
+
+child_reset
+: > "$consumer/.cerebro/project.conf"
+out="$(run_brief Beast cb-a --pid 4242)" || fail "ux-brief: a child with epic_ux off exits 0"
+grep -qF "### The epics above it" <<<"$out" && fail "ux-brief: with epic_ux off a child gets today's brief, got: $out"
+pass "with epic_ux off a child's brief carries no epic above it"
+
 # --- usage ---------------------------------------------------------------------------------------
 
 for argv in "" "Beast" "Beast cb-a" "Beast cb-a --pid" "Beast cb-a --pid x1"; do

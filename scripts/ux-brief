@@ -24,6 +24,9 @@
 # drawings under docs/ui/<epic-id>-*. The children read is bounded by CEREBRO_UX_BRIEF_READ_SECONDS
 # (15), so it and the pull (30) stay under the fleet view's HANDOVER_GRACE_SECONDS (60).
 #
+# Under an epic, with epic_ux on (cb-lsbk.3), the brief carries every epic above the bead, its record
+# and its drawings (`brief_epics'), in either mode.
+#
 # The pull and the family, children and drawings reads are advisory: each failure is said in the brief and
 # none decides the exit status (.cerebro/traps.md, first entry). A failed read is never printed as
 # an empty answer - "could not read the family" is not "no siblings".
@@ -192,6 +195,16 @@ $(brief_quoted "$(field notes)")
 
 $(family "$(field parent)")
 EOF
+if [[ "$epic_ux" == on && -n "$(field parent)" ]]; then
+  cat <<EOF
+
+### The epics above it
+
+Start from what these agreed: the piece of work is a part of each.
+
+$(brief_epics "$root" "$bead" "$root")
+EOF
+fi
 if [[ "$skill" == agree-epic ]]; then
   cat <<EOF
 

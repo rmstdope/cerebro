@@ -27,7 +27,9 @@ test is the plan.
 
 *The startup brief* of `produce-bead` is yours too: the bead, what shipped for it, your worktree,
 the traps and the gates are in your prompt and are not read again, and its fallback is what you do
-when it could not be made. Read the traps it carries before you touch the code.
+when it could not be made. Read the traps it carries before you touch the code. Its *The epics
+above it* section, for a bug inside an epic, is context as `produce-bead` reads it: the bug's own
+claim still decides the fix.
 
 ## The bug-fix contract
 

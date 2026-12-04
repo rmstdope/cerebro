@@ -19,7 +19,8 @@ mkdir -p "$state"
 stub="$work_dir/stub"
 mkdir -p "$stub"
 
-# A stub `bd`: one argv line per call in bd.log; `show` answered from show.json; a pull that can
+# A stub `bd`: one argv line per call in bd.log; `show <id>` answered from show-<id>.json, or
+# show.json when there is none; a pull that can
 # fail, or hang and leave a marker only if it was allowed to finish.
 cat > "$stub/bd" <<'STUB'
 #!/usr/bin/env bash
@@ -34,7 +35,8 @@ case "${args[0]}" in
   dolt) if [ -n "${BD_PULL_SLEEP:-}" ]; then sleep "$BD_PULL_SLEEP"; : > "$STUB_DIR/pull-finished"; fi
         exit "${BD_PULL_EXIT:-0}" ;;
   show) [ "${BD_SHOW_EXIT:-0}" = 0 ] || exit "$BD_SHOW_EXIT"
-        cat "$STUB_DIR/show.json" ;;
+        if [ -f "$STUB_DIR/show-${args[1]}.json" ]; then cat "$STUB_DIR/show-${args[1]}.json"
+        else cat "$STUB_DIR/show.json"; fi ;;
 esac
 exit 0
 STUB
@@ -79,6 +81,7 @@ git_q -C "$up" commit -q -am "feat(cb-ab): somebody else's"
 git_q -C "$up" push -q origin HEAD
 
 reset() {
+  rm -f "${stub:?}"/show-*.json
   rm -f "${stub:?}/bd.log" "${stub:?}/pull-finished" "${state:?}/Rogue.state.json" "${state:?}/Rogue.handover"
   bead_json in_progress Rogue
   printf 'gate_fast bash tests/fast\ngate_full bash tests/full\nprewarm cargo build\nnavigator_gates plan merge\n' \
@@ -242,6 +245,26 @@ mkdir -p "$consumer/.cerebro/worktrees/cb-b"
 out="$(run_brief Rogue cb-b)" || fail "producer-brief: a plain directory exits 0"
 has "No worktree at" "a plain directory at the tree's path"
 pass "nothing shipped, no tree, no mockup and no traps are each said"
+
+# --- a child of an epic starts from the epic's agreement (cb-lsbk.3) ---------------------------------
+
+reset
+jq '.[0].parent = "cb-e"' "$stub/show.json" > "$stub/show-cb-a.json"
+jq -n '[{id: "cb-e", title: "Brief everyone", status: "open", issue_type: "epic", labels: ["ux:agreed"],
+         acceptance_criteria: "## Outcome\nEvery session starts knowing the whole."}]' > "$stub/show-cb-e.json"
+mkdir -p "$tree/docs/ui"
+echo journey > "$tree/docs/ui/cb-e-journey.html"
+printf 'epic_ux on\n' >> "$consumer/.cerebro/project.conf"
+out="$(run_brief Rogue cb-a)" || fail "producer-brief: a child of an epic exits 0"
+has "### The epics above it" "a child's brief"
+has "cb-e [open]: Brief everyone" "the epic above it"
+has "> Every session starts knowing the whole." "the epic's record"
+has "- docs/ui/cb-e-journey.html" "the epic's drawing, from the tree"
+sed -i.bak '/^epic_ux/d' "$consumer/.cerebro/project.conf" && rm -f "$consumer/.cerebro/project.conf.bak"
+out="$(run_brief Rogue cb-a)" || fail "producer-brief: a child with epic_ux off exits 0"
+hasnt "### The epics above it" "a child's brief with epic_ux off"
+rm -rf "${tree:?}/docs"
+pass "a child's brief carries the epic above it, its record and its drawings, only with epic_ux on"
 
 # --- usage ---------------------------------------------------------------------------------------
 

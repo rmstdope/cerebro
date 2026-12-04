@@ -425,10 +425,12 @@ pass "the family lock (cb-lsbk.6): a sibling's drawing holds the family until it
 
 printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
 with_board '[{"id":"eg-a","status":"open","assignee":"Xavier","priority":2,"issue_type":"epic","labels":[]},
-             {"id":"eg-a.1","status":"open","assignee":"","priority":2,"issue_type":"task","labels":["needs-ui-decision"]}]'
+             {"id":"eg-a.1","status":"open","assignee":"","priority":2,"issue_type":"task","labels":["needs-ui-decision","plan:revise"]}]'
 apply_route eg-a.1 nothing_to_see
 ! jq -e '.[] | select(.id == "eg-a.1") | .labels | index("needs-ui-decision") != null' "$stub/board.json" >/dev/null \
   || fail "nothing_to_see left a designer's question on a part with nothing to see"
+! jq -e '.[] | select(.id == "eg-a.1") | .labels | index("plan:revise") != null' "$stub/board.json" >/dev/null \
+  || fail "nothing_to_see left a revision request on a part with nothing to see"
 got="$(offered_by eg-a.1)"
 [[ -z "$got" ]] || fail "a part marked nothing to see under an epic being designed is offered by [$got]"
 apply_route eg-a agree_experience --assignee "" --if-assignee Xavier

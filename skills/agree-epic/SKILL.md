@@ -114,7 +114,7 @@ it got:
 | The designer says | You write |
 |---|---|
 | reword a part | `bd update <part> --title "<new title>"`, and `--description "<…>"` where the meaning moved |
-| add a part | `bd create "<title>" --parent <epic> -p <the epic's priority> -d "<what it is, in the product's words>"` |
+| add a part | `bd create "<title>" --parent <epic> -p <the epic's priority> -d "<what it is, in the product's words>"`, with `--external-ref <the epic's>` when it has one |
 | drop a part | `bd close <part> --reason "Dropped from <epic> in its design session"`, or `bd supersede <part> --with <other>` when another part takes it over |
 | put one part after another | `bd dep add <later> <earlier>`; `bd dep remove <later> <earlier>` for an order they undo |
 | a part has nothing a person sees | the `nothing_to_see` hand-off, below |
@@ -132,7 +132,10 @@ bd update <part> --append-notes "## Open question from the family's design
 
 **A new part takes the epic's priority**, the brief's `priority P<n>`: the one exception to "every
 bead is created at P4", as for any child of a split parent (`beads-workflow`, *Dependencies and
-breakdown*). The two label moves are named hand-offs, each in one `&&` chain so a policy that fails
+breakdown*). **A new part carries the epic's `external_ref` too**, when it has one, as every child
+does: an issue's status comments follow the beads that share its ref, so a part without it is
+work the issue's reporter is told has shipped before it has. The brief does not print it; read it
+once with `bd show <epic> --json | jq -r '.[0].external_ref // empty'`. The two label moves are named hand-offs, each in one `&&` chain so a policy that fails
 to load writes nothing:
 
 ```bash
@@ -238,6 +241,8 @@ A later correction gets `agree-experience`'s *already filed* line, and nothing e
   anything (a new part takes the epic's priority and no other), never change the epic's own
   priority, never touch a bead outside this epic's family, and never design a part's own detail:
   that is the part's own session, after this one.
+- **The epic itself stays open and keeps its record**, even if the designer drops every part: you
+  never close, drop or supersede the epic; what becomes of an emptied family is the navigator's.
 - **Every change to the family is the designer's.** You propose on the map; you never add, drop or
   reorder a part on your own judgment, and every word a person reads is theirs.
 - **Commit only through `ux-deliver`**, and leave the epic unassigned when the pass ends.

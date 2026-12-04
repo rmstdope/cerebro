@@ -197,6 +197,8 @@ for template in "${templates[@]}"; do
   run "$name.sheet"
   [[ $rc -eq 0 ]] || fail "template $name: exit $rc: $err"
   [[ -s "$name.html" ]] || fail "template $name: no page written"
+  heading="$(sed -n 's/^heading: //p' "$name.sheet")"
+  has "$name.html" "<h1 class=\"ux-heading\">$heading</h1>" "template $name: its heading"
 done
 pass "every spec template under templates/ makes a page"
 

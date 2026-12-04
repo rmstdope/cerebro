@@ -186,4 +186,18 @@ for args in "" "options.sheet extra" "options.sheet --agreed" "options.sheet --o
 done
 pass "a spec is never overwritten, and a malformed call is a usage error"
 
+# --- the spec templates a skill copies (cb-lsbk.2) ---------------------------------------------
+
+# A template ux-sheet refuses is a broken first round for every session that copies it.
+templates=("$repo_root"/templates/*.sheet)
+[[ -e "${templates[0]}" ]] || fail "templates: no *.sheet template is shipped"
+for template in "${templates[@]}"; do
+  name="$(basename "$template" .sheet)"
+  cp "$template" "$name.sheet"
+  run "$name.sheet"
+  [[ $rc -eq 0 ]] || fail "template $name: exit $rc: $err"
+  [[ -s "$name.html" ]] || fail "template $name: no page written"
+done
+pass "every spec template under templates/ makes a page"
+
 suite_passed

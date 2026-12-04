@@ -1,0 +1,59 @@
+work: Opening drafts anywhere
+heading: The family — round 2
+
+<!--
+  The family map (cb-lsbk.2; the agreed look is docs/ui/cb-lsbk.2-map.html, option B, and its
+  states docs/ui/cb-lsbk.2-map-states.html). `agree-epic` copies this spec to its scratchpad as
+  `<epic-id>-map-<round>.sheet` every round, sets `work:` to the family in the product's words and
+  `heading:` to `The family — round <n>`, and replaces only the outcome line and the cards below.
+
+  - Round 1 is the parts as filed, in the order filed: numbered cards, no tags, no sections, and
+    `Outcome: not agreed yet.`
+  - A card: <div class="card"><span class="n">N</span><div>The part, in the product's words</div></div>
+    N is the order the team gave; `·` for a part under "In any order"; `–` under the two last sections.
+  - The first slice: add `first` to the card's class and <span class="tag t-first">first slice</span>.
+  - A part this session added: <span class="tag t-new">new</span>.
+  - An open question, inside the card: <div class="q">? The question</div>
+  - Nothing to see: class `card none`. Dropped: class `card drop`.
+  - A section with nothing in it is not drawn. Nothing is hidden or collapsed: a long family scrolls.
+  - When every card is under "Nothing to see", draw them all with `none`, keep the first slice, and
+    end with the `p.all-none` line below instead of any section.
+-->
+<style>
+.fm{font:14px system-ui,sans-serif;color:#222;max-width:760px}
+.fm .out{margin:0 0 14px;color:#555;font-size:13px}
+.fm .list{display:flex;flex-direction:column;gap:6px}
+.fm .card{display:flex;gap:10px;border:1.5px solid #333;border-radius:6px;padding:8px 10px;background:#fff}
+.fm .n{font-weight:600;min-width:1.5em}
+.fm .first{border-color:#1971c2;background:#e7f1fb}
+.fm .tag{font-size:12px;border-radius:10px;padding:1px 8px;margin-left:6px;white-space:nowrap}
+.fm .t-first{background:#1971c2;color:#fff}.fm .t-new{background:#2b8a3e;color:#fff}
+.fm .none{border-color:#bbb;color:#777;border-style:dashed}
+.fm .drop{border-color:#c92a2a;color:#999;text-decoration:line-through}
+.fm .q{color:#c92a2a;font-size:13px;margin-top:4px}
+.fm .sec{font-size:12px;color:#666;text-transform:uppercase;letter-spacing:.05em;margin:14px 0 6px}
+.fm .all-none{color:#555;font-size:13px;margin-top:10px}
+</style>
+<div class="fm">
+<p class="out">Outcome: a person can start a draft on their phone and finish it at their desk.</p>
+<div class="list">
+<div class="card first"><span class="n">1</span><div>Opening a draft from a phone<span class="tag t-first">first slice</span></div></div>
+<div class="card"><span class="n">2</span><div>Saving a draft as you type<span class="tag t-new">new</span></div></div>
+<div class="card"><span class="n">3</span><div>Sharing a draft by link<div class="q">? Can anyone with the link open it, or only the team?</div></div></div>
+</div>
+<div class="sec">In any order</div>
+<div class="list">
+<div class="card"><span class="n">·</span><div>Renaming a draft</div></div>
+</div>
+<div class="sec">Nothing to see</div>
+<div class="list">
+<div class="card none"><span class="n">–</span><div>Cleaning up old drafts</div></div>
+</div>
+<div class="sec">Dropped</div>
+<div class="list">
+<div class="card drop"><span class="n">–</span><div>Printing a draft</div></div>
+</div>
+<!-- Only when every part is under "Nothing to see":
+<p class="all-none">Nothing in this family is something a person sees, so there are no journey drawings.</p>
+-->
+</div>

@@ -1,0 +1,31 @@
+work: Opening drafts anywhere
+heading: Shared words and states — Opening drafts anywhere
+
+<!--
+  The shared words and states page (cb-lsbk.2; the agreed look is docs/ui/cb-lsbk.2-shared.html,
+  option A). `agree-epic` copies this spec to its scratchpad as `<epic-id>-shared.sheet`, sets
+  `work:` to the family in the product's words and `heading:` to `Shared words and states — <the
+  family>`, and replaces only the rows. The columns are exactly these. `Never` lists the words a
+  part must not use instead. States cover empty, couldn't load, loading or saving, and any other
+  state more than one part shows.
+-->
+<style>
+.sw{font:14px system-ui,sans-serif;max-width:760px}
+.sw table{border-collapse:collapse;width:100%;margin-bottom:12px}
+.sw td,.sw th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}
+.sw th{background:#f3f3f3;font-size:12px}
+.sw .empty{color:#666;font-style:italic}.sw .err{color:#c92a2a}
+</style>
+<div class="sw">
+<table>
+<tr><th>Word</th><th>Means</th><th>Never</th></tr>
+<tr><td>Draft</td><td>Something written but not yet sent</td><td>note, document</td></tr>
+<tr><td>Share</td><td>Give someone a link to a draft</td><td>send, publish</td></tr>
+</table>
+<table>
+<tr><th>State</th><th>Every part shows it like this</th></tr>
+<tr><td>Empty</td><td class="empty">No drafts yet — start one from any screen.</td></tr>
+<tr><td>Couldn't load</td><td class="err">Couldn't load your drafts. Try again.</td></tr>
+<tr><td>Saving</td><td>“Saving…” beside the title, never a spinner</td></tr>
+</table>
+</div>

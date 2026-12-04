@@ -235,6 +235,19 @@ shared header; you get one link for it, and the copy kept in `docs/ui/` keeps ev
 choice tagged `Agreed`. The session writes a short spec and `scripts/ux-sheet` makes the page
 (cb-buko; the look is [`docs/ui/cb-buko-tabs.html`](ui/cb-buko-tabs.html)).
 
+**Epics get their own design first** when `.cerebro/project.conf` says `epic_ux on` (cb-lsbk; on in
+this repository). A ranked epic with children goes to a UX session before any of its pieces: it
+agrees with you what the whole is for, how you will know it worked and what is out of it, redraws
+the breakdown with you (rewording, adding or dropping pieces, and naming the first slice), and draws
+the journey with the words and states every piece shares. That record lands on the epic, and the
+epic is agreed once its drawings merge. Until then every piece under it, at any depth, waits: the
+Work pane marks the epic `epic` and dims each waiting piece with `held`. After it, the pieces reach
+design one at a time per family, each starting from the epic's drawings, and a producer who finds
+the epic's outcome or breakdown wrong sends the epic back to you rather than deciding it. A bug epic
+skips the stage. Turning the switch on mid-project would hold every family in flight, so first mark
+each open epic that has pieces `ux:agreed` (the snippet is in `scripts/project-conf`, under
+`epic_ux`); those carry on as before, with no record. Absent or `off`, epics are bookkeeping.
+
 ## Starting producers
 
 **You** start producers — one session each, `s` in the fleet view or `launch <Name>` in a
@@ -532,7 +545,10 @@ checks that the merged result actually does what it was supposed to, until **Psy
 
 She walks merged work since her last pass. A child of an epic is offered as soon as it merges, like
 any bead; once every child is closed she sweeps the family for what is still unverified and for
-the whole, deciding then whether to run it per child or as one run for the epic.
+the whole, deciding then whether to run it per child or as one run for the epic. Where the epic had
+its own design (`epic_ux on`), she judges the family against the outcome and success criteria you
+agreed for it, not only each piece against its own: every piece can pass and the whole still fall
+short, which she brings you as a follow-up. An epic without that record is verified as before.
 She still works out on her own which candidates touched anything the audience could see — a change
 to `.claude/`, `docs/`, or CI is marked and skipped without ever bothering you — and for what
 remains, prepares everything before she asks for your time: what the bead (or epic) claimed, which

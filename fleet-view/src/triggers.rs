@@ -314,6 +314,9 @@ pub struct TriggerFacts {
     /// and set by the edge with `with_cadences`; empty means every cadence role keeps its hour.
     /// Read through `cadence_for`, never directly.
     pub cadences: BTreeMap<String, u64>,
+    /// `WorkBuckets::family_lock` (cb-lsbk.6): `take` removes a taken bead's siblings from the
+    /// planning lists too, as `stage-candidates ux` will once the hold is on the board.
+    pub family_lock: bool,
 }
 
 fn parked(labels: &[String]) -> bool {
@@ -415,6 +418,7 @@ impl TriggerFacts {
             gh,
             linked: buckets.linked.clone(),
             cadences: BTreeMap::new(),
+            family_lock: buckets.family_lock,
         }
     }
 
@@ -829,11 +833,17 @@ pub fn bead_for<'a>(facts: &'a TriggerFacts, role: &str) -> Option<&'a str> {
 
 impl TriggerFacts {
     /// Remove ID from `assignable` and from every planning role's candidates: a bead handed
-    /// out earlier in THIS tick is not handed again, to any role.
+    /// out earlier in THIS tick is not handed again, to any role. Under `family_lock` its
+    /// siblings (the same id before the last dot) leave the planning lists too (cb-lsbk.6). A
+    /// producer's bead does the same, which costs its UX siblings one tick; `take` stays role-free.
     pub fn take(&mut self, id: &str) {
         self.assignable.retain(|candidate| candidate.id != id);
+        let family = id.rsplit_once('.').map(|(parent, _)| parent).filter(|_| self.family_lock);
+        let sibling = |other: &str| {
+            family.is_some() && other.rsplit_once('.').map(|(parent, _)| parent) == family
+        };
         for list in self.planning_candidates.values_mut() {
-            list.retain(|candidate| candidate.id != id);
+            list.retain(|candidate| candidate.id != id && !sibling(&candidate.id));
         }
     }
 }
@@ -1181,7 +1191,7 @@ impl StartLedger {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{partition_beads, AgentKind, Bead, Candidate, RosterEntry};
+    use crate::model::{partition_beads, partition_beads_gated, AgentKind, Bead, Candidate, RosterEntry};
     use std::collections::BTreeSet;
     use crate::model::RowState;
 
@@ -1305,6 +1315,30 @@ mod tests {
         );
         assert_eq!(facts.ux_agreed, 0);
         assert_eq!(condition(&facts, &agent_of("ux")), Some("UX 0 of 2".to_string()));
+    }
+
+    /// The family lock (cb-lsbk.6): under the epic gate a bead handed to a UX agent this tick
+    /// takes its siblings off the UX list too, so a second UX row is not handed one before the
+    /// hold is on the board. Off, only the bead itself goes.
+    #[test]
+    fn a_bead_taken_under_the_gate_takes_its_family_off_the_ux_list() {
+        let ux = [("ux", vec![("eg-a.1", 2), ("eg-a.2", 2), ("eg-a.20.1", 2), ("eg-b.1", 2), ("eg-x", 2)])];
+        let ids = |facts: &TriggerFacts| -> Vec<String> {
+            facts.planning_candidates["ux"].iter().map(|c| c.id.clone()).collect()
+        };
+        let mut off = facts_for(vec![], &ux);
+        off.take("eg-a.1");
+        assert_eq!(ids(&off), ["eg-a.2", "eg-a.20.1", "eg-b.1", "eg-x"]);
+
+        let roster = roster(&[("Xavier", "ux"), ("Cyclops", "producer")]);
+        let mut buckets = partition_beads_gated(vec![], true);
+        buckets.candidates = cands(&ux);
+        let mut on =
+            TriggerFacts::derive(&buckets, &roster, &BTreeSet::new(), |_| false, GhAnswer::Unanswered, 1);
+        on.take("eg-a.1");
+        assert_eq!(ids(&on), ["eg-a.20.1", "eg-b.1", "eg-x"]);
+        on.take("eg-x");
+        assert_eq!(ids(&on), ["eg-a.20.1", "eg-b.1"], "a top-level bead has no family");
     }
 
     #[test]
@@ -1790,6 +1824,7 @@ mod tests {
             gh: GhAnswer::Unanswered,
             linked: Vec::new(),
             cadences: BTreeMap::new(),
+            family_lock: false,
         }
     }
 

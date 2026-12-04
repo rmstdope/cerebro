@@ -408,6 +408,19 @@ got="$(offered_by eg-a)"
 rm -f "$consumer/.cerebro/project.conf"
 pass "agree_experience on an epic releases its children to the producer queue"
 
+with_board '[{"id":"eg-a","status":"open","assignee":"","priority":2,"issue_type":"epic","labels":["ux:agreed"]},
+             {"id":"eg-a.1","status":"open","assignee":"Xavier","priority":2,"issue_type":"task","labels":[]},
+             {"id":"eg-a.2","status":"open","assignee":"","priority":2,"issue_type":"task","labels":[]}]'
+printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+apply_route eg-a.1 hand_drawing_to_ship --assignee ship --if-assignee Xavier
+got="$(offered_by eg-a.2)"
+[[ -z "$got" ]] || fail "a piece whose sibling's drawing is being merged is offered by [$got]"
+apply_route eg-a.1 agree_experience --assignee "" --if-assignee ship
+got="$(offered_by eg-a.2)"
+[[ "$got" == "ux" ]] || fail "a piece whose sibling's drawing merged is offered by [$got], not by the UX queue"
+rm -f "$consumer/.cerebro/project.conf"
+pass "the family lock (cb-lsbk.6): a sibling's drawing holds the family until it merges"
+
 # --- several transitions in one call: every one's flags; one unknown name refuses them all ----------
 
 if out="$(bd_env bash -c 'source "$1/candidate-label-policy.sh"; route_flags_for unpark send_to_xu; s=$?; echo "${#route_flags[@]}"; exit $s' _ "$scripts" 2>/dev/null)"; then

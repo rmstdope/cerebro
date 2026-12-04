@@ -59,7 +59,10 @@ own without sitting out the default. Since cb-lsbk.1 `epic_ux on` is read the sa
 pane then lists an epic waiting for its design under Unplanned (or Being planned) with a blue
 `epic`, and every piece under it still to be picked up — in Ready to produce, Unplanned or
 Planned, unclaimed — keeps its place but is dimmed and says `held`; a claimed or parked piece is
-drawn as before, and with the switch off the pane is unchanged. Since cb-xul3 a declaration that could not be read at startup
+drawn as before, and with the switch off the pane is unchanged. Since cb-lsbk.6 the UX queue
+(`stage-candidates ux`, which the view reads) offers no piece while a sibling is being designed
+or its drawing merged, and a start takes the rest of its family off the view's UX list for that
+tick; the pane does not mark such a piece. Since cb-xul3 a declaration that could not be read at startup
 — a timeout under load, say — leaves the default in force for the session and is named in the
 startup notice, as a malformed value is; restarting the view reads it again. Since cb-kcs.4.4 all of it is written down, in the same three
 append-only files under `.cerebro/state/`: `decisions.jsonl` — a line per start (with the trigger that

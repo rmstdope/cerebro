@@ -123,14 +123,15 @@ epic's question, not this session's. **Send the epic back** to its own design st
 pass: the epic gets the `send_epic_back` hand-off and a dated note saying what this session found,
 in the product's words; this piece of work gets `hold_for_epic`, its assignee cleared, and a
 pointer to the epic. Parts nobody has started wait with it; parts already being built or shipped
-are left alone. Each update is one `&&` chain, so a policy that fails to load writes nothing:
+are left alone. One `&&` chain, so a policy that fails to load, or a first write that fails, writes
+nothing after it:
 
 ```bash
 source .cerebro/cerebro/scripts/candidate-label-policy.sh && route_flags_for send_epic_back &&
 bd update <epic> "${route_flags[@]}" --append-notes "## Sent back to the epic stage, $(date -u +%Y-%m-%d)
 
-From <id> (<your-name>): <what was found, in the product's words>"
-source .cerebro/cerebro/scripts/candidate-label-policy.sh && route_flags_for hold_for_epic &&
+From <id> (<your-name>): <what was found, in the product's words>" &&
+route_flags_for hold_for_epic &&
 bd update <id> "${route_flags[@]}" --assignee "" --append-notes "## Sent its epic back
 
 <epic> went back to the epic stage: <the same words>"

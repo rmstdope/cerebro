@@ -87,7 +87,9 @@ epic's acceptance and listing its `docs/ui/<epic>-*` drawings.
    the work itself is right: it goes to the navigator's queue. `epic` (only with `epic_ux on`) is
    for an epic whose outcome or breakdown is wrong: the epic above your bead goes back to its own
    design stage with your reason in a dated note, and your bead waits, held by the epic's gate,
-   until the epic is agreed again. All three release your claim and push.
+   until the epic is agreed again; it refuses an epic being designed or shipped right now, which
+   is a `scope` park naming what is wrong. All three release your claim and push; one that fails
+   part-way is run again as it was.
    A missing build plan or an implementation detail is never a reason to hand on: decide it in
    this plan. End the pass after a genuine decision is handed on.
 3. Design each test with the increment it proves. Work RED -> GREEN -> REFACTOR in your worktree

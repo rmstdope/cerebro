@@ -62,7 +62,9 @@ description or meaning the amendment changes is updated there, and a part not ye
 amendment touches gets a note saying what changed (`bd update <part> --append-notes "## The family
 was amended, <date>
 
-<what changed for this part>"`). Never touch a part already being built or merged: say in the
+<what changed for this part>"`). A part not yet started whose own agreed experience the amendment
+changes (the part that sent the family back, usually) also gets the `something_to_see` hand-off,
+so it goes to its own design session again rather than to a builder with the old experience. Never touch a part already being built or merged: say in the
 record's *Breakdown and first slice* what it no longer fits, for the navigator. Re-deliver through
 *4. The record* as for a first agreement; `ux-deliver` takes `plan:revise` off, and the parts are
 released again once the drawings merge. A parked one (a

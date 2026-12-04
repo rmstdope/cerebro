@@ -83,14 +83,20 @@ if [[ "$decision" == "epic" ]]; then
   fi
   if ! epic_fields="$(printf '%s' "$epic_shown" | jq -r --args '(if type == "array" then .[0] else . end)
       | (.labels // []) as $ls
-      | "\(.issue_type // "")\t\(.status // "")\t\(any($ARGS.positional[]; . as $l | $ls | index($l)))"' \
+      | "\(.issue_type // "")\t\(.status // "")\t\(any($ARGS.positional[]; . as $l | $ls | index($l)))\t\(.assignee // "")"' \
       "${past_ux_labels[@]}")"; then
     echo "producer-park: bd show $epic did not print JSON this script can read" >&2
     exit 1
   fi
-  IFS=$'\t' read -r epic_type epic_status epic_agreed <<<"$epic_fields"
+  IFS=$'\t' read -r epic_type epic_status epic_agreed epic_assignee <<<"$epic_fields"
   if [[ "$epic_type" != epic || "$epic_status" != open ]]; then
     echo "producer-park: $epic, above $id, is not an open epic" >&2
+    exit 1
+  fi
+  # Held by a UX agent designing it, or by `ship` merging its drawing: that pass would re-agree it
+  # without reading a note written now, releasing the family against what this bead found.
+  if [[ -n "$epic_assignee" ]]; then
+    echo "producer-park: $epic is held by $epic_assignee; park $id with scope, naming what is wrong with the epic" >&2
     exit 1
   fi
   # The part first, under its claim, so a lost claim writes nothing to the epic.

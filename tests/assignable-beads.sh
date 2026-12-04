@@ -11,12 +11,18 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$repo_root/tests/lib/consumer.sh"
 
-consumer="$(consumer_new repo --link assignable-beads consumer-root candidate-label-policy.jq)"
+consumer="$(consumer_new repo --link assignable-beads consumer-root candidate-label-policy.jq \
+  project-conf root-hints.sh work-beads)"
 stub="$work_dir/stub"
 mkdir -p "$stub"
 cat > "$stub/bd" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_DIR/bd.log"
+case " $* " in
+  *" list "*)
+    printf '%s' "${LIST_OUT:-[]}"
+    exit "${LIST_EXIT:-0}" ;;
+esac
 [ -f "$STUB_DIR/ready.json" ] && cat "$STUB_DIR/ready.json"
 exit "${BD_EXIT:-0}"
 STUB
@@ -159,10 +165,17 @@ run >/dev/null
 log="$(cat "$stub/bd.log")"
 [[ "$log" != *" list "* ]] || fail "with epic_ux off, assignable-beads still listed the board: $log"
 printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+out="$(run | jq -r '.[].id')"
+[[ "$out" == "cb-fresh" ]] || fail "with epic_ux on and nothing held, cb-fresh is still offered, got: $out"
+log="$(cat "$stub/bd.log")"
+[[ "$log" == *" list "* ]] || fail "with epic_ux on, assignable-beads never read the board: $log"
 status=0
-out="$(BD_EXIT=1 run 2>/dev/null)" || status=$?
-rm -f "$consumer/.cerebro/project.conf"
+out="$(LIST_EXIT=1 run 2>/dev/null)" || status=$?
 [[ $status -eq 1 && -z "$out" ]] || fail "a failed holders read is exit 1 with nothing on stdout, got $status: $out"
-pass "the epic gate: off reads only bd ready; on, a failed holders read is loud"
+status=0
+out="$(LIST_OUT='not json' run 2>/dev/null)" || status=$?
+rm -f "$consumer/.cerebro/project.conf"
+[[ $status -eq 1 && -z "$out" ]] || fail "an unreadable holders read is exit 1 with nothing on stdout, got $status: $out"
+pass "the epic gate: off reads only bd ready; on, it reads the board and a failed read is loud"
 
 suite_passed

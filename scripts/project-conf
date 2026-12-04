@@ -56,10 +56,11 @@
 #                    depth, is held out of stage-candidates ux and assignable-beads. ABSENT, or
 #                    anything but `on', is the routing before the key existed. Read by those two
 #                    scripts and the fleet view. Turning it on mid-project holds every family in
-#                    flight, so first mark each open epic that has children agreed:
+#                    flight, so first mark each open epic that has children (an event bead is
+#                    none, as in work-beads) agreed:
 #                      bd list --type epic --status open --json | jq -r '.[].id' |
 #                        while read -r id; do
-#                          if [ -n "$(bd children "$id" --json | jq -r '.[0].id // empty')" ]; then
+#                          if [ -n "$(bd children "$id" --json | jq -r 'map(select(.issue_type != "event"))[0].id // empty')" ]; then
 #                            bd update "$id" --add-label ux:agreed
 #                          fi
 #                        done && bd dolt push

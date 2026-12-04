@@ -834,7 +834,8 @@ pub fn bead_for<'a>(facts: &'a TriggerFacts, role: &str) -> Option<&'a str> {
 impl TriggerFacts {
     /// Remove ID from `assignable` and from every planning role's candidates: a bead handed
     /// out earlier in THIS tick is not handed again, to any role. Under `family_lock` its
-    /// siblings (the same id before the last dot) leave the planning lists too (cb-lsbk.6).
+    /// siblings (the same id before the last dot) leave the planning lists too (cb-lsbk.6). A
+    /// producer's bead does the same, which costs its UX siblings one tick; `take` stays role-free.
     pub fn take(&mut self, id: &str) {
         self.assignable.retain(|candidate| candidate.id != id);
         let family = id.rsplit_once('.').map(|(parent, _)| parent).filter(|_| self.family_lock);

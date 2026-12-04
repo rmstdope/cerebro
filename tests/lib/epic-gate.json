@@ -1,0 +1,433 @@
+[
+  {
+    "_": "The epic gate (project.conf `epic_ux`, cb-lsbk.1): which beads an epic not yet past UX holds, and which epics wait for the UX stage. Answered by tests/label-routes.sh (scripts/stage-candidates `ux` and scripts/assignable-beads, run for real against the board) and by model::tests::the_epic_gate_table_is_answered in fleet-view/src/model.rs (the Work pane's partition). `ux` and `producer` are the ids each queue offers, in its order; `held` every bead an unagreed open epic above it holds, at any status (the pane marks only the rows still to be picked up); `waiting` the epics listed as waiting for their own design. Parentage is the id prefix. An element carrying this `_` key is a comment and is skipped by every reader."
+  },
+  {
+    "name": "an unagreed epic is a UX candidate and holds its children",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      },
+      {
+        "id": "eg-a.2",
+        "title": "eg-a.2",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-x",
+        "title": "eg-x",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a"
+    ],
+    "producer": [
+      "eg-x"
+    ],
+    "held": [
+      "eg-a.1",
+      "eg-a.2"
+    ],
+    "waiting": [
+      "eg-a"
+    ]
+  },
+  {
+    "name": "switch off: today's routing exactly",
+    "epic_ux": false,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      },
+      {
+        "id": "eg-a.2",
+        "title": "eg-a.2",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-x",
+        "title": "eg-x",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a.2"
+    ],
+    "producer": [
+      "eg-a.1",
+      "eg-x"
+    ],
+    "held": [],
+    "waiting": []
+  },
+  {
+    "name": "once the epic is agreed its children are released",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      },
+      {
+        "id": "eg-a.2",
+        "title": "eg-a.2",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-x",
+        "title": "eg-x",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a.2"
+    ],
+    "producer": [
+      "eg-a.1",
+      "eg-x"
+    ],
+    "held": [],
+    "waiting": []
+  },
+  {
+    "name": "an epic inside an unagreed epic is held, and so is everything under it",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-a.1.1",
+        "title": "eg-a.1.1",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      },
+      {
+        "id": "eg-a.2",
+        "title": "eg-a.2",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:none"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a"
+    ],
+    "producer": [],
+    "held": [
+      "eg-a.1",
+      "eg-a.1.1",
+      "eg-a.2"
+    ],
+    "waiting": [
+      "eg-a"
+    ]
+  },
+  {
+    "name": "the outer epic agreed, the inner one waits for its own design",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-a.1.1",
+        "title": "eg-a.1.1",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      },
+      {
+        "id": "eg-a.2",
+        "title": "eg-a.2",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:none"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a.1"
+    ],
+    "producer": [
+      "eg-a.2"
+    ],
+    "held": [
+      "eg-a.1.1"
+    ],
+    "waiting": [
+      "eg-a.1"
+    ]
+  },
+  {
+    "name": "a bug-fixing epic holds nothing and never waits",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "bugfix"
+        ]
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "bug",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "bugfix"
+        ]
+      }
+    ],
+    "ux": [],
+    "producer": [
+      "eg-a.1"
+    ],
+    "held": [],
+    "waiting": []
+  },
+  {
+    "name": "an epic whose children are all ux:none still waits",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:none"
+        ]
+      },
+      {
+        "id": "eg-a.2",
+        "title": "eg-a.2",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:none"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a"
+    ],
+    "producer": [],
+    "held": [
+      "eg-a.1",
+      "eg-a.2"
+    ],
+    "waiting": [
+      "eg-a"
+    ]
+  },
+  {
+    "name": "an unranked epic still holds its children",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 4,
+        "labels": []
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a"
+    ],
+    "producer": [],
+    "held": [
+      "eg-a.1"
+    ],
+    "waiting": [
+      "eg-a"
+    ]
+  },
+  {
+    "name": "a claimed or parked child is held all the same",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": []
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "task",
+        "status": "in_progress",
+        "priority": 2,
+        "labels": [
+          "ux:agreed",
+          "planned"
+        ],
+        "assignee": "Storm"
+      },
+      {
+        "id": "eg-a.2",
+        "title": "eg-a.2",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed",
+          "human"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a"
+    ],
+    "producer": [],
+    "held": [
+      "eg-a.1",
+      "eg-a.2"
+    ],
+    "waiting": [
+      "eg-a"
+    ]
+  }
+]

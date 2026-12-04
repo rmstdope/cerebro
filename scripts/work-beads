@@ -4,8 +4,14 @@
 # a JSON array on stdout,
 # so a caller pipes it into `jq` exactly as it pipes `bd list --json` today.
 #
-#     .cerebro/cerebro/scripts/work-beads --status <list> [--closed-after <when>]
+#     .cerebro/cerebro/scripts/work-beads --status <list> [--closed-after <when>] [--keep-split-epics]
 #     .cerebro/cerebro/scripts/work-beads --print-excluded-types
+#
+# `--keep-split-epics` keeps an epic WITH children in the list and asks no `bd children` at all. Its
+# callers are the two queues under the epic gate (`project-conf epic_ux on`, cb-lsbk.1): there an
+# epic not yet past UX is a UX candidate itself and holds every bead under it, so they need every
+# open epic, split or not. They pass it only when the switch is on, so with it off they make
+# exactly today's call.
 #
 # It exists because that question was hand-written independently by every reader of closed beads -
 # the fleet view's bead panel, Psylocke's work list, Cerebro's delivery counts - and each copy had
@@ -70,12 +76,13 @@ excluded_types=("epic" "event")
 always_excluded=("event")
 
 usage() {
-  echo "usage: work-beads --status <list> [--closed-after <when>] | work-beads --print-excluded-types" >&2
+  echo "usage: work-beads --status <list> [--closed-after <when>] [--keep-split-epics] | work-beads --print-excluded-types" >&2
   exit 2
 }
 
 status=""
 closed_after=""
+keep_split=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -83,6 +90,8 @@ while [[ $# -gt 0 ]]; do
       status="${2:-}"; [[ -n "$status" ]] || usage; shift 2 ;;
     --closed-after)
       closed_after="${2:-}"; [[ -n "$closed_after" ]] || usage; shift 2 ;;
+    --keep-split-epics)
+      keep_split=true; shift ;;
     --print-excluded-types)
       printf '%s\n' "${excluded_types[@]}"; exit 0 ;;
     *)
@@ -147,6 +156,11 @@ fi
 # body is that loop's status under `set -e` (.cerebro/traps.md). A string accumulator rather than a
 # bash array, because `"${arr[@]}"` on an empty array is an unbound variable error under `set -u`
 # in the bash 3.2 macOS ships.
+if $keep_split; then
+  printf '%s\n' "$out"
+  exit 0
+fi
+
 if ! prefiltered="$(printf '%s' "$out" | jq -r \
       '[.[] | .id | select(test("\\.")) | sub("\\.[^.]*$"; "")] | unique | .[]' 2>/dev/null)"; then
   echo "work-beads: could not read the ids that settle a parented epic" >&2

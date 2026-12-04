@@ -173,6 +173,16 @@ ids="$(run --status open | jq -r '.[].id' | tr '\n' ' ')"
 [ "$ids" = "tt-ord " ] || fail "a parented epic survived: got '$ids'"
 pass "keeps a childless epic and drops a parented one, asking bd children per epic"
 
+# --- --keep-split-epics keeps every epic and asks bd children nothing (cb-lsbk.1) -----------------
+#
+# The epic gate's two queues need every open epic, split or not; the flag skips the whole step.
+set_stub "$epics"
+set_stub_for children '[{"id":"tt-lone.1"}]'
+ids="$(run --status open --keep-split-epics | jq -r '.[].id' | tr '\n' ' ')"
+[ "$ids" = "tt-lone tt-parent tt-ord " ] || fail "--keep-split-epics dropped an epic: got '$ids'"
+[ ! -f "$stub_dir/argv.children" ] || fail "--keep-split-epics still asked bd children"
+pass "--keep-split-epics keeps a parented epic and asks bd children nothing"
+
 # --- an epic's event beads are not its children: the shared table (cb-cng9, cb-7iv1) -----------
 #
 # `bd set-state` files an `event` bead under the bead it changed, and `bd children` returns it. An

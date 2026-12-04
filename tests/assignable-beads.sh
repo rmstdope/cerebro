@@ -149,4 +149,20 @@ out="$(BD_EXIT=1 run 2>/dev/null)" || status=$?
 [[ $status -eq 1 && -z "$out" ]] || fail "a bd failure is exit 1 with nothing on stdout, got $status: $out"
 pass "a bd failure is exit 1 with nothing on stdout"
 
+# --- the epic gate (cb-lsbk.1): off asks bd nothing more; on, a failed holders read is loud --------
+#
+# What the gate holds is tests/label-routes.sh's, against tests/lib/epic-gate.json.
+cat > "$stub/ready.json" <<'JSON'
+[{"id":"cb-fresh","priority":1,"labels":["ux:agreed"]}]
+JSON
+run >/dev/null
+log="$(cat "$stub/bd.log")"
+[[ "$log" != *" list "* ]] || fail "with epic_ux off, assignable-beads still listed the board: $log"
+printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+status=0
+out="$(BD_EXIT=1 run 2>/dev/null)" || status=$?
+rm -f "$consumer/.cerebro/project.conf"
+[[ $status -eq 1 && -z "$out" ]] || fail "a failed holders read is exit 1 with nothing on stdout, got $status: $out"
+pass "the epic gate: off reads only bd ready; on, a failed holders read is loud"
+
 suite_passed

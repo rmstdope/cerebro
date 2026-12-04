@@ -2,17 +2,21 @@
 #
 # Give a producer's claimed bead to whoever must decide what the producer may not:
 #
-#     .cerebro/cerebro/scripts/producer-park <Name> <id> <ux|scope> <reason>
+#     .cerebro/cerebro/scripts/producer-park <Name> <id> <ux|scope|epic> <reason>
 #
 # A producer designs an unplanned `ux:agreed` bead itself, so this is never for a
 # missing build plan. `ux` sends the bead straight back to the UX stage (cb-2cj4):
 # the agreed experience is missing something only a designer may decide. `scope`
-# parks it in the navigator's `human` queue: the work itself is in question.
+# parks it in the navigator's `human` queue: the work itself is in question. `epic`
+# (cb-lsbk.4, only under `project-conf epic_ux on`) sends the bead's epic - its direct
+# parent by id - back to the epic stage: its outcome or breakdown is wrong. The bead
+# parks with a pointer to it and is held, like every unstarted part, until the epic is
+# re-agreed; parts already claimed or merged are left alone.
 
 set -euo pipefail
 
 usage() {
-  echo "usage: producer-park <Name> <id> <ux|scope> <reason>" >&2
+  echo "usage: producer-park <Name> <id> <ux|scope|epic> <reason>" >&2
   exit 2
 }
 
@@ -23,7 +27,7 @@ decision="$3"
 reason="$4"
 
 case "$decision" in
-  ux|scope) ;;
+  ux|scope|epic) ;;
   *) usage ;;
 esac
 
@@ -63,7 +67,52 @@ if ! printf '%s' "$shown" \
   exit 1
 fi
 
-if [[ "$decision" == "ux" ]]; then
+if [[ "$decision" == "epic" ]]; then
+  # With the gate off `work-beads` drops a split epic, so an epic sent back would be in no queue.
+  if [[ "$("$script_dir/project-conf" epic_ux off 2>/dev/null)" != on ]]; then
+    echo "producer-park: epic_ux is not on in .cerebro/project.conf; there is no epic stage to send $id's epic back to" >&2
+    exit 1
+  fi
+  epic="${id%.*}"
+  if [[ "$epic" == "$id" ]]; then
+    echo "producer-park: $id has no epic above it" >&2
+    exit 1
+  fi
+  if ! epic_shown="$(bd -C "$root" show "$epic" --json)"; then
+    exit 1
+  fi
+  if ! epic_fields="$(printf '%s' "$epic_shown" | jq -r --args '(if type == "array" then .[0] else . end)
+      | (.labels // []) as $ls
+      | "\(.issue_type // "")\t\(.status // "")\t\(any($ARGS.positional[]; . as $l | $ls | index($l)))"' \
+      "${past_ux_labels[@]}")"; then
+    echo "producer-park: bd show $epic did not print JSON this script can read" >&2
+    exit 1
+  fi
+  IFS=$'\t' read -r epic_type epic_status epic_agreed <<<"$epic_fields"
+  if [[ "$epic_type" != epic || "$epic_status" != open ]]; then
+    echo "producer-park: $epic, above $id, is not an open epic" >&2
+    exit 1
+  fi
+  # The part first, under its claim, so a lost claim writes nothing to the epic.
+  route_flags_for hold_for_epic
+  bd --actor "$name" -C "$root" update "$id" \
+    "${route_flags[@]}" \
+    --append-notes "## Sent its epic back
+
+$epic went back to the epic stage: $reason" \
+    --if-assignee "$name" \
+    --if-status in_progress
+  note="## Sent back to the epic stage, $(date -u +%Y-%m-%d)
+
+From $id ($name): $reason"
+  if [[ "$epic_agreed" == true ]]; then
+    route_flags_for send_epic_back
+  else
+    # Already in its stage (never agreed, or sent back before): the note alone.
+    route_flags=()
+  fi
+  bd --actor "$name" -C "$root" update "$epic" ${route_flags[@]+"${route_flags[@]}"} --append-notes "$note"
+elif [[ "$decision" == "ux" ]]; then
   # A UX question is the designer's. Every past-UX label comes off so `stage-candidates ux` offers
   # the bead again and `assignable-beads` stops offering it; the note's heading is what
   # `agree-experience` reads a returned piece of work by; nothing is parked for a person.

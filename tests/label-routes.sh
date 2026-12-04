@@ -449,6 +449,63 @@ got="$(offered_by eg-a.1)"
 rm -f "$consumer/.cerebro/project.conf"
 pass "something_to_see: held while its epic is designed, then the UX queue's"
 
+# --- a child sends its epic back to the epic stage (cb-lsbk.4) ---------------------------------------
+
+family='[{"id":"eg-a","status":"open","assignee":"","priority":2,"issue_type":"epic","labels":["ux:agreed"]},
+         {"id":"eg-a.1","status":"in_progress","assignee":"Storm","priority":2,"issue_type":"task","labels":["ux:agreed","planned"]},
+         {"id":"eg-a.2","status":"open","assignee":"","priority":2,"issue_type":"task","labels":["ux:agreed"]},
+         {"id":"eg-a.3","status":"in_progress","assignee":"Rogue","priority":2,"issue_type":"task","labels":["ux:agreed","planned"]}]'
+printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+with_board "$family"
+bd_env "$scripts/producer-park" Storm eg-a.1 epic "The family's outcome leaves out the empty board" >/dev/null \
+  || fail "producer-park refused to send a child's epic back"
+got="$(offered_by eg-a)"
+[[ "$got" == "ux" ]] || fail "an epic sent back is offered by [$got], not by the UX queue alone"
+got="$(offered_by eg-a.2)"
+[[ -z "$got" ]] || fail "an unstarted child of an epic sent back is offered by [$got]"
+got="$(offered_by eg-a.1)"
+[[ -z "$got" ]] || fail "the child that sent its epic back is offered by [$got] before the epic is re-agreed"
+jq -e '.[] | select(.id == "eg-a.3") | .status == "in_progress" and .assignee == "Rogue" and (.labels | index("planned") != null)' \
+  "$stub/board.json" >/dev/null || fail "an in-progress child was touched: $(cat "$stub/board.json")"
+apply_route eg-a agree_experience
+for id in eg-a.1 eg-a.2; do
+  got="$(offered_by "$id")"
+  [[ "$got" == "producer" ]] || fail "$id, its epic re-agreed, is offered by [$got], not by the producer queue alone"
+done
+pass "producer-park epic: the epic goes back to UX, unstarted children are held, in-progress ones left alone, re-agreeing releases them"
+
+with_board "$family"
+apply_route eg-a send_epic_back
+got="$(offered_by eg-a)"
+[[ "$got" == "ux" ]] || fail "an epic sent back by hand is offered by [$got], not by the UX queue alone"
+pass "send_epic_back by hand: the epic is the UX queue's alone"
+
+with_board '[{"id":"eg-a","status":"open","assignee":"","priority":2,"issue_type":"epic","labels":["ux:agreed"]},
+             {"id":"eg-a.1","status":"open","assignee":"Xavier","priority":2,"issue_type":"task","labels":["needs-ui-decision"]}]'
+apply_route eg-a send_epic_back
+apply_route eg-a.1 hold_for_epic --assignee "" --if-assignee Xavier
+got="$(offered_by eg-a.1)"
+[[ -z "$got" ]] || fail "a piece whose UX session sent its epic back is offered by [$got]"
+apply_route eg-a agree_experience
+got="$(offered_by eg-a.1)"
+[[ "$got" == "ux" ]] || fail "a piece whose epic was re-agreed is offered by [$got], not by the UX queue alone"
+pass "a UX session sends its epic back: the piece is held, then the UX queue's once the epic is re-agreed"
+
+for case in 'off|epic' 'on|task'; do
+  IFS='|' read -r gate type <<<"$case"
+  if [[ "$gate" == on ]]; then printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"; else rm -f "$consumer/.cerebro/project.conf"; fi
+  board='[{"id":"eg-a","status":"open","assignee":"","priority":2,"issue_type":"'"$type"'","labels":["ux:agreed"]},
+          {"id":"eg-a.1","status":"in_progress","assignee":"Storm","priority":2,"issue_type":"task","labels":["ux:agreed","planned"]}]'
+  with_board "$board"
+  if bd_env "$scripts/producer-park" Storm eg-a.1 epic "wrong" >/dev/null 2>&1; then
+    fail "producer-park sent back a $type parent with epic_ux $gate"
+  fi
+  [[ "$(jq -c . "$stub/board.json")" == "$(jq -c . <<<"$board")" ]] \
+    || fail "a refused epic send-back (epic_ux $gate, parent $type) changed the board"
+done
+rm -f "$consumer/.cerebro/project.conf"
+pass "producer-park epic refuses with the gate off, or with no epic above the bead, and writes nothing"
+
 # --- several transitions in one call: every one's flags; one unknown name refuses them all ----------
 
 if out="$(bd_env bash -c 'source "$1/candidate-label-policy.sh"; route_flags_for unpark send_to_xu; s=$?; echo "${#route_flags[@]}"; exit $s' _ "$scripts" 2>/dev/null)"; then

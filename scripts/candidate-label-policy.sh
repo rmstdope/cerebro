@@ -7,7 +7,7 @@
 # `reopen-failed`, `verifier-pass-epic-family`, `ux-deliver`) and `dependabot-sweep`, which files
 # beads; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
 # verifier's verdict, Cerebro's unpark and send-back, the UX agent's park and the epic stage's
-# breakdown (`agree-epic`), `beads-workflow`'s
+# breakdown (`agree-epic`), an epic sent back to its stage (`agree-experience`, Cerebro), `beads-workflow`'s
 # escalation); and by the agent snippets that file or list beads (Forge's board queries and filing,
 # Sage's filing, Moira's filing). The fleet view's Rust twins every `*_label` here with one const
 # in `fleet-view/src/labels.rs`, and `fleet-view/tests/reader_contracts.rs` holds the two sets
@@ -105,6 +105,14 @@ drawing_label="mockup:shipping"
 #   something_to_see      from the epic stage's breakdown: a part filed as behind the scenes that a
 #                         person does see after all. Every past-UX label off, so once its epic is
 #                         agreed it is the UX queue's. `agree-epic`.
+#   send_epic_back        to the epic stage (cb-lsbk.4): a part found the epic's outcome or breakdown
+#                         wrong. On the epic, the flags `revise_plan` writes: every past-UX label off,
+#                         `plan:revise` on, a pending drawing cancelled; under `epic_ux on` the gate
+#                         holds every unstarted part again until `ux-deliver` re-agrees it.
+#                         `producer-park … epic`; `agree-experience`; Cerebro on the navigator's word.
+#   hold_for_epic         the part that sent its epic back: `planned` off and nothing else, so once
+#                         the epic is re-agreed it goes to the queue its stage label names, resumed
+#                         from its design. `producer-park … epic`; `agree-experience`.
 #   unpark                the navigator's answer to any park: `human` and `pause:kept` off, nothing
 #                         else, so the labels the park left decide where it goes. Cerebro's unpark,
 #                         and before `send_to_ux` its send-back.
@@ -117,7 +125,7 @@ route_flags_for() {
   local transition label
   for transition in "$@"; do
     case "$transition" in
-      send_to_ux|revise_plan)
+      send_to_ux|revise_plan|send_epic_back)
         for label in "${past_ux_labels[@]}"; do
           route_flags+=(--remove-label "$label")
         done
@@ -127,6 +135,8 @@ route_flags_for() {
           route_flags+=(--add-label "$plan_revise_label")
         fi
         route_flags+=(--remove-label "$drawing_label") ;;
+      hold_for_epic)
+        route_flags+=(--remove-label "$plan_label") ;;
       fresh_verdict)
         route_flags+=(--remove-label "$stale_verdict_label" --remove-label "$verifier_only_label") ;;
       park_for_navigator)

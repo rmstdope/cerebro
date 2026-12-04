@@ -119,8 +119,26 @@ part adds.
 A shared word or state is used as the epic's page writes it; one this part needs and the page lacks
 is added to that page in place, the same way. **Never contradict the epic's outcome silently**: a
 part that cannot be agreed without changing what the family is for, or its breakdown, is the
-epic's question, not this session's. Park it (*When nobody answers*) with the conflict as the open
-question.
+epic's question, not this session's. **Send the epic back** to its own design stage and end the
+pass: the epic gets the `send_epic_back` hand-off and a dated note saying what this session found,
+in the product's words; this piece of work gets `hold_for_epic`, its assignee cleared, and a
+pointer to the epic. Parts nobody has started wait with it; parts already being built or shipped
+are left alone. Each update is one `&&` chain, so a policy that fails to load writes nothing:
+
+```bash
+source .cerebro/cerebro/scripts/candidate-label-policy.sh && route_flags_for send_epic_back &&
+bd update <epic> "${route_flags[@]}" --append-notes "## Sent back to the epic stage, $(date -u +%Y-%m-%d)
+
+From <id> (<your-name>): <what was found, in the product's words>"
+source .cerebro/cerebro/scripts/candidate-label-policy.sh && route_flags_for hold_for_epic &&
+bd update <id> "${route_flags[@]}" --assignee "" --append-notes "## Sent its epic back
+
+<epic> went back to the epic stage: <the same words>"
+bd dolt push
+```
+
+A designer still present hears that the whole family needs another look first, and that this piece
+picks up once it has had one. Keep what was settled for this piece in the second note.
 
 ### A piece of work that came back
 

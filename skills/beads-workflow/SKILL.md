@@ -233,7 +233,8 @@ zooming out" needs nothing else. The UX agent restates a title that falls short 
 words (see `agree-experience`, *Opening the session*).
 
 **Every bead is created at P4**, however urgent it looks: `-p 4` is explicit because bd defaults to
-P2. The one exception is a child of a split parent — see "Dependencies and breakdown".
+P2. The one exception is a child of a split parent, including a part an epic's design session
+(`agree-epic`) adds to the family — see "Dependencies and breakdown".
 
 P4 means **unranked**. The orchestrator walks P4 beads with the navigator and applies the priority
 they choose (see `agents/orchestrator.md`, *Ranking the backlog*); ranking is the navigator's call.

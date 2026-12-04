@@ -119,8 +119,30 @@ part adds.
 A shared word or state is used as the epic's page writes it; one this part needs and the page lacks
 is added to that page in place, the same way. **Never contradict the epic's outcome silently**: a
 part that cannot be agreed without changing what the family is for, or its breakdown, is the
-epic's question, not this session's. Park it (*When nobody answers*) with the conflict as the open
-question.
+epic's question, not this session's. **Send the epic back** to its own design stage and end the
+pass: the epic gets the `send_epic_back` hand-off and a dated note saying what this session found,
+in the product's words; this piece of work gets `hold_for_epic`, its assignee cleared, and a
+pointer to the epic. Parts nobody has started wait with it; parts already being built or shipped
+are left alone. **First read the epic's assignee** (`bd show <epic> --json | jq -r '.[0].assignee
+// empty'`): an epic held by anyone (another UX agent designing it, or `ship` merging its drawing)
+would be re-agreed without reading your note, so park this piece instead (*When nobody answers*)
+with what is wrong with the epic as the open question. Otherwise, one `&&` chain, so a policy that fails to load, or a first write that fails, writes
+nothing after it:
+
+```bash
+source .cerebro/cerebro/scripts/candidate-label-policy.sh && route_flags_for send_epic_back &&
+bd update <epic> "${route_flags[@]}" --append-notes "## Sent back to the epic stage, $(date -u +%Y-%m-%d)
+
+From <id> (<your-name>): <what was found, in the product's words>" &&
+route_flags_for hold_for_epic &&
+bd update <id> "${route_flags[@]}" --assignee "" --append-notes "## Sent its epic back
+
+<epic> went back to the epic stage: <the same words>"
+bd dolt push
+```
+
+A designer still present hears that the whole family needs another look first, and that this piece
+picks up once it has had one. Keep what was settled for this piece in the second note.
 
 ### A piece of work that came back
 
@@ -136,6 +158,12 @@ their question, no agreed label.
 If the note shows the same question was already sent back once, the builder and the record are not
 converging: settle it with the designer if one is present, otherwise park it (*When nobody
 answers*) rather than re-file the same answer.
+
+**From its family**: a `## The family was amended, <date>` note, written when the epic above it
+was amended, and no question label. Read what changed for this piece and amend the record to it:
+
+> The family this belongs to was changed. \<what changed for this piece, in the product's own
+> words\>. Everything else we agreed stands — this is the part we need to look at again.
 
 **From a verification**: `plan:revise` and a dated failure note from `scripts/reopen-failed`
 saying what the team saw. The build did what was agreed and the agreement was wrong, so the record

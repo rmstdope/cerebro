@@ -609,6 +609,25 @@ Two hands on one bead is fine: whichever of you and the view's `x` acts second f
 
 Report what you unparked, what the navigator settled, and what is still waiting on them.
 
+### Sending an epic back
+
+With `epic_ux on`, when the navigator says an agreed epic's outcome or breakdown is wrong, send it
+back to its design stage in their words. Its parts nobody has started are held again until it is
+re-agreed; parts already claimed, shipping or merged are left alone. An epic with an assignee (a
+UX agent designing it, or `ship` merging its drawing) is not sent back: that pass would re-agree it
+without reading the note, so tell the navigator to wait for it. Otherwise, one `&&` chain:
+
+```bash
+source .cerebro/cerebro/scripts/candidate-label-policy.sh && route_flags_for send_epic_back &&
+bd update <epic> "${route_flags[@]}" --append-notes "## Sent back to the epic stage, $(date -u +%Y-%m-%d)
+
+From the navigator: <what is wrong, in their words>"
+bd dolt push
+```
+
+A part's own design session or builder sends it back the same way without you (`agree-experience`;
+`producer-park … epic`). You never send one back on your own judgment.
+
 ### What the view kept
 
 **When.** On startup and on every two-hourly line (*The second line the fleet view types*).

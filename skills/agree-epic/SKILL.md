@@ -46,10 +46,31 @@ a breakdown agreed against a list you could not see would be filed against the w
 brief at all, confirm the epic as `agree-experience` does, then read the parts yourself with
 `bd children <epic> --json`.
 
-**An epic that came back**, with a record already in its acceptance and a note saying why, is
-amended in place the way `agree-experience` amends a piece of work that came back: keep every
-heading and everything agreed, and re-open only what the note names. A parked one (a
-`## Where we got to in the UX stage` note) resumes on its open question.
+**An epic that came back** carries `plan:revise`, its record still in its acceptance, and a
+`## Sent back to the epic stage, <date>` note saying which part found what (a part's design
+session, its builder through `producer-park … epic`, or Cerebro on the navigator's word). Read the
+note first and amend the record in place, the way `agree-experience` amends a piece of work that
+came back: keep every heading and everything agreed, and re-open only what the note names. Open
+on it:
+
+> This family came back from one of its parts. \<what was found, in the product's own words\>.
+> Everything else we agreed stands — this is the part we need to look at again.
+
+Round 1 of the family map is then the family as last agreed, outcome included, not the family as
+first filed. Write the changes to the board as *2. The breakdown* does; a part whose title,
+description or meaning the amendment changes is updated there, and a part not yet started that the
+amendment touches gets a note saying what changed (`bd update <part> --append-notes "## The family
+was amended, <date>
+
+<what changed for this part>"`). A part not yet started whose own agreed experience the amendment
+changes (the part that sent the family back, usually) also gets the `something_to_see` hand-off,
+so it goes to its own design session again rather than to a builder with the old experience.
+Never touch a part already being built or merged: say in the record's *Breakdown and first slice*
+what it no longer fits, for the navigator. Re-deliver through *4. The record* as for a first
+agreement; `ux-deliver` takes `plan:revise` off, and the parts are released again once the
+drawings merge.
+
+A parked one (a `## Where we got to in the UX stage` note) resumes on its open question.
 
 ## Opening the session
 

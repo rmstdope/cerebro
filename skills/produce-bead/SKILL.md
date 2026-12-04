@@ -27,8 +27,9 @@ one line, touch nothing on it, run `end-pass`.
 **A bead inside an epic** (with `epic_ux on`) has a *The epics above it* section: each epic's
 agreed record (its outcome, breakdown, shared words and states) and its drawings. Read it as
 context, and use its shared words and states where your acceptance leaves them open; **your own
-acceptance still decides the build**. A build that would contradict the epic's outcome is not
-yours to settle: `producer-park … scope`, naming the conflict.
+acceptance still decides the build**. A build that would contradict the epic's outcome or its
+breakdown is not yours to settle: `producer-park … epic`, naming what is wrong, sends the epic back
+to its stage (below).
 
 Only when the prompt says *The startup brief could not be made* do the reads yourself:
 
@@ -80,10 +81,15 @@ epic's acceptance and listing its `docs/ui/<epic>-*` drawings.
    the worktree's own commits. Add `planned` back if it is missing.
    If the experience cannot be built as written because a genuine UX or scope decision is still
    needed, hand it on only through
-   `.cerebro/cerebro/scripts/producer-park <name> <id> <ux|scope> "<what must be decided>"`.
+   `.cerebro/cerebro/scripts/producer-park <name> <id> <ux|scope|epic> "<what must be decided>"`.
    `ux` is for something the agreed experience does not settle (a state, a word, what closes it):
    it goes straight back to the UX stage, with your question as the note. `scope` is for whether
-   the work itself is right: it goes to the navigator's queue. Both release your claim and push.
+   the work itself is right: it goes to the navigator's queue. `epic` (only with `epic_ux on`) is
+   for an epic whose outcome or breakdown is wrong: the epic above your bead goes back to its own
+   design stage with your reason in a dated note, and your bead waits, held by the epic's gate,
+   until the epic is agreed again; it refuses an epic being designed or shipped right now, which
+   is a `scope` park naming what is wrong. All three release your claim and push; one that fails
+   part-way is run again as it was.
    A missing build plan or an implementation detail is never a reason to hand on: decide it in
    this plan. End the pass after a genuine decision is handed on.
 3. Design each test with the increment it proves. Work RED -> GREEN -> REFACTOR in your worktree

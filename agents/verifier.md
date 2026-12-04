@@ -405,7 +405,7 @@ For an epic family whose epic carries a record, the first question is each child
 the second is the record's outcome and success criteria, criterion by criterion. A criterion the
 family misses while every child does what was agreed is **Passed, with a follow-up** naming the
 epic and the criterion; where one child plainly falls short of it, offer **Failed**, `--fault plan`,
-on that child. The epic itself is never reopened.
+on that child. The epic itself is never reopened directly.
 
 **1. Passed.**
 

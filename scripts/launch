@@ -413,6 +413,27 @@ if role_skill="$(builder_skill_for_policy "$policy")"; then
 $skill_sentence"
 fi
 
+# cb-lsbk.7: a UX agent's skill is named from its bead the same way - `agree-epic' for an epic under
+# the epic gate, `agree-experience' otherwise and when the bead cannot be read. Without a bead it
+# is named nothing: `agents/ux.md' loads `agree-experience' when the prompt names no skill.
+if [[ "$policy" == ux && -n "$bead" ]]; then
+  epic_ux="$("$here/project-conf" epic_ux off 2>/dev/null)" || epic_ux=off
+  if shown="$(bd -C "${consumer_root:-.}" show "$bead" --json 2>/dev/null)" \
+     && skill="$(ux_skill_for_bead "$shown" "$epic_ux")"; then
+    if [[ "$skill" == agree-epic ]]; then
+      skill_sentence="Your skill is agree-epic, because your bead is an epic: load it and follow it exactly."
+    else
+      skill_sentence="Your skill is agree-experience: load it and follow it exactly."
+    fi
+  else
+    skill=agree-experience
+    skill_sentence="Your skill is agree-experience: your bead could not be read, so it is your role's own. Load it and follow it exactly."
+  fi
+  instruction="$instruction
+
+$skill_sentence"
+fi
+
 if [[ -n "$bead" ]]; then
   # A session's startup reads are done once here and ride in the prompt, so its first request
   # already holds them: `ux-brief' for a UX agent (cb-9tnf), `producer-brief' for a builder
@@ -425,7 +446,7 @@ if [[ -n "$bead" ]]; then
   case "$policy" in
     ux)
       brief_command=("$here/ux-brief" "$name" "$bead" --pid $$)
-      brief_fallback="confirm your bead as agree-experience says." ;;
+      brief_fallback="confirm your bead as $skill says." ;;
     producer)
       brief_command=("$here/producer-brief" "$name" "$bead")
       brief_fallback="do your startup reads as $skill says." ;;

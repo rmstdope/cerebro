@@ -1514,7 +1514,7 @@ chmod +x "$fixture_scripts/producer-brief"
 cat > "$stub_dir/bd" <<'STUB'
 #!/usr/bin/env bash
 [[ "${BD_EXIT:-0}" -eq 0 ]] || exit "$BD_EXIT"
-printf '[{"id":"cb-x","status":"in_progress","labels":%s}]\n' "${BD_LABELS:-[]}"
+printf '[{"id":"cb-x","status":"in_progress","issue_type":"%s","labels":%s}]\n' "${BD_TYPE:-task}" "${BD_LABELS:-[]}"
 STUB
 chmod +x "$stub_dir/bd"
 
@@ -1624,6 +1624,38 @@ grep -qF "Your skill is produce-bead: load it and follow it exactly." <<<"$out" 
 out="$(run_launcher launch "$planning_name" 2>/dev/null)" || fail "launch: a ux agent without --bead still starts"
 grep -q "Your skill is" <<<"$out" && fail "launch: a role that builds nothing is named no skill"
 pass "a builder without a bead is named its role's skill, and no other role is named one"
+
+# cb-lsbk.7: a UX agent's skill is named from its bead too - `agree-epic' for an epic under the epic
+# gate (`epic_ux on'), `agree-experience' for anything else, and for a bead that cannot be read.
+conf_saved="$(cat "$fixture_dir/.cerebro/project.conf")"
+printf '%s\nepic_ux on\n' "$conf_saved" > "$fixture_dir/.cerebro/project.conf"
+out="$(BD_TYPE=epic run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: a ux agent starts on an epic"
+grep -qF "Your skill is agree-epic, because your bead is an epic: load it and follow it exactly." <<<"$out" \
+  || fail "launch --bead: a ux agent on an epic is told agree-epic, got: $out"
+sentence_line="$(grep -m1 -n "Your skill is agree-epic" <<<"$out" | cut -d: -f1)"
+brief_line="$(grep -m1 -n "## Startup brief (stub)" <<<"$out" | cut -d: -f1)"
+[[ -n "$sentence_line" && -n "$brief_line" && $sentence_line -lt $brief_line ]] \
+  || fail "launch --bead: the ux skill sentence comes before the brief, got: $out"
+out="$(BD_TYPE=epic BRIEF_EXIT=1 BRIEF_OUT="" run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: a ux agent on an epic starts when its brief cannot be made"
+grep -qF "The startup brief could not be made; confirm your bead as agree-epic says." <<<"$out" \
+  || fail "launch --bead: an epic's fallback names agree-epic, got: $out"
+out="$(BD_TYPE=task run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: a ux agent starts on a task"
+grep -qF "Your skill is agree-experience: load it and follow it exactly." <<<"$out" \
+  || fail "launch --bead: a ux agent on a task is told agree-experience, got: $out"
+grep -q "agree-epic" <<<"$out" && fail "launch --bead: a ux agent on a task is never told agree-epic"
+out="$(BD_EXIT=1 run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: a ux agent starts when its bead cannot be read"
+grep -qF "Your skill is agree-experience: your bead could not be read, so it is your role's own. Load it and follow it exactly." <<<"$out" \
+  || fail "launch --bead: an unreadable bead falls back to agree-experience, got: $out"
+printf '%s\n' "$conf_saved" > "$fixture_dir/.cerebro/project.conf"
+out="$(BD_TYPE=epic run_launcher launch "$planning_name" --bead cb-x 2>/dev/null)" \
+  || fail "launch --bead: a ux agent starts on an epic with the gate off"
+grep -qF "Your skill is agree-experience: load it and follow it exactly." <<<"$out" \
+  || fail "launch --bead: an epic with epic_ux off is told agree-experience, got: $out"
+pass "a ux bead names agree-epic for an epic under epic_ux on, and agree-experience otherwise"
 
 rm -f "$assign_log" "$brief_log" "$builder_log"
 run_launcher launch "$planning_name" >/dev/null 2>&1 || fail "launch: a ux agent without --bead still starts"

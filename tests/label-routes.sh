@@ -76,7 +76,7 @@ case "$sub" in
         | select(($unassigned | not) or ((.assignee // "") == "")) ]' "$board" ;;
   update)
     id="$1"; shift
-    filter='.'; if_assignee=""; if_status=""; guarded=false
+    filter='.'; if_assignee=""; if_status=""; guarded=false; notes=""
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --remove-label) filter="$filter | .labels = ((.labels // []) - [\"$2\"])"; shift 2 ;;
@@ -86,14 +86,16 @@ case "$sub" in
         --priority=*) filter="$filter | .priority = ${1#--priority=}"; shift ;;
         --if-assignee) if_assignee="$2"; guarded=true; shift 2 ;;
         --if-status) if_status="$2"; shift 2 ;;
-        --append-notes|--set-metadata) shift 2 ;;
+        --append-notes) notes="$2"; shift 2 ;;
+        --set-metadata) shift 2 ;;
         *) shift ;;
       esac
     done
     current="$(jq -c --arg id "$id" '.[] | select(.id == $id)' "$board")"
     if $guarded && [[ "$(jq -r '.assignee // ""' <<<"$current")" != "$if_assignee" ]]; then exit 13; fi
     if [[ -n "$if_status" && "$(jq -r '.status' <<<"$current")" != "$if_status" ]]; then exit 13; fi
-    edit --arg id "$id" "map(if .id == \$id then ($filter) else . end)" ;;
+    edit --arg id "$id" "map(if .id == \$id then ($filter) else . end)"
+    edit --arg id "$id" --arg notes "$notes" 'map(if .id == $id and $notes != "" then .notes = ((.notes // "") + $notes) else . end)' ;;
   unclaim)
     id="$1"; shift
     if [[ "${1:-}" == --if-assignee ]]; then
@@ -459,6 +461,10 @@ printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
 with_board "$family"
 bd_env "$scripts/producer-park" Storm eg-a.1 epic "The family's outcome leaves out the empty board" >/dev/null \
   || fail "producer-park refused to send a child's epic back"
+jq -e '.[] | select(.id == "eg-a") | (.notes // "") | startswith("## Sent back to the epic stage, ") and contains("From eg-a.1 (Storm): The family")' \
+  "$stub/board.json" >/dev/null || fail "the epic sent back carries no dated note naming the part: $(cat "$stub/board.json")"
+jq -e '.[] | select(.id == "eg-a.1") | (.notes // "") | startswith("## Sent its epic back") and contains("eg-a went back")' \
+  "$stub/board.json" >/dev/null || fail "the part that sent its epic back carries no pointer to it: $(cat "$stub/board.json")"
 got="$(offered_by eg-a)"
 [[ "$got" == "ux" ]] || fail "an epic sent back is offered by [$got], not by the UX queue alone"
 got="$(offered_by eg-a.2)"
@@ -512,6 +518,8 @@ bd_env "$scripts/producer-park" Storm eg-a.1 epic "The breakdown misses a part" 
   || fail "producer-park refused an epic already back in its stage"
 jq -e '.[] | select(.id == "eg-a") | .labels == ["plan:revise"]' "$stub/board.json" >/dev/null \
   || fail "an epic already back in its stage had its labels changed: $(cat "$stub/board.json")"
+jq -e '.[] | select(.id == "eg-a") | (.notes // "") | startswith("## Sent back to the epic stage, ") and contains("From eg-a.1 (Storm): The breakdown misses a part")' \
+  "$stub/board.json" >/dev/null || fail "an epic already back in its stage was not given the note: $(cat "$stub/board.json")"
 jq -e '.[] | select(.id == "eg-a.1") | .status == "open" and .assignee == "" and (.labels | index("planned") | not)' \
   "$stub/board.json" >/dev/null || fail "the part that found it was not parked: $(cat "$stub/board.json")"
 got="$(offered_by eg-a)"

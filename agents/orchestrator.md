@@ -613,7 +613,9 @@ Report what you unparked, what the navigator settled, and what is still waiting 
 
 With `epic_ux on`, when the navigator says an agreed epic's outcome or breakdown is wrong, send it
 back to its design stage in their words. Its parts nobody has started are held again until it is
-re-agreed; parts already claimed, shipping or merged are left alone. One `&&` chain:
+re-agreed; parts already claimed, shipping or merged are left alone. An epic with an assignee (a
+UX agent designing it, or `ship` merging its drawing) is not sent back: that pass would re-agree it
+without reading the note, so tell the navigator to wait for it. Otherwise, one `&&` chain:
 
 ```bash
 source .cerebro/cerebro/scripts/candidate-label-policy.sh && route_flags_for send_epic_back &&

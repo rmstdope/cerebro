@@ -18,7 +18,13 @@
 # reads, the newest drawings and the sketch template. `skills/agree-experience` reads the brief
 # instead of running those steps.
 #
-# The pull and the family and drawings reads are advisory: each failure is said in the brief and
+# On an epic the launcher names `agree-epic' for (`ux_skill_for_bead`, cb-lsbk.7), the brief has an
+# epic mode: beside the epic's own description and acceptance (any record already there), every child with its labels,
+# description and acceptance, the `blocks' edges between children (their order), and the epic's own
+# drawings under docs/ui/<epic-id>-*. The children read is bounded by CEREBRO_UX_BRIEF_READ_SECONDS
+# (15), so it and the pull (30) stay under the fleet view's HANDOVER_GRACE_SECONDS (60).
+#
+# The pull and the family, children and drawings reads are advisory: each failure is said in the brief and
 # none decides the exit status (.cerebro/traps.md, first entry). A failed read is never printed as
 # an empty answer - "could not read the family" is not "no siblings".
 
@@ -37,6 +43,7 @@ pid="$4"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/epic-family.sh"
 source "$script_dir/brief-lib.sh"
+source "$script_dir/agent-definition.sh"
 root="$("$script_dir/consumer-root" --shared)"
 
 pulled="yes"
@@ -100,12 +107,56 @@ drawings() {
   fi
 }
 
+# The epic mode's sections. A failed or hung read of the children is said once, and neither the
+# children nor their order is then printed as none.
+epic_children() {
+  local tmp kids
+  tmp="$(mktemp "${TMPDIR:-/tmp}/ux-brief.XXXXXX")" || { printf '### Its children\n\nIts children: could not read them.\n'; return 0; }
+  if brief_bounded "${CEREBRO_UX_BRIEF_READ_SECONDS:-15}" \
+       bash -c 'source "$1" && epic_family_children "$2" "$3" > "$4"' _ \
+       "$script_dir/epic-family.sh" "$root" "$id" "$tmp" \
+     && kids="$(cat "$tmp")" && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$kids"; then
+    rm -f "$tmp"
+  else
+    rm -f "$tmp"
+    printf '### Its children\n\nIts children: could not read them.\n'
+    return 0
+  fi
+  printf '### Its children\n\n'
+  local i n child order
+  n="$(jq 'length' <<<"$kids")"
+  if [[ "$n" -eq 0 ]]; then echo "None yet."; fi
+  for ((i = 0; i < n; i++)); do
+    child="$(jq -c ".[$i]" <<<"$kids")"
+    jq -r '"#### \(.id) [\(.status // "")]: \(.title // "")\n\nLabels: \((.labels // []) | if length == 0 then "(none)" else join(", ") end)\n"' <<<"$child"
+    printf 'Description:\n\n%s\n\nAcceptance:\n\n%s\n\n' \
+      "$(brief_quoted "$(brief_field "$child" description)")" \
+      "$(brief_quoted "$(brief_field "$child" acceptance_criteria)")"
+  done
+  printf '### Their order\n\n'
+  order="$(jq -r 'map(.id) as $ids | [.[] | .id as $me | (.dependencies // [])[]
+                  | select((.type // .dependency_type) == "blocks" and (.depends_on_id as $d | $ids | index($d)))
+                  | "- \($me) after \(.depends_on_id)"] | join("\n")' <<<"$kids")"
+  if [[ -z "$order" ]]; then echo "No order between them is recorded."; else printf '%s\n' "$order"; fi
+}
+
+epic_drawings() {
+  local path out=""
+  for path in "$root/docs/ui/$id"-*; do
+    if [[ -e "$path" ]]; then out+="- docs/ui/${path##*/}"$'\n'; fi
+  done
+  if [[ -z "$out" ]]; then echo "None yet under docs/ui/$id-*."; else printf '%s' "$out"; fi
+}
+
 # project-conf never fails on absence; its stderr notes are for a person at a prompt, not a brief.
 conf() {
   local v
   v="$("$script_dir/project-conf" "$1" 2>/dev/null)" || v=""
   if [[ -n "$v" ]]; then printf '%s' "$v"; else printf '(not declared)'; fi
 }
+
+epic_ux="$("$script_dir/project-conf" epic_ux off 2>/dev/null)" || epic_ux=off
+skill="$(ux_skill_for_bead "$bead" "$epic_ux")" || skill=agree-experience
 
 sketches="$("$script_dir/project-conf" ux_sketches on 2>/dev/null)" || sketches=on
 [[ "$sketches" == on ]] || sketches=off
@@ -139,6 +190,18 @@ $(brief_quoted "$(field notes)")
 ### Its family
 
 $(family "$(field parent)")
+EOF
+if [[ "$skill" == agree-epic ]]; then
+  cat <<EOF
+
+$(epic_children)
+
+### The epic's drawings
+
+$(epic_drawings)
+EOF
+fi
+cat <<EOF
 
 ### The project
 

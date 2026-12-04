@@ -38,7 +38,8 @@ producers decide the plan, obtain the review and merge on their own.
 
 Work is tracked in **beads** (`bd`), prefix `cb`; `skills/beads-workflow` carries the commands.
 GitHub issues are the external inbox only. Every bead is created unranked at P4 and ranked with
-the navigator; its UX is agreed in one session and produced in another.
+the navigator, except a child, which takes its parent's priority (a split, or a part `agree-epic`
+adds to an epic); its UX is agreed in one session and produced in another.
 
 The board syncs through the Dolt remote, not git: no `.beads/*.jsonl` is tracked. A fresh clone
 runs `bd bootstrap` (which refuses if a database already exists, so do not run `bd list` first);

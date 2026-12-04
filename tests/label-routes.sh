@@ -421,6 +421,34 @@ got="$(offered_by eg-a.2)"
 rm -f "$consumer/.cerebro/project.conf"
 pass "the family lock (cb-lsbk.6): a sibling's drawing holds the family until it merges"
 
+# --- the epic stage's breakdown (cb-lsbk.2): a part marked behind the scenes, or back in view -------
+
+printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+with_board '[{"id":"eg-a","status":"open","assignee":"Xavier","priority":2,"issue_type":"epic","labels":[]},
+             {"id":"eg-a.1","status":"open","assignee":"","priority":2,"issue_type":"task","labels":["needs-ui-decision","plan:revise"]}]'
+apply_route eg-a.1 nothing_to_see
+! jq -e '.[] | select(.id == "eg-a.1") | .labels | index("needs-ui-decision") != null' "$stub/board.json" >/dev/null \
+  || fail "nothing_to_see left a designer's question on a part with nothing to see"
+! jq -e '.[] | select(.id == "eg-a.1") | .labels | index("plan:revise") != null' "$stub/board.json" >/dev/null \
+  || fail "nothing_to_see left a revision request on a part with nothing to see"
+got="$(offered_by eg-a.1)"
+[[ -z "$got" ]] || fail "a part marked nothing to see under an epic being designed is offered by [$got]"
+apply_route eg-a agree_experience --assignee "" --if-assignee Xavier
+got="$(offered_by eg-a.1)"
+[[ "$got" == "producer" ]] || fail "a part with nothing to see, its epic agreed, is offered by [$got], not by the producer queue alone"
+pass "nothing_to_see: held while its epic is designed, then a producer's"
+
+with_board '[{"id":"eg-a","status":"open","assignee":"Xavier","priority":2,"issue_type":"epic","labels":[]},
+             {"id":"eg-a.1","status":"open","assignee":"","priority":2,"issue_type":"task","labels":["ux:none","planned"]}]'
+apply_route eg-a.1 something_to_see
+got="$(offered_by eg-a.1)"
+[[ -z "$got" ]] || fail "a part brought back into view under an epic being designed is offered by [$got]"
+apply_route eg-a agree_experience --assignee "" --if-assignee Xavier
+got="$(offered_by eg-a.1)"
+[[ "$got" == "ux" ]] || fail "a part brought back into view, its epic agreed, is offered by [$got], not by the UX queue alone"
+rm -f "$consumer/.cerebro/project.conf"
+pass "something_to_see: held while its epic is designed, then the UX queue's"
+
 # --- several transitions in one call: every one's flags; one unknown name refuses them all ----------
 
 if out="$(bd_env bash -c 'source "$1/candidate-label-policy.sh"; route_flags_for unpark send_to_xu; s=$?; echo "${#route_flags[@]}"; exit $s' _ "$scripts" 2>/dev/null)"; then

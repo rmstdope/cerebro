@@ -6,7 +6,8 @@
 # (`sweep-paused.sh`, `sweep-verdicts.sh`), the scripts that write a route (`producer-park`,
 # `reopen-failed`, `verifier-pass-epic-family`, `ux-deliver`) and `dependabot-sweep`, which files
 # beads; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
-# verifier's verdict, Cerebro's unpark and send-back, the UX agent's park, `beads-workflow`'s
+# verifier's verdict, Cerebro's unpark and send-back, the UX agent's park and the epic stage's
+# breakdown (`agree-epic`), `beads-workflow`'s
 # escalation); and by the agent snippets that file or list beads (Forge's board queries and filing,
 # Sage's filing, Moira's filing). The fleet view's Rust twins every `*_label` here with one const
 # in `fleet-view/src/labels.rs`, and `fleet-view/tests/reader_contracts.rs` holds the two sets
@@ -97,6 +98,13 @@ drawing_label="mockup:shipping"
 #                         a builder to resume it. `ship --sweep`.
 #   park_from_ship        from `ship` to the navigator: `shipping` off, `human` on, the plan kept.
 #                         `ship --sweep`.
+#   nothing_to_see        from the epic stage's breakdown: a part with nothing a person sees. `ux:none`
+#                         on, `needs-ui-decision` and `plan:revise` off, since nothing is left for a
+#                         designer to decide; held by its epic's gate until the epic is agreed, then a
+#                         producer's. `agree-epic`.
+#   something_to_see      from the epic stage's breakdown: a part filed as behind the scenes that a
+#                         person does see after all. Every past-UX label off, so once its epic is
+#                         agreed it is the UX queue's. `agree-epic`.
 #   unpark                the navigator's answer to any park: `human` and `pause:kept` off, nothing
 #                         else, so the labels the park left decide where it goes. Cerebro's unpark,
 #                         and before `send_to_ux` its send-back.
@@ -148,6 +156,13 @@ route_flags_for() {
         route_flags+=(--remove-label "$ship_label") ;;
       park_from_ship)
         route_flags+=(--remove-label "$ship_label" --add-label "$human_label") ;;
+      nothing_to_see)
+        route_flags+=(--add-label "$skip_label" --remove-label "$ui_question_label"
+                      --remove-label "$plan_revise_label") ;;
+      something_to_see)
+        for label in "${past_ux_labels[@]}"; do
+          route_flags+=(--remove-label "$label")
+        done ;;
       unpark)
         route_flags+=(--remove-label "$human_label" --remove-label "$kept_pause_label") ;;
       *)

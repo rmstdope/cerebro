@@ -316,9 +316,9 @@ grep -qF "cb-epic.2-tablet" <<<"$above" && fail "ux-brief: a sibling's drawing i
 pass "a child's brief carries every epic above it: its record and its drawings"
 
 child_reset
-out="$(BD_SHOW_FAIL_ID=cb-mid run_brief Beast cb-a --pid 4242 2>/dev/null)" \
+out="$(BD_SHOW_FAIL_ID=cb-epic run_brief Beast cb-a --pid 4242 2>/dev/null)" \
   || fail "ux-brief: a failed ancestor read does not decide the exit status"
-grep -qF "cb-mid: could not read it" <<<"$out" || fail "ux-brief: a failed ancestor read says so, got: $out"
+grep -qF "Above it, cb-epic: could not read it" <<<"$out" || fail "ux-brief: a failed ancestor read says so, got: $out"
 grep -qF "No epic above it." <<<"$out" && fail "ux-brief: a failed ancestor read is not 'no epic', got: $out"
 pass "a failed read of an epic above it is said, not left as none"
 

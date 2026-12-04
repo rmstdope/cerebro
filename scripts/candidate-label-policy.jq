@@ -27,12 +27,14 @@ def gate_held($holders):
 # is per family, not per drawing, on purpose. A top-level bead has no family.
 def family_id:
   (.id | split(".")) as $parts | if ($parts | length) > 1 then $parts[0:-1] | join(".") else null end;
-# The families held by a UX agent (assigned, not past UX) or by a drawing being merged
-# (`mockup:shipping`, assigned to `ship`). A parked bead (`human`) holds nothing.
-def family_holders($past; $human; $drawing):
+# The families held by an open bead not past UX with an assignee: a UX agent designing it, or
+# `ship` merging its drawing (`mockup:shipping`, reassigned to `ship`). A parked bead (`human`)
+# holds nothing, and nor does an unassigned drawing waiting for the UX queue again, so two of them
+# never lock each other out.
+def family_holders($past; $human):
   [ .[] | select((.labels // []) | index($human) | not)
         | select(past_ux($past) | not)
-        | select(((.assignee // "") != "") or ((.labels // []) | index($drawing)))
+        | select((.assignee // "") != "")
         | select(family_id != null)
         | {family: family_id, id} ];
 # True when a sibling holds the bead's family; the holder itself is not locked out by its own hold.

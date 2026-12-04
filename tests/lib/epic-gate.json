@@ -1,6 +1,6 @@
 [
   {
-    "_": "The epic gate (project.conf `epic_ux`, cb-lsbk.1): which beads an epic not yet past UX holds, and which epics wait for the UX stage. Answered by tests/label-routes.sh (scripts/stage-candidates `ux` and scripts/assignable-beads, run for real against the board) and by model::tests::the_epic_gate_table_is_answered in fleet-view/src/model.rs (the Work pane's partition). `ux` and `producer` are the ids each queue offers, in its order; `held` every bead an unagreed open epic above it holds, at any status (the pane marks only the rows still to be picked up); `waiting` the epics listed as waiting for their own design. Parentage is the id prefix. An element carrying this `_` key is a comment and is skipped by every reader. Since cb-lsbk.6 the UX queue also holds a family: with the switch on, no child is offered while a sibling (same direct parent by id prefix) is assigned and not past UX, or carries `mockup:shipping`, unless that sibling is parked (`human`). That lock is the UX queue's alone; the pane's `held` and `waiting` are the epic gate's."
+    "_": "The epic gate (project.conf `epic_ux`, cb-lsbk.1): which beads an epic not yet past UX holds, and which epics wait for the UX stage. Answered by tests/label-routes.sh (scripts/stage-candidates `ux` and scripts/assignable-beads, run for real against the board) and by model::tests::the_epic_gate_table_is_answered in fleet-view/src/model.rs (the Work pane's partition). `ux` and `producer` are the ids each queue offers, in its order; `held` every bead an unagreed open epic above it holds, at any status (the pane marks only the rows still to be picked up); `waiting` the epics listed as waiting for their own design. Parentage is the id prefix. An element carrying this `_` key is a comment and is skipped by every reader. Since cb-lsbk.6 the UX queue also holds a family: with the switch on, no child is offered while a sibling (same direct parent by id prefix) is assigned (to a UX agent, or to `ship` while its drawing merges) and not past UX, unless that sibling is parked (`human`). That lock is the UX queue's alone; the pane's `held` and `waiting` are the epic gate's."
   },
   {
     "name": "an unagreed epic is a UX candidate and holds its children",
@@ -708,6 +708,49 @@
     "producer": [
       "eg-a.1"
     ],
+    "held": [],
+    "waiting": []
+  },
+  {
+    "name": "two unassigned drawings back in the UX queue hold nothing",
+    "epic_ux": true,
+    "beads": [
+      {
+        "id": "eg-a",
+        "title": "eg-a",
+        "issue_type": "epic",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "ux:agreed"
+        ]
+      },
+      {
+        "id": "eg-a.1",
+        "title": "eg-a.1",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "mockup:shipping"
+        ]
+      },
+      {
+        "id": "eg-a.2",
+        "title": "eg-a.2",
+        "issue_type": "task",
+        "status": "open",
+        "priority": 2,
+        "labels": [
+          "mockup:shipping"
+        ]
+      }
+    ],
+    "ux": [
+      "eg-a.1",
+      "eg-a.2"
+    ],
+    "producer": [],
     "held": [],
     "waiting": []
   },

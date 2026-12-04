@@ -999,6 +999,11 @@ pub struct WorkBuckets {
     /// and are not themselves held by an epic above them. Empty with the gate off.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_epics: BTreeSet<String>,
+    /// Under the epic gate: `stage-candidates ux` offers one piece of a family at a time
+    /// (cb-lsbk.6), so a start that takes a bead takes its siblings off the UX list for the rest of
+    /// the tick (`TriggerFacts::take`). False with the gate off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub family_lock: bool,
 }
 
 /// One row of a queue script - the planning role's (`stage-candidates ux`) or `assignable-beads` -
@@ -1233,7 +1238,7 @@ fn gate_holders(beads: &[Bead]) -> BTreeSet<String> {
 /// UX agent holds it, Waiting on you when parked), and every bead under one is named in `held`.
 /// With EPIC_UX false this is `partition_beads` exactly.
 pub fn partition_beads_gated(beads: Vec<Bead>, epic_ux: bool) -> WorkBuckets {
-    let mut buckets = WorkBuckets::default();
+    let mut buckets = WorkBuckets { family_lock: epic_ux, ..WorkBuckets::default() };
     let holders = if epic_ux { gate_holders(&beads) } else { BTreeSet::new() };
     buckets.held = beads
         .iter()

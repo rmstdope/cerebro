@@ -1626,13 +1626,19 @@ fn work_document(app: &App, now: DateTime<Utc>, width: usize) -> Vec<Line<'stati
                 format!("{title} {count}"),
                 Style::default().add_modifier(Modifier::BOLD),
             )),
-            app::WorkBodyLine::Bead { bead, suffix, tone, tag } => {
-                let line = tagged_work_row(bead, width, suffix.as_deref(), *tag);
+            app::WorkBodyLine::Bead { bead, suffix, tone, tag, mark } => {
+                let mut line = tagged_work_row(bead, width, suffix.as_deref(), *tag);
+                if *mark == app::GateMark::WaitingEpic {
+                    line = accent_suffix(line, "epic", Style::default().fg(BLUE));
+                }
                 let mut style = match tone {
                     Some(app::WorkBeadTone::Ready) => Style::default().fg(GREEN),
                     Some(app::WorkBeadTone::Waiting) => Style::default().fg(GOLD),
                     None => Style::default(),
                 };
+                if *mark == app::GateMark::Held {
+                    style = style.add_modifier(Modifier::DIM);
+                }
                 if selected {
                     style = style.bg(SELECTED_BG);
                 }
@@ -1777,6 +1783,20 @@ fn tagged_work_row(bead: &Bead, width: usize, suffix: Option<&str>, tag: app::Be
         tag_span,
         Span::raw(text[split..].to_string()),
     ])
+}
+
+/// LINE with its trailing SUFFIX split into a span of its own in STYLE (the waiting epic's blue
+/// `epic`, cb-lsbk.1). A line that does not end in SUFFIX comes back untouched.
+fn accent_suffix(line: Line<'static>, suffix: &str, style: Style) -> Line<'static> {
+    let mut spans = line.spans;
+    let Some(last) = spans.pop() else { return Line::from(spans) };
+    let Some(head) = last.content.strip_suffix(suffix).map(str::to_string) else {
+        spans.push(last);
+        return Line::from(spans);
+    };
+    spans.push(Span::styled(head, last.style));
+    spans.push(Span::styled(suffix.to_string(), style));
+    Line::from(spans)
 }
 
 /// TEXT padded to WIDTH terminal cells, never cut: a bead id is a key, not a label.
@@ -6830,5 +6850,54 @@ mod tests {
         let rendered = body(&render(&app, 99, 40));
         assert_eq!(line_with(&rendered, "cb-b").trim_end(), "  cb-b    P1 bug a bug");
         assert!(rendered.iter().any(|l| l.starts_with("Ready to produce 1")), "{rendered:?}");
+    }
+
+    // --- the epic gate (cb-lsbk.1) ---------------------------------------------------------
+
+    fn epic(id: &str, priority: u8, title: &str) -> Bead {
+        Bead { issue_type: "epic".into(), ..bead(id, Some(priority), title) }
+    }
+
+    fn gated() -> WorkBuckets {
+        WorkBuckets {
+            unplanned: vec![epic("cb-e", 2, "an epic"), bead("cb-e.2", Some(2), "unplanned piece")],
+            ux_agreed: vec![bead("cb-e.1", Some(2), "agreed piece"), bead("cb-f", Some(2), "free work")],
+            planned: vec![bead("cb-e.3", Some(2), "planned piece")],
+            claimed: vec![bead("cb-e.4", Some(2), "claimed piece")],
+            held: ["cb-e.1", "cb-e.2", "cb-e.3", "cb-e.4"].map(String::from).into(),
+            waiting_epics: ["cb-e".to_string()].into(),
+            ..WorkBuckets::default()
+        }
+    }
+
+    #[test]
+    fn epic_gate_dims_each_held_piece_where_it_sits_and_marks_the_epic_blue() {
+        let buffer = render(&work_app(gated()), 99, 60);
+        let rendered = body(&buffer);
+        for (id, section) in [("cb-e.1", "Ready to produce 2"), ("cb-e.2", "Unplanned 2"), ("cb-e.3", "Planned, unclaimed 1")] {
+            let row = line_with(&rendered, id);
+            assert!(row.trim_end().ends_with("  held"), "{row}");
+            assert!(index_of(&rendered, id) > index_of(&rendered, section), "{id} keeps its section");
+            assert!(style_where(&buffer, id).add_modifier.contains(Modifier::DIM), "{id} dimmed");
+            assert_eq!(style_where(&buffer, id).fg, Some(Color::Reset), "{id} loses its tone");
+        }
+        let epic_row = line_with(&rendered, "cb-e ");
+        assert!(epic_row.trim_end().ends_with("  epic"), "{epic_row}");
+        assert_eq!(style_where(&buffer, "epic\u{2502}").fg, Some(BLUE), "the epic's mark is blue");
+        assert!(!style_where(&buffer, "cb-e ").add_modifier.contains(Modifier::DIM));
+        let claimed = line_with(&rendered, "cb-e.4");
+        assert!(!claimed.contains("held"), "a claimed piece is shown as today: {claimed}");
+        assert!(!style_where(&buffer, "cb-e.4").add_modifier.contains(Modifier::DIM));
+        assert!(!line_with(&rendered, "cb-f").contains("held"));
+    }
+
+    #[test]
+    fn epic_gate_off_draws_the_pane_as_before() {
+        let mut off = gated();
+        off.held.clear();
+        off.waiting_epics.clear();
+        off.unplanned.remove(0);
+        let rendered = body(&render(&work_app(off), 99, 60));
+        assert!(rendered.iter().all(|line| !line.contains("held")), "{rendered:?}");
     }
 }

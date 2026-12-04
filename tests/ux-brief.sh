@@ -232,6 +232,7 @@ epic_reset() {
   mkdir -p "$consumer/docs/ui"
   echo journey > "$consumer/docs/ui/cb-e-journey.html"
   echo other > "$consumer/docs/ui/cb-ex-other.html"
+  echo child > "$consumer/docs/ui/cb-e.1-phone.html"
   printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
 }
 
@@ -245,8 +246,9 @@ for want in "### Its children" "cb-e.1 [open]: Phone link" "Labels: ux:none" "> 
 done
 grep -qF "cb-e.9" <<<"$out" && fail "ux-brief: an event is no child, got: $out"
 grep -qF "cb-other" <<<"$out" && fail "ux-brief: an edge to a bead outside the family is no order, got: $out"
-grep -qF "docs/ui/cb-ex-other.html" <<<"$(sed -n '/### The epic.s drawings/,/^###/p' <<<"$out" | sed '$d')" \
-  && fail "ux-brief: another bead's drawing is not the epic's, got: $out"
+epic_drawings="$(sed -n '/### The epic.s drawings/,/^### The project/p' <<<"$out")"
+grep -qE "cb-ex-other|cb-e\.1-phone" <<<"$epic_drawings" \
+  && fail "ux-brief: a child's or another bead's drawing is not the epic's, got: $epic_drawings"
 pass "an epic's brief lists its children, their order and its drawings"
 
 epic_reset

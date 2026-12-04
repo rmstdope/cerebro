@@ -112,10 +112,11 @@ drawings() {
 epic_children() {
   local tmp kids
   tmp="$(mktemp "${TMPDIR:-/tmp}/ux-brief.XXXXXX")" || { printf '### Its children\n\nIts children: could not read them.\n'; return 0; }
+  # `exec', so the bound kills `bd' itself rather than a shell that would leave it running.
   if brief_bounded "${CEREBRO_UX_BRIEF_READ_SECONDS:-15}" \
-       bash -c 'source "$1" && epic_family_children "$2" "$3" > "$4"' _ \
-       "$script_dir/epic-family.sh" "$root" "$id" "$tmp" \
-     && kids="$(cat "$tmp")" && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$kids"; then
+       bash -c 'exec bd -C "$1" children "$2" --json > "$3"' _ "$root" "$id" "$tmp" \
+     && kids="$(cat "$tmp")" && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$kids" \
+     && kids="$(epic_family_members "$kids")"; then
     rm -f "$tmp"
   else
     rm -f "$tmp"

@@ -236,7 +236,7 @@ Rules a change must keep:
   `epic-family.json`).
 - No const here has a literal twin in the scripts, but some bounds must fit one another; change
   either side with the other in view. `scripts/producer-brief`'s two bounded reads together, and
-  `scripts/ux-brief`'s pull and an epic's children read together, stay under
+  `scripts/ux-brief`'s two bounded reads (the pull and an epic's children) together, stay under
   `HANDOVER_GRACE_SECONDS`; `app::SHIP_INTERVAL` stays well under `scripts/ship`'s `heartbeat_seconds`.
 
 ## Where each rule lives

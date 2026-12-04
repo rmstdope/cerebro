@@ -4198,7 +4198,6 @@ impl Worker<Vec<FleetRow>> {
 }
 
 impl Worker<WorkBuckets, BTreeSet<String>> {
-    /// EPIC_UX is the project's epic gate (`readers::read_epic_ux`), read once at startup.
     pub fn spawn(paths: ReaderPaths, programs: Programs, commands: Commands, epic_ux: bool) -> Self {
         Self::spawn_reader(move |roles: BTreeSet<String>| {
             read_work_gated(&paths, &programs, commands.as_ref(), &roles, epic_ux)

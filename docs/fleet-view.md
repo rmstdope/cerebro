@@ -55,7 +55,11 @@ cadence and an hourly floor each. Since cb-kmxs a project may declare that floor
 and `qa`; absent is the hour), read once at startup like the spacing, and Sage's question expiry
 follows it. Since cb-u71s the Work pane's thirty-second read may be declared too
 (`work_refresh_seconds`, whole seconds above zero), so a system suite can watch it refresh on its
-own without sitting out the default. Since cb-xul3 a declaration that could not be read at startup
+own without sitting out the default. Since cb-lsbk.1 `epic_ux on` is read the same way: the Work
+pane then lists an epic waiting for its design under Unplanned (or Being planned) with a blue
+`epic`, and every piece under it still to be picked up — in Ready to produce, Unplanned or
+Planned, unclaimed — keeps its place but is dimmed and says `held`; a claimed or parked piece is
+drawn as before, and with the switch off the pane is unchanged. Since cb-xul3 a declaration that could not be read at startup
 — a timeout under load, say — leaves the default in force for the session and is named in the
 startup notice, as a malformed value is; restarting the view reads it again. Since cb-kcs.4.4 all of it is written down, in the same three
 append-only files under `.cerebro/state/`: `decisions.jsonl` — a line per start (with the trigger that

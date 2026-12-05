@@ -416,6 +416,28 @@ board_set '.[0].metadata.ship_close_failed_at = "1600000000"'; sweep
   || fail "the note for a merged bead: $(bead .notes)"
 pass "a merged pull request whose bead will not close is retried for six hours, then parked as merged"
 
+# Hours nobody swept are not counted (cb-jj78): handed over seven hours ago, the view closed for the
+# last six and a half, the bead is caught up or waited on as if the view had never gone.
+hour=3600
+closed_view() {
+  mkdir -p "$consumer/.cerebro/state"
+  echo "$((now_epoch - 13 * hour / 2))" > "$consumer/.cerebro/state/ship-swept"
+  board_set ".[0].metadata.ship_at = $((now_epoch - 7 * hour))"
+}
+shared; closed_view; pr_set '.mergeStateStatus = "BEHIND"'; sweep
+[[ "$out" == "updated cb-x #7" ]] || fail "behind after a closed view, it should be caught up: $out"
+shared; closed_view; checks '[{"name":"Bash","bucket":"pending","link":"","completedAt":""}]'; waits "a pending check after a closed view"
+shared; closed_view; pr_set '.mergeStateStatus = "BLOCKED"'; waits "a held pull request after a closed view"
+# Six hours of sweeping on top of the absence: the hand-over moves back by six hours, the gap stays.
+board_set ".[0].metadata.ship_at = $((now_epoch - 13 * hour))"; sweep
+[[ "$out" == "parked cb-x #7 "*"6 hours"* ]] || fail "after six hours of actual sweeping it should be parked: $out"
+shared; overdue; pr_set '.state = "MERGED"'; : > "$stub/close-fails"
+board_set ".[0].metadata.ship_close_failed_at = \"$((now_epoch - 7 * hour))\""
+mkdir -p "$consumer/.cerebro/state"; echo "$((now_epoch - 13 * hour / 2))" > "$consumer/.cerebro/state/ship-swept"
+sweep
+[[ "$out" == "failed cb-x #7 merged, but bd close refused"* ]] || fail "a refused close after a closed view should be retried: $out"
+pass "the six hours count only time a fleet view was sweeping"
+
 # --- one bead's trouble leaves the others to be swept ----------------------------------------------
 
 fresh

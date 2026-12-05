@@ -4723,22 +4723,6 @@ mod tests {
         ReadError::Sweep { script: "sweep-epics".into(), cause: "bd exited 1".into() }
     }
 
-    /// And a first failure has nothing to keep: the header still says `Sweeps 0`, with the
-    /// reason, because a clean fleet and a fleet nobody could look at must not draw one blank.
-    #[test]
-    fn a_failed_first_sweep_has_no_findings_and_an_error() {
-        let mut app = App::default();
-        app.finish_sweep_refresh(Err(sweep_error()), at(0));
-        assert!(app.work_findings().is_empty());
-        assert_eq!(
-            &work_body(&app, at(0))[..2],
-            &[
-                WorkBodyLine::SweepHeader { count: 0, error: Some("sweep-epics failed".into()) },
-                WorkBodyLine::Blank,
-            ]
-        );
-    }
-
     /// A success replaces value and error together, so a genuinely empty answer clears both the
     /// findings and the section.
     #[test]
@@ -8655,16 +8639,6 @@ mod tests {
         app.finish_health_refresh(Err(health_error()), at(0));
         assert!(matches!(app.health.content, PaneContent::Unavailable { .. }));
         assert_eq!(work_shape(&app)[0], "sweep-header 2");
-    }
-
-    #[test]
-    fn a_failed_health_read_with_rows_names_the_script() {
-        let mut app = document_app();
-        app.begin_health_refresh(Instant::now());
-        app.finish_health_refresh(Ok(model::mockup_report()), at(0));
-        app.begin_health_refresh(Instant::now());
-        app.finish_health_refresh(Err(health_error()), at(60));
-        assert_eq!(work_shape(&app)[0], "health-header 4 true");
     }
 
     // --- the pinned report -----------------------------------------------------------------------

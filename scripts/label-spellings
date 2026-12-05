@@ -13,7 +13,8 @@
 # comma-delimited `case' alternative, or `bd set-state's `dimension=value'. A message or a comment
 # that merely names a word is not one. In `scripts/' comment lines are skipped; in the fleet view,
 # comment lines and top-level test modules, whose fixtures write the words a board holds.
-# A line that writes the same word as something else says so with `not-a-label' on it.
+# A line that writes the same word as something else - `planned', `human' and `shipping' are
+# ordinary words too - says so with `not-a-label' on it.
 # `agents/' and `skills/' are prose and are not read.
 #
 # A GATE predicate: it must never join `launch-preflight'.
@@ -36,13 +37,19 @@ policy="scripts/candidate-label-policy.sh"
 
 words="$(sed -n 's/^[a-z_]*_label="\(.*\)"$/\1/p' "$policy")" || cannot "could not read $policy"
 [[ -n "$words" ]] || cannot "$policy declares no label"
+# A label declared in any other shape would drop out of the check without a word.
+declared="$(grep -c '^[a-z_]*_label=' "$policy")" || cannot "could not count the labels in $policy"
+read_words="$(grep -c . <<<"$words")" || cannot "could not count the words"
+[[ "$declared" -eq "$read_words" ]] || cannot "$policy has a label not written as name_label=\"word\""
 alternatives="$(paste -sd'|' - <<<"$words")" || cannot "could not join the words"
-states="$(grep ':' <<<"$words" | sed 's/:/=/' | paste -sd'|' -)" || cannot "could not read the state labels"
+states="$({ grep ':' <<<"$words" || true; } | sed 's/:/=/' | paste -sd'|' -)" || cannot "could not read the state labels"
 
 quoted="[\"'](${alternatives})[\"']"
 flag="label(-any)?[ =](${alternatives})([^A-Za-z0-9:_-]|\$)"
 case_arm=",(${alternatives}),"
-pattern="${quoted}|${flag}|${case_arm}"
+# First or last in a flag's quoted comma list, where no other form sees it.
+list="label(-any)?[ =][\"']([^\"']*,)?(${alternatives})[,\"']"
+pattern="${quoted}|${flag}|${case_arm}|${list}"
 [[ -z "$states" ]] || pattern="${pattern}|set-state .*(${states})([^A-Za-z0-9_-]|\$)"
 
 findings=0

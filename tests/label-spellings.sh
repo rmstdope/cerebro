@@ -54,6 +54,8 @@ bd set-state "$bead" verification=failed --reason x
 bd list --label bugfix
 bd update x --add-label=human
 label='ux:agreed'
+bd list --label-any "verification:failed,$x" --json
+bd list --label-any "$x,human"
 EOS
 rm "$tree/scripts/offender"
 pass "every spelling form in a script is refused"
@@ -68,6 +70,11 @@ run
 [[ $status -eq 1 && "$out" == "fleet-view/src/bad.rs:4:"* ]] || fail "rust spelling not refused ($status): $out"
 rm "$tree/fleet-view/src/bad.rs"
 pass "a spelling in the fleet view is refused, after a test module too"
+
+echo "other_label='x'" >> "$tree/scripts/candidate-label-policy.sh"
+run
+[[ $status -eq 2 ]] || fail "a label the check cannot read answered $status: $out"
+pass "a label declared in another shape is a refusal"
 
 echo 'return 1' > "$tree/scripts/candidate-label-policy.sh"
 run

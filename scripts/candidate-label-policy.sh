@@ -4,7 +4,7 @@
 # SOURCED, NEVER EXECUTED, by the scripts that read a queue (`stage-candidates`,
 # `assignable-beads`, `second-look-beads`), `ship`, `release-bead`, the two that ask whether a bead
 # is a bug (`bead-kind`; `agent-definition.sh`, and through it `launch`, `launch-preflight` and
-# `ux-brief`), the gate's `label-spellings`, the fleet view's sweeps
+# `ux-brief`),  the fleet view's sweeps
 # (`sweep-paused.sh`, `sweep-verdicts.sh`), the scripts that write a route (`producer-park`,
 # `reopen-failed`, `verifier-pass-epic-family`, `ux-deliver`) and `dependabot-sweep`, which files
 # beads; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
@@ -16,7 +16,8 @@
 # equal, so a word renamed here is a red test until it is renamed there (cb-t51j.3). A writer that
 # hand-coded its own label set and a reader that read another stranded a bead in nobody's queue four
 # times in two days (cb-b26a, cb-lcfq, cb-0elv.1, cb-0elv.5). `scripts/label-spellings`
-# refuses a word spelled in `scripts/` or the fleet view instead. Here a writer applies a named
+# reads the words from this
+# file, without sourcing it, and refuses one spelled in `scripts/` or the fleet view. Here a writer applies a named
 # transition instead of composing labels, and `tests/label-routes.sh` runs every transition and
 # proves the bead lands in exactly the queue meant to take it (cb-q6yb).
 #

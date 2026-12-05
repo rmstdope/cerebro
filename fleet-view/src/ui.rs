@@ -1822,7 +1822,7 @@ fn health_tone_style(tone: HealthTone) -> Style {
 /// would be worse than a truncated title in every case. SUFFIX, when given, is right-aligned
 /// after two separating spaces and takes its room before the title does.
 fn work_row(bead: &Bead, width: usize, suffix: Option<&str>) -> Line<'static> {
-    let reopened = bead.labels.iter().any(|l| l == "verification:failed");
+    let reopened = bead.labels.iter().any(|l| l == crate::labels::VERIFICATION_FAILED_LABEL);
     let priority = bead
         .priority
         .map(|p| p.to_string())
@@ -5196,7 +5196,7 @@ mod tests {
     #[test]
     fn reopened_and_paused_rows_keep_their_markers_and_columns() {
         let reopened = Bead {
-            labels: vec!["verification:failed".into()],
+            labels: vec![crate::labels::VERIFICATION_FAILED_LABEL.into()],
             ..bead("cb-777", Some(0), "came back")
         };
         let parked = |id: &str, minutes: Option<i64>| Bead {

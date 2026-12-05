@@ -295,7 +295,8 @@ Each of these answers one question in one place. Add a caller, never a second co
   `sweep-verdicts.sh` source it too, and the fleet view's Rust twins each label once in
   `fleet-view/src/labels.rs`, held to the policy by `fleet-view/tests/reader_contracts.rs`;
   Cerebro's ranking query, filing and decline and Moira's park still spell labels themselves, and
-  the policy's header lists them. `scripts/disk-preflight` and
+  the policy's header lists them. `scripts/label-spellings` refuses a policy word spelled in
+  `scripts/` or the fleet view's code. `scripts/disk-preflight` and
   `scripts/build-workload` decide the workload a builder's tree is made under.
 - `scripts/sweep-paused.sh`, `sweep-verdicts.sh`, `sweep-epics.sh`, `sweep-assignees.sh` — what
   the fleet view's Sweeps section finds, each held to `tests/lib/sweep-findings.json`;
@@ -326,7 +327,7 @@ Each of these answers one question in one place. Add a caller, never a second co
 - `scripts/jsonl-log.sh` — appending to a JSONL log, and refusing under the protected dir.
 - `scripts/block-sync.sh` — marker-block parsing for `state-contract-sync`.
 - `scripts/tracked-links`, `scripts/state-contract-sync`,
-  `scripts/marker-readers`, `scripts/portable-snippets`, `scripts/pipefail-pipelines` — gate
+  `scripts/marker-readers`, `scripts/label-spellings`, `scripts/portable-snippets`, `scripts/pipefail-pipelines` — gate
   predicates, each scanning the live tree from inside its own suite so CI runs it. None of them may join
   `launch-preflight`: a check that refuses there is a fleet that cannot start.
 - `scripts/ci-needed` — which paths skip CI; `scripts/ci-changed` — which paths a CI run's

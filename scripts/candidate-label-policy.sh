@@ -1,21 +1,25 @@
 # scripts/candidate-label-policy.sh - the labels that route a bead, and the named hand-offs that
 # move one between roles.
 #
-# SOURCED, NEVER EXECUTED, by the scripts that read a queue (`stage-candidates`,
-# `assignable-beads`, `second-look-beads`), `ship`, the fleet view's sweeps
-# (`sweep-paused.sh`, `sweep-verdicts.sh`), the scripts that write a route (`producer-park`,
-# `reopen-failed`, `verifier-pass-epic-family`, `ux-deliver`) and `dependabot-sweep`, which files
-# beads; by the skill snippets that hand a bead on by hand (produce-bead's parks and hand-backs, the
-# verifier's verdict, Cerebro's unpark and send-back, the UX agent's park and the epic stage's
-# breakdown (`agree-epic`), an epic sent back to its stage (`agree-experience`, Cerebro), `beads-workflow`'s
-# escalation); and by the agent snippets that file or list beads (Forge's board queries and filing,
-# Sage's filing, Moira's filing). The fleet view's Rust twins every `*_label` here with one const
-# in `fleet-view/src/labels.rs`, and `fleet-view/tests/reader_contracts.rs` holds the two sets
-# equal, so a word renamed here is a red test until it is renamed there (cb-t51j.3). A writer that
+# SOURCED, NEVER EXECUTED, by the scripts that read a queue (`stage-candidates`, `assignable-beads`,
+# `second-look-beads`), `ship`, `release-bead`, the two that ask whether a bead is a bug
+# (`bead-kind`; `agent-definition.sh`, and through it `launch`, `launch-preflight` and `ux-brief`),
+# the fleet view's sweeps (`sweep-paused.sh`, `sweep-verdicts.sh`), the scripts that write a route
+# (`producer-park`, `reopen-failed`, `verifier-pass-epic-family`, `ux-deliver`) and
+# `dependabot-sweep`, which files beads; by the skill snippets that hand a bead on by hand
+# (produce-bead's parks and hand-backs, the verifier's verdict, Cerebro's unpark and send-back, the
+# UX agent's park and the epic stage's breakdown (`agree-epic`), an epic sent back to its stage
+# (`agree-experience`, Cerebro), `beads-workflow`'s escalation); and by the agent snippets that file
+# or list beads (Forge's board queries and filing, Sage's filing, Moira's filing, Psylocke's list of
+# closed beads). The fleet view's Rust twins every `*_label` here with one const in
+# `fleet-view/src/labels.rs`, and `fleet-view/tests/reader_contracts.rs` holds the two sets equal,
+# so a word renamed here is a red test until it is renamed there (cb-t51j.3). A writer that
 # hand-coded its own label set and a reader that read another stranded a bead in nobody's queue four
-# times in two days (cb-b26a, cb-lcfq, cb-0elv.1, cb-0elv.5). Here a writer applies a named
-# transition instead of composing labels, and `tests/label-routes.sh` runs every transition and
-# proves the bead lands in exactly the queue meant to take it (cb-q6yb).
+# times in two days (cb-b26a, cb-lcfq, cb-0elv.1, cb-0elv.5). `scripts/label-spellings` reads the
+# words from this file, without sourcing it, and refuses one spelled in `scripts/` or the fleet
+# view. Here a writer applies a named transition instead of composing labels, and
+# `tests/label-routes.sh` runs every transition and proves the bead lands in exactly the queue meant
+# to take it (cb-q6yb).
 #
 # NOT YET HERE, and spelling these words for themselves: Cerebro's ranking query, filing and decline
 # (`agents/orchestrator.md`, `skills/write-bead`), and Moira's park when the navigator is away
@@ -39,6 +43,10 @@ past_ux_labels=("$stage_label" "$skip_label" "$plan_label")
 # The experience is missing something only a designer may decide: the UX queue admits a failed bead
 # carrying it, `plan:revise` or `mockup:shipping`.
 ui_question_label="needs-ui-decision"
+# The bead's last verification failed: the UX queue refuses it unless a label asks UX back, the
+# verdict sweep selects on it and `release-bead' keeps a claim on it. Written as bd's state
+# `dimension=value' (`reopen-failed').
+verification_failed_label="verification:failed"
 # A failed verification found the agreed experience at fault: the UX queue admits it too.
 plan_revise_label="plan:revise"
 # The navigator's one queue: every fleet queue excludes it.

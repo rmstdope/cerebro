@@ -128,6 +128,7 @@ clear_assignment() {
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/session-bead.sh"
+source "$script_dir/candidate-label-policy.sh"
 
 if [[ "${1:-}" == "--worktree" ]]; then
   [[ $# -eq 3 && -n "$2" && -n "$3" ]] || usage
@@ -242,7 +243,7 @@ if [[ "${1:-}" == "--ended" ]]; then
     exit 0
   fi
   case ",$labels," in
-    *,verification:failed,*)
+    *,"$verification_failed_label",*)
       echo "kept it was reopened by a failed verification"
       exit 0
       ;;

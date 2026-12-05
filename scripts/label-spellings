@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+#
+# label-spellings - is a route label spelled anywhere but `candidate-label-policy.sh' and its Rust
+# twin `fleet-view/src/labels.rs'? (cb-q7za: the third time one crept back in.)
+#
+#   no arguments.
+#   stdout   `<path>:<line>: <text>' per finding, or nothing.
+#   exit 0   none.
+#   exit 1   at least one finding.
+#   exit 2   usage, or the check could not be made.
+#
+# A SPELLING is a policy word used as a value: a whole quoted string, a `--label' flag's value, a
+# comma-delimited `case' alternative, or `bd set-state's `dimension=value'. A message or a comment
+# that merely names a word is not one. In `scripts/' comment lines are skipped; in the fleet view,
+# comment lines and top-level test modules, whose fixtures write the words a board holds.
+# A line that writes the same word as something else - `planned', `human' and `shipping' are
+# ordinary words too - says so with `not-a-label' on it.
+# `agents/' and `skills/' are prose and are not read.
+#
+# A GATE predicate: it must never join `launch-preflight'.
+
+set -uo pipefail
+
+if [[ $# -gt 0 ]]; then
+  echo "usage: label-spellings" >&2
+  exit 2
+fi
+
+cannot() {
+  echo "label-spellings: $1" >&2
+  exit 2
+}
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || cannot "no root"
+cd "$root" || cannot "no root"
+policy="scripts/candidate-label-policy.sh"
+
+words="$(sed -n 's/^[a-z_]*_label="\(.*\)"$/\1/p' "$policy")" || cannot "could not read $policy"
+[[ -n "$words" ]] || cannot "$policy declares no label"
+# A label declared in any other shape would drop out of the check without a word.
+declared="$(grep -c '^[a-z_]*_label=' "$policy")" || cannot "could not count the labels in $policy"
+read_words="$(grep -c . <<<"$words")" || cannot "could not count the words"
+[[ "$declared" -eq "$read_words" ]] || cannot "$policy has a label not written as name_label=\"word\""
+alternatives="$(paste -sd'|' - <<<"$words")" || cannot "could not join the words"
+states="$({ grep ':' <<<"$words" || true; } | sed 's/:/=/' | paste -sd'|' -)" || cannot "could not read the state labels"
+
+quoted="[\"'](${alternatives})[\"']"
+flag="label(-any)?[ =](${alternatives})([^A-Za-z0-9:_-]|\$)"
+case_arm=",(${alternatives}),"
+# First or last in a flag's quoted comma list, where no other form sees it.
+list="label(-any)?[ =][\"']([^\"']*,)?(${alternatives})[,\"']"
+pattern="${quoted}|${flag}|${case_arm}|${list}"
+[[ -z "$states" ]] || pattern="${pattern}|set-state .*(${states})([^A-Za-z0-9_-]|\$)"
+
+findings=0
+for file in scripts/* fleet-view/src/*.rs; do
+  [[ -f "$file" ]] || continue
+  case "$file" in
+    "$policy"|fleet-view/src/labels.rs|scripts/label-spellings) continue ;;
+  esac
+  # Blanked rather than dropped, so the line numbers stay the file's.
+  case "$file" in
+    *.rs) code="$(awk '/^(pub )?mod [a-z_]*tests *\{/ { skip = 1 }
+                       { if (skip || $0 ~ /^[[:space:]]*\/\// || /not-a-label/) print ""; else print }
+                       /^\}/ { skip = 0 }' "$file")" || cannot "awk failed on $file" ;;
+    *)    code="$(awk '{ if ($0 ~ /^[[:space:]]*#/ || /not-a-label/) print ""; else print }' "$file")" \
+            || cannot "awk failed on $file" ;;
+  esac
+  status=0
+  hits="$(grep -nE -e "$pattern" <<<"$code")" || status=$?
+  case "$status" in
+    0) while IFS= read -r hit; do
+         printf '%s:%s: %s\n' "$file" "${hit%%:*}" "${hit#*:}"
+       done <<<"$hits"
+       findings=1 ;;
+    1) ;;
+    *) cannot "grep failed on $file" ;;
+  esac
+done
+
+exit "$findings"

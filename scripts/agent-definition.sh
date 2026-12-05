@@ -8,6 +8,10 @@
 # agent's to choose from its own bead: the launcher names it in the prompt, from the bead's `bugfix'
 # label, so a `bugfix' bead loads `fix-bug' and any other `produce-bead'.
 
+agent_definition_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# `bugfix_label': which beads are bugs is the label policy's word, as it is `bead-kind's.
+source "$agent_definition_dir/candidate-label-policy.sh"
+
 # agent_definition_for ROLE: the basename of the agent file ROLE runs from - today every role's own.
 agent_definition_for() {
   echo "$1"
@@ -27,8 +31,8 @@ builder_skill_for_policy() {
 # cannot read as a bead.
 builder_skill_for_bead() {
   local bugfix
-  bugfix="$(jq -r '(if type=="array" then .[0] else . end)
-                   | if type=="object" then ((.labels // []) | index("bugfix") != null) else error("no bead") end' \
+  bugfix="$(jq -r --arg label "$bugfix_label" '(if type=="array" then .[0] else . end)
+                   | if type=="object" then ((.labels // []) | index($label) != null) else error("no bead") end' \
               <<<"$1" 2>/dev/null)" || return 1
   case "$bugfix" in
     true)  echo fix-bug ;;

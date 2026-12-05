@@ -15,6 +15,8 @@ pub const SKIP_LABEL: &str = "ux:none";
 pub const PLAN_LABEL: &str = "planned";
 /// The experience is missing something only a designer may decide (`ui_question_label`).
 pub const UI_QUESTION_LABEL: &str = "needs-ui-decision";
+/// The bead's last verification failed (`verification_failed_label`).
+pub const VERIFICATION_FAILED_LABEL: &str = "verification:failed";
 /// A failed verification found the agreed experience at fault (`plan_revise_label`).
 pub const PLAN_REVISE_LABEL: &str = "plan:revise";
 /// The navigator's one queue: every fleet queue excludes it (`human_label`).
@@ -35,11 +37,12 @@ pub const SHIP_LABEL: &str = "shipping";
 pub const DRAWING_LABEL: &str = "mockup:shipping";
 
 /// Each policy variable and the const that twins it, for the contract test.
-pub const POLICY: [(&str, &str); 12] = [
+pub const POLICY: [(&str, &str); 13] = [
     ("stage_label", STAGE_LABEL),
     ("skip_label", SKIP_LABEL),
     ("plan_label", PLAN_LABEL),
     ("ui_question_label", UI_QUESTION_LABEL),
+    ("verification_failed_label", VERIFICATION_FAILED_LABEL),
     ("plan_revise_label", PLAN_REVISE_LABEL),
     ("human_label", HUMAN_LABEL),
     ("kept_pause_label", KEPT_PAUSE_LABEL),

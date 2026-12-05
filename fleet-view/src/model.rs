@@ -2441,7 +2441,7 @@ mod tests {
     #[test]
     fn partition_beads_puts_a_stale_verdict_bead_under_second_look() {
         let buckets = partition_beads(vec![
-            bead("stale-agreed", "open", "task", &["ux:agreed", "verification:failed", "verdict:stale"]),
+            bead("stale-agreed", "open", "task", &["ux:agreed", crate::labels::VERIFICATION_FAILED_LABEL, "verdict:stale"]),
             bead("stale-planned", "open", "task", &["planned", "verdict:stale"]),
             bead("stale-paused", "open", "task", &["human", "verdict:stale"]),
             bead("agreed", "open", "task", &["ux:agreed"]),
@@ -2458,7 +2458,7 @@ mod tests {
     #[test]
     fn partition_beads_puts_a_handed_back_bead_under_second_look() {
         let buckets = partition_beads(vec![
-            bead("handed", "open", "task", &["ux:agreed", "verification:failed", "second-look"]),
+            bead("handed", "open", "task", &["ux:agreed", crate::labels::VERIFICATION_FAILED_LABEL, "second-look"]),
             bead("handed-paused", "open", "task", &["second-look", "human"]),
             bead("agreed", "open", "task", &["ux:agreed"]),
         ]);
@@ -2475,7 +2475,7 @@ mod tests {
     #[test]
     fn apply_second_look_moves_the_scripts_ids_out_of_the_open_queues() {
         let mut buckets = partition_beads(vec![
-            bead("handed-back", "open", "task", &["ux:agreed", "verification:failed"]),
+            bead("handed-back", "open", "task", &["ux:agreed", crate::labels::VERIFICATION_FAILED_LABEL]),
             bead("agreed", "open", "task", &["ux:agreed"]),
             bead("plain", "open", "task", &[]),
         ]);

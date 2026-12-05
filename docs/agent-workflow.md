@@ -311,7 +311,8 @@ behind, re-runs a failed job once, merges on green only the head the review cove
 and its parents and tidies the tree. A second red, a conflict, requested changes or a commit the
 review did not cover sends the bead back to a builder with a *Sent back from shipping* note. A
 closed pull request, a fourth return, the `merge` gate or six hours unmerged, whether waiting or
-failing, puts it in your queue with a *Parked by shipping* note. Unparking it gives the bead its
+failing, puts it in your queue with a *Parked by shipping* note. The six hours count only while a
+view is sweeping: a bead handed over before you quit the view resumes as normal when it comes back. Unparking it gives the bead its
 three returns again. Nothing is drawn for it: `decisions.jsonl` has one `ship` line per
 act, `errors.jsonl` the failures. With no view sweeping for ten minutes the builder merges its own
 pull request; a view left running from before this shipped counts as none, so restart it. By hand:

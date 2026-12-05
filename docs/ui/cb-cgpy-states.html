@@ -1,0 +1,207 @@
+<!doctype html>
+<!--
+  The house frame of a detailed drawing (cb-buko; the agreed look is docs/ui/cb-buko-tabs.html and
+  cb-buko-states.html). scripts/ux-sheet fills the two marker lines below; nothing else writes here.
+  Every class starts with `ux-' and only `body' is styled by element, so what is drawn inside a tab
+  keeps the product's own look.
+-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The states — The whole screen, like the refused quit · Asking before quitting while finished work is waiting to be merged</title>
+<style>
+  body{margin:0;padding:1px 8px;background:#f4f4f5}
+  .ux-page{max-width:980px;margin:14px auto 30px;background:#fff;border:1px solid #e4e4e7;border-radius:10px}
+  .ux-head,.ux-tabs,.ux-intro{font-family:system-ui,-apple-system,sans-serif;line-height:normal;text-align:left;color:#18181b}
+  .ux-head{padding:14px 16px 0}
+  .ux-work{font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:.04em}
+  .ux-heading{margin:2px 0 10px;font-size:19px}
+  .ux-tabrow{position:relative}
+  .ux-tabrow::before,.ux-tabrow::after{content:"";position:absolute;top:0;bottom:1px;width:44px;pointer-events:none;opacity:0}
+  .ux-tabrow::before{left:0;background:linear-gradient(to left,rgba(255,255,255,0),#fff)}
+  .ux-tabrow::after{right:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}
+  .ux-tabrow.ux-more-left::before,.ux-tabrow.ux-more-right::after{opacity:1}
+  .ux-tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e7;padding:0 16px;overflow-x:auto}
+  .ux-tab{flex:none;border:0;border-radius:0;background:none;margin:0;font:inherit;font-size:14px;padding:8px 12px;color:#52525b;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+  .ux-tab[aria-selected="true"]{color:#18181b;border-bottom-color:#7c3aed;font-weight:600}
+  .ux-tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;font-weight:600}
+  .ux-rec{background:#ede9fe;color:#5b21b6}
+  .ux-agreed{background:#dcfce7;color:#166534}
+  .ux-panel[hidden]{display:none!important}
+  .ux-intro{padding:12px 16px 4px}
+  .ux-name{margin:0;font-size:16px}
+  .ux-cost{margin:3px 0 0;font-size:13px;color:#52525b}
+  .ux-why{margin:3px 0 0;font-size:13px;color:#5b21b6}
+  .ux-draw{padding:12px 16px 16px}
+</style></head><body>
+
+<style>
+.t{background:#111;color:#ddd;font:13px/1.45 Menlo,Consolas,monospace;padding:6px;border-radius:4px;max-width:760px;overflow:hidden}
+.t.narrow{max-width:360px}
+.t .hd{white-space:pre-wrap;border-bottom:1px solid #444;padding:2px 4px 4px}
+.t .gold{color:#e0b040}.t .red{color:#e06060}.t .dim{color:#888}.t .cy{color:#6cc}
+.t .full{border:1px solid #e0b040;margin-top:6px;padding:6px 10px;white-space:pre;overflow:hidden}
+.t .full.r{border-color:#e06060}
+.t .ttl{color:#e0b040;margin-top:-16px;background:#111;display:inline-block;padding:0 4px}
+.t .r .ttl{color:#e06060}
+</style>
+<div class="ux-page">
+<header class="ux-head">
+<div class="ux-work">Asking before quitting while finished work is waiting to be merged</div>
+<h1 class="ux-heading">The states — The whole screen, like the refused quit</h1>
+</header>
+<div class="ux-tabrow"><div class="ux-tabs" role="tablist">
+<button type="button" class="ux-tab" role="tab" data-ux-tab="1" id="ux-tab-1" aria-controls="ux-panel-1" aria-selected="true" tabindex="0">One piece of work</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="2" id="ux-tab-2" aria-controls="ux-panel-2" aria-selected="false" tabindex="-1">Several</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="3" id="ux-tab-3" aria-controls="ux-panel-3" aria-selected="false" tabindex="-1">More than fit</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="4" id="ux-tab-4" aria-controls="ux-panel-4" aria-selected="false" tabindex="-1">Long titles, narrow window</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="5" id="ux-tab-5" aria-controls="ux-panel-5" aria-selected="false" tabindex="-1">Live agents too</button>
+</div></div>
+<section class="ux-panel" role="tabpanel" id="ux-panel-1" aria-labelledby="ux-tab-1">
+<div class="ux-intro">
+<h2 class="ux-name">One piece of work</h2>
+<p class="ux-cost">The words turn singular.</p>
+</div>
+<div class="ux-draw">
+<div class="t">
+<div class="hd">Cerebro fleet — supervising | <span class="gold">quit?</span>   <span class="dim">y quit anyway · any other key returns</span></div>
+<div class="full"><span class="ttl"> 1 bead waiting to merge </span>
+<span class="gold">Quitting stops this merging until a view supervises again:</span>
+
+  <span class="cy">cb-a1b2</span>  Show each bead's age in the Work pane
+
+  y  quit anyway
+
+<span class="dim">Nothing was stopped. Any other key returns.</span></div>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-2" aria-labelledby="ux-tab-2" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Several</h2>
+<p class="ux-cost">One line each, in the order they were handed over.</p>
+</div>
+<div class="ux-draw">
+<div class="t">
+<div class="hd">Cerebro fleet — supervising | <span class="gold">quit?</span>   <span class="dim">y quit anyway · any other key returns</span></div>
+<div class="full"><span class="ttl"> 3 beads waiting to merge </span>
+<span class="gold">Quitting stops these merging until a view supervises again:</span>
+
+  <span class="cy">cb-a1b2</span>  Show each bead's age in the Work pane
+  <span class="cy">cb-c3d4</span>  Wrap long notices in the header
+  <span class="cy">cb-e5f6</span>  Keep the Session pane's scroll across a refresh
+
+  y  quit anyway
+
+<span class="dim">Nothing was stopped. Any other key returns.</span></div>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-3" aria-labelledby="ux-tab-3" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">More than fit</h2>
+<p class="ux-cost">The list is cut and the rest counted; the title still gives the full number.</p>
+</div>
+<div class="ux-draw">
+<div class="t">
+<div class="hd">Cerebro fleet — supervising | <span class="gold">quit?</span>   <span class="dim">y quit anyway · any other key returns</span></div>
+<div class="full"><span class="ttl"> 9 beads waiting to merge </span>
+<span class="gold">Quitting stops these merging until a view supervises again:</span>
+
+  <span class="cy">cb-a1b2</span>  Show each bead's age in the Work pane
+  <span class="cy">cb-c3d4</span>  Wrap long notices in the header
+  <span class="cy">cb-e5f6</span>  Keep the Session pane's scroll across a refresh
+  <span class="cy">cb-g7h8</span>  Name the model in the Fleet row
+  <span class="dim">… and 5 more</span>
+
+  y  quit anyway
+
+<span class="dim">Nothing was stopped. Any other key returns.</span></div>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-4" aria-labelledby="ux-tab-4" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Long titles, narrow window</h2>
+<p class="ux-cost">A title too long for the line is cut with …; the id and the y line always show.</p>
+</div>
+<div class="ux-draw">
+<div class="t narrow">
+<div class="hd">Cerebro fleet — supervising | <span class="gold">quit?</span></div>
+<div class="full"><span class="ttl"> 2 beads waiting to merge </span>
+<span class="gold">Quitting stops these merging
+until a view supervises again:</span>
+
+  <span class="cy">cb-a1b2</span>  Show each bead's ag…
+  <span class="cy">cb-c3d4</span>  Wrap long notices i…
+
+  y  quit anyway
+
+<span class="dim">Nothing was stopped. Any other
+key returns.</span></div>
+</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-5" aria-labelledby="ux-tab-5" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Live agents too</h2>
+<p class="ux-cost">Live agents still refuse the quit exactly as today; this question comes only once none are live.</p>
+</div>
+<div class="ux-draw">
+<div class="t">
+<div class="hd">Cerebro fleet — supervising | <span class="red">quit refused</span></div>
+<div class="full r"><span class="ttl"> 1 live agent prevents exit </span>
+<span class="red">Cerebro is supervising Cyclops.</span>
+
+Finish or kill every live agent before quitting.
+  f  finish the selected agent after its pass
+  k  kill the selected agent now
+
+<span class="dim">No agent was stopped. Any key returns.</span></div>
+</div>
+</div>
+</section>
+</div>
+<script>
+// Tabs: one panel on screen, the left and right arrow keys move between them, nothing persists.
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.ux-tabs > .ux-tab'));
+  if (!tabs.length) return;
+  var row = tabs[0].parentNode, wrap = row.parentNode;
+  function selected(){ return tabs.findIndex(function(t){ return t.getAttribute('aria-selected') === 'true'; }); }
+  // A faded edge on whichever side has tabs out of view.
+  function fade(){
+    wrap.classList.toggle('ux-more-left', row.scrollLeft > 1);
+    wrap.classList.toggle('ux-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  }
+  // Scrolls the row alone: scrollIntoView would move the page too.
+  function reveal(tab){
+    var t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 16;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 16;
+    fade();
+  }
+  function select(i){
+    tabs.forEach(function(t, n){
+      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.tabIndex = n === i ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = n !== i;
+    });
+    reveal(tabs[i]);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener('click', function(){ select(i); }); });
+  document.addEventListener('keydown', function(e){
+    var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // A control a drawing carries (a field, a button, a slider) keeps its own arrows.
+    if (e.target.closest && e.target.closest('.ux-draw')) return;
+    e.preventDefault();
+    var focused = tabs.indexOf(document.activeElement) >= 0;
+    var i = (selected() + step + tabs.length) % tabs.length;
+    select(i);
+    if (focused) tabs[i].focus({preventScroll: true});
+  });
+  row.addEventListener('scroll', fade);
+  window.addEventListener('resize', fade);
+  window.addEventListener('load', function(){ reveal(tabs[selected()]); });
+  reveal(tabs[selected()]);
+})();
+</script></body></html>

@@ -2265,6 +2265,13 @@ fn route_key(
     if app.quit_question.take().is_some() {
         app.clear_notice();
         if key.code == KeyCode::Char('y') && key.modifiers.is_empty() {
+            // The loop kept starting sessions while the question was up: one started since is
+            // refused exactly as it would have been on the quit key itself.
+            let live = state.host.live_names(&app.roster_order());
+            if !live.is_empty() {
+                app.refuse_quit(live);
+                return AppAction::None;
+            }
             app.quit = true;
             return AppAction::Quit;
         }
@@ -5646,6 +5653,14 @@ mod main_tests {
         drive(&mut app, &mut empty, &paths, vec![ch('q')]);
         assert!(!app.quit);
         assert!(app.quit_question.is_some(), "once no agent is live, the question");
+
+        // An agent the loop started while the question was up still refuses the `y`.
+        let mut started = SessionHost::default();
+        started.insert("Cyclops", forever());
+        drive(&mut app, &mut started, &paths, vec![ch('y')]);
+        assert!(!app.quit, "y does not quit over a live agent");
+        assert!(app.quit_refusal.is_some());
+        assert_eq!(app.quit_question, None);
     }
 
     /// A child that stays up for the length of a case. `/bin/sh` and nothing else: a case that

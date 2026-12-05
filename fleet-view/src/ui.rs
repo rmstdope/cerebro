@@ -652,6 +652,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App, now: DateTime<Utc>) {
                 Style::default().fg(RED).add_modifier(Modifier::BOLD),
             )),
             &lifecycle::quit_refusal_lines(live),
+            RED,
         );
         return;
     }
@@ -662,18 +663,15 @@ pub fn draw(frame: &mut Frame<'_>, app: &App, now: DateTime<Utc>) {
         let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
         frame.render_widget(Paragraph::new(header_line(app, header.width)), header);
         let inner = Block::default().borders(Borders::ALL).inner(body);
-        render_bordered_pane(
+        render_alert_pane(
             frame,
             body,
             Line::from(Span::styled(
                 quit_question_title(beads.len()),
                 Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
             )),
-            false,
-            Some(GOLD),
             &quit_question_lines(beads, inner.width as usize, inner.height as usize),
-            0,
-            None,
+            GOLD,
         );
         return;
     }
@@ -786,8 +784,9 @@ fn render_alert_pane(
     outer: Rect,
     title: Line<'static>,
     lines: &[Line<'static>],
+    border: Color,
 ) {
-    render_bordered_pane(frame, outer, title, false, Some(RED), lines, 0, None);
+    render_bordered_pane(frame, outer, title, false, Some(border), lines, 0, None);
 }
 
 /// One widget: its border (focus only), its title (status colour, bold only while focused), its

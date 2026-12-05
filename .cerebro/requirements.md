@@ -1,6 +1,6 @@
 # Requirements
 
-Agreed with the navigator 2026-11-29. Each requirement keeps its ID for ever;
+Agreed with the navigator 2026-12-05. Each requirement keeps its ID for ever;
 a dropped one is struck, never renumbered.
 
 ## Setting up a project (SET)
@@ -25,8 +25,9 @@ FLV-1  The navigator opens the fleet view from anywhere in the repository and se
 FLV-2  A row shows an agent alive only while its session's process runs and still names
        that agent. (was R6)
        Proven by: tests/fleet-alive.sh
-FLV-3  The navigator sees the board as work queues (Claimed, Ready to produce, Waiting on
-       you, Merged unverified, …) that refresh on their own. (was R7)
+FLV-3  The navigator sees the board as work queues named for their stage (Being merged,
+       Producing, Ready to produce, Designing UX, Backlog, Waiting on you, Merged
+       unverified, …) that refresh on their own. (was R7)
        Proven by: tests/fleet-board.sh
 FLV-4  When bd or the fleet cannot be read, the last snapshot stays on screen marked stale,
        and the other pane is unaffected. (was R8)
@@ -42,8 +43,9 @@ FLV-7  Only the first window on a checkout operates the fleet; a second draws an
 FLV-8  A session that dies on a launcher refusal shows the refusal on its row and is not
        started again until the navigator presses s. (was R12)
        Proven by: tests/fleet-refused.sh
-FLV-9  A producer is started, with a bead claimed for it, when a ranked UX-agreed unclaimed
-       bead exists; at most one every 30 seconds. (was R13)
+FLV-9  A producer is started, with a bead claimed for it, when a ranked bead nobody holds
+       is ready to build — UX-agreed work or a bug, one queue, most urgent first; at most
+       one every 30 seconds. (was R13)
        Proven by: tests/fleet-producer-start.sh
 FLV-10 Each interactive role starts on its own trigger (UX, Psylocke, Cerebro, Moira, Cypher,
        Forge, Sage) and is ended half a minute after it writes waiting. (was R14)
@@ -57,6 +59,9 @@ FLV-12 A producer whose session died mid-bead is retried on a backoff, and its r
 FLV-13 The navigator sets how often each clock role (Moira, Cypher, Forge, Sage) runs, with
        role_cadence_<role> in project.conf. (was R27)
        Proven by: tests/fleet-role-triggers.sh
+FLV-14 When the navigator quits the fleet view while beads are with ship, the view asks
+       first and names them, since quitting stops their merging.
+       Proven by: nothing yet
 
 ## The board (BRD)
 
@@ -89,6 +94,16 @@ BRD-8  When the project declares dependabot_merge review, Cerebro merges a green
 BRD-9  A builder's reviewed pull request is merged and its bead closed by ship after the
        builder's session has ended, and only at the head the review covered.
        Proven by: tests/ship.sh
+BRD-10 When the project declares epic_ux on, a ranked epic is agreed with a UX agent before
+       anything under it is designed or built. Until then every bead under it is held, and
+       the Work pane shows the waiting epic and what it holds.
+       Proven by: nothing yet
+BRD-11 A piece of work that finds its epic wrong sends the epic back to be agreed again; the
+       epic returns to the UX queue and its pieces are held until it is.
+       Proven by: nothing yet
+BRD-12 Once the pieces of an agreed epic have merged, Psylocke judges the whole family
+       against the epic's outcome with the navigator.
+       Proven by: nothing yet
 
 ## Sessions and spend (SES)
 
@@ -115,6 +130,9 @@ SES-7  Every fleet session's transcript is kept beyond the agent CLI's own reten
 SES-8  The navigator can declare a cheaper reviewer-small line in agents.conf, and a producer's
        small diff is reviewed on it.
        Proven by: tests/review-model.sh
+SES-9  The navigator can name in agents.conf the tool and model a builder runs on by the
+       kind of bead it is handed, bug or feature.
+       Proven by: nothing yet
 
 ## Worktrees (WKT)
 
@@ -138,3 +156,6 @@ TST-2  A pull request or a single-commit push to main that changes only docs/, R
 DRW-1  A designer opens each UX drawing as one tabbed page per question, by its file link on
        the desktop and by a private link on a phone.
        Proven by: tests/ux-sheet.sh, tests/ux-sheet-render
+DRW-2  Once a bead's detailed drawings are agreed, the designer can try one interactive
+       prototype that joins them end to end; it is kept beside the drawings.
+       Proven by: nothing yet

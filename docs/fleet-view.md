@@ -64,7 +64,7 @@ drawn as before, and with the switch off the pane is unchanged. Since cb-lsbk.6 
 or its drawing merged, and a start takes the rest of its family off the view's UX list for that
 tick; the pane does not mark such a piece. Since cb-2ee2 everything `scripts/ship` holds — built
 work in the merge step (in progress, assignee `ship`) and a drawing on its way in (open,
-`mockup:shipping`) — draws under its own first queue, `Being merged {n}`, directly above Claimed
+`mockup:shipping`, assignee `ship`) — draws under its own first queue, `Being merged {n}`, directly above Claimed
 and hidden when empty, instead of under Claimed or Being planned; a drawing's row ends in a dim
 `drawing`. It is a display split in `app::sections_body` over `model::is_being_merged`, so
 `WorkBuckets` and every other reader of it are unchanged. Since cb-xul3 a declaration that could not be read at startup

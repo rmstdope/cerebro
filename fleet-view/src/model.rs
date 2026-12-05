@@ -1091,10 +1091,13 @@ pub fn is_bug(bead: &Bead) -> bool {
 /// `holder`, which no roster may use.
 pub const SHIP_HOLDER: &str = "ship";
 
-/// Whether BEAD is a UX agent's drawing on its way to the default branch (open,
-/// `mockup:shipping`). One `ship` parked for the navigator (`human`) is theirs, not ship's.
+/// Whether BEAD is a UX agent's drawing on its way to the default branch: open, `mockup:shipping`
+/// and held by `ship`. The label outlives the hold: a drawing ship parked for the navigator, and
+/// one unparked back to the UX queue, still carry it (`candidate-label-policy.jq`'s
+/// `family_holders` draws the same line).
 pub fn is_drawing_in_flight(bead: &Bead) -> bool {
     bead.status == "open"
+        && bead.assignee.as_deref() == Some(SHIP_HOLDER)
         && bead.labels.iter().any(|l| l == DRAWING_LABEL)
         && !bead.labels.iter().any(|l| l == HUMAN_LABEL)
 }
@@ -2016,7 +2019,11 @@ mod tests {
         let building = Bean::assigned(bead("building", "in_progress", "task", &[]), "Cyclops");
         let drawing = Bean::assigned(bead("drawing", "open", "task", &["mockup:shipping"]), "ship");
         let parked = bead("parked", "open", "task", &["mockup:shipping", "human"]);
+        let unparked = bead("unparked", "open", "task", &["mockup:shipping"]);
+        let redesigning = Bean::assigned(bead("redesign", "open", "task", &["mockup:shipping"]), "Jean");
         let agreed = bead("agreed", "open", "task", &["ux:agreed"]);
+        assert!(!is_being_merged(&unparked), "an unparked drawing waits for the UX queue");
+        assert!(!is_being_merged(&redesigning), "a UX agent holds it, not ship");
         assert!(is_being_merged(&merging));
         assert!(!is_being_merged(&building));
         assert!(is_being_merged(&drawing) && is_drawing_in_flight(&drawing));

@@ -6855,7 +6855,7 @@ mod tests {
         assert!(rendered.iter().any(|l| l.starts_with("Ready to produce 1")), "{rendered:?}");
     }
 
-    // --- the epic gate (cb-lsbk.1) ---------------------------------------------------------
+    // --- being merged (cb-2ee2) ------------------------------------------------------------
 
     /// cb-2ee2: a drawing on its way in ends in a dim `drawing`; a narrow window cuts only the
     /// title, never the id, the priority or the mark.

@@ -10,7 +10,11 @@ the fleet and the work queues - seven of them since cb-lz5.1, which
 added a `UX agreed {n}` section (since cb-2f4s titled `Ready to produce`, as it also holds `ux:none` beads) between `Being planned` and `Unplanned` for beads carrying the
 `ux:agreed` stage label, hidden entirely when empty, and which starts the two cb-lz5 roles `ux`
 and `build-design` off queues of their own; the combined `planner` role reads the union of the
-two buckets and is unaffected. Since cb-ua6d.3 that section is the one builders' queue: ranked bugs join it, each tagged a gold `bug`; a roster row that still says the retired `bugfixer` once read `producer` under a gold `!` and a warning line. Since cb-ua6d.4 `scripts/roster` refuses that row, and the fleet pane shows the refusal instead. **Since cb-kcs.1 what it may do at all is
+two buckets and is unaffected. Since cb-i7hx the queues are named for the stage the work is at:
+`Claimed` became `Producing`, `Being planned` became `Designing UX`, `Unplanned` became `Backlog`,
+and `Planned, unclaimed` was folded into `Ready to produce`, which now sits between `Producing`
+and `Designing UX` and still hides when empty; a planned bead there keeps its green or gold tone
+for whether the builders' queue will take it. Since cb-ua6d.3 that section is the one builders' queue: ranked bugs join it, each tagged a gold `bug`; a roster row that still says the retired `bugfixer` once read `producer` under a gold `!` and a warning line. Since cb-ua6d.4 `scripts/roster` refuses that row, and the fleet pane shows the refusal instead. **Since cb-kcs.1 what it may do at all is
 a consequence of what the project declares rather than of what the program can do.** Since cb-kcs.3 it acts unattended on
 the sessions it hosts where a project declares it the supervisor: it ends one whose pass is over
 after `END_GRACE_SECONDS`, retires one under a stop flag and clears the flag with it, deletes the
@@ -56,16 +60,15 @@ and `qa`; absent is the hour), read once at startup like the spacing, and Sage's
 follows it. Since cb-u71s the Work pane's thirty-second read may be declared too
 (`work_refresh_seconds`, whole seconds above zero), so a system suite can watch it refresh on its
 own without sitting out the default. Since cb-lsbk.1 `epic_ux on` is read the same way: the Work
-pane then lists an epic waiting for its design under Unplanned (or Being planned) with a blue
-`epic`, and every piece under it still to be picked up — in Ready to produce, Unplanned or
-Planned, unclaimed — keeps its place but is dimmed and says `held`; a claimed or parked piece is
+pane then lists an epic waiting for its design under Backlog (or Designing UX) with a blue
+`epic`, and every piece under it still to be picked up — in Ready to produce or Backlog — keeps its place but is dimmed and says `held`; a claimed or parked piece is
 drawn as before, and with the switch off the pane is unchanged. Since cb-lsbk.6 the UX queue
 (`stage-candidates ux`, which the view reads) offers no piece while a sibling is being designed
 or its drawing merged, and a start takes the rest of its family off the view's UX list for that
 tick; the pane does not mark such a piece. Since cb-2ee2 everything `scripts/ship` holds — built
 work in the merge step (in progress, assignee `ship`) and a drawing on its way in (open,
-`mockup:shipping`, assignee `ship`) — draws under its own first queue, `Being merged {n}`, directly above Claimed
-and hidden when empty, instead of under Claimed or Being planned; a drawing's row ends in a dim
+`mockup:shipping`, assignee `ship`) — draws under its own first queue, `Being merged {n}`, directly above Producing
+and hidden when empty, instead of under Producing or Designing UX; a drawing's row ends in a dim
 `drawing`. It is a display split in `app::sections_body` over `model::is_being_merged`, so
 `WorkBuckets` and every other reader of it are unchanged. Since cb-xul3 a declaration that could not be read at startup
 — a timeout under load, say — leaves the default in force for the session and is named in the

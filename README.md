@@ -278,8 +278,8 @@ build on the installer's, answer its questions the same way you answered the ins
 
 ## The fleet view
 
-It shows the fleet rows and six work queues (Claimed, Planned unclaimed, Being
-planned, Unplanned, Waiting on you, Merged unverified) in two separately bordered, independently
+It shows the fleet rows and the work queues (Producing, Ready to produce,
+Designing UX, Backlog, Waiting on you, Merged unverified) in two separately bordered, independently
 scrolling widgets stacked one above the other - Fleet on top, Work below - refreshing the fleet
 every five seconds and the board every thirty. `Tab` moves focus between them, and `F1`/`F2`/`F3`
 jump straight to the Fleet, Work and Session panes from any focus; the

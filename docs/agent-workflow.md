@@ -86,8 +86,8 @@ on `g` or on its next five-second tick.
 | `TAB` | cycle list → beads → detail → list |
 | `n` / `p` | next / previous row |
 
-Under the list, the **bead panel** answers the questions you actually ask about the queue — Claimed,
-Planned unclaimed, Being planned, Ready to produce, Unplanned, Waiting on you, Second look, Merged
+Under the list, the **bead panel** answers the questions you actually ask about the queue — Producing,
+Ready to produce, Designing UX, Backlog, Waiting on you, Second look, Merged
 unverified — with `0`–`4`, `+`/`-` and `u` to
 re-prioritise a bead on the spot, and `x` on a **Sweeps** finding to run the exact `bd close`, `bd update` or
 `bd set-state` it maps to, after confirming.
@@ -804,8 +804,8 @@ and the window holding the checkout's lease is also the one that acts:
 .cerebro/cerebro/scripts/cerebro-tui     # needs cargo; anywhere inside the consumer
 ```
 
-It draws the same fleet rows and the same queues — Claimed, Planned unclaimed, Being planned,
-Ready to produce, Unplanned, Waiting on you, Second look (a bead Psylocke must look at again:
+It draws the same fleet rows and the same queues — Producing, Ready to produce, Designing UX,
+Backlog, Waiting on you, Second look (a bead Psylocke must look at again:
 `verdict:stale`, or a hand-back on her second-look list; drawn only when there is one), Merged
 unverified — as two separately bordered widgets stacked one above
 the other, Fleet on top and Work below, each scrolling independently of the other. Its header says
@@ -885,7 +885,7 @@ git worktree prune
 and only ever by `--id`: without it, that command reaps every stale claim on the machine, including
 one an agent is merely busy on.
 
-**A bead is stuck in "Being planned" and nobody is planning it.** It is a bead assigned to a session
+**A bead is stuck in "Designing UX" and nobody is planning it.** It is a bead assigned to a session
 that has ended, and the fleet view gives it back within a tick. By hand:
 
 ```bash

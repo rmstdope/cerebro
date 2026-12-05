@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# R7, as a navigator meets it: the board drawn as work queues - Claimed, Ready to produce, Waiting
-# on you, Merged unverified, Unplanned - that refresh on their own. A SYSTEM suite
+# R7, as a navigator meets it: the board drawn as work queues - Producing, Ready to produce, Waiting
+# on you, Merged unverified, Backlog - that refresh on their own. A SYSTEM suite
 # (.cerebro/test-architecture.md): it builds the real `cerebro-tui', runs it on a pseudo-terminal
 # against a throwaway consumer whose `bd' answers from a board file, reads which queue each bead is
 # drawn under, then changes the board and, pressing nothing, waits for the pane to show the change.
@@ -66,7 +66,8 @@ board="$work_dir/board.json"
 bd_log="$work_dir/bd.log"
 : > "$bd_log"
 
-# One bead per queue R7 names, plus Unplanned. `bd list --brief --json' omits keys it has no value
+# One bead per queue R7 names, plus Backlog, and a planned, unclaimed bead, which shares Ready to
+# produce with the agreed one (cb-i7hx). `bd list --brief --json' omits keys it has no value
 # for, so each bead carries only what the view reads.
 write_board() { cat > "$board.tmp"; mv "$board.tmp" "$board"; }
 write_board <<'JSON'
@@ -75,6 +76,8 @@ write_board <<'JSON'
    "priority":1,"assignee":"Rogue","labels":["ux:agreed","planned"],"updated_at":"2026-10-20T00:00:00Z"},
   {"id":"cb-agreed","title":"Bead ready for a producer","status":"open","issue_type":"task",
    "priority":1,"labels":["ux:agreed"],"updated_at":"2026-10-20T00:00:00Z"},
+  {"id":"cb-planned","title":"Bead planned and nobody building it","status":"open","issue_type":"task",
+   "priority":2,"labels":["ux:agreed","planned"],"updated_at":"2026-10-20T00:00:00Z"},
   {"id":"cb-parked","title":"Bead parked for the navigator","status":"open","issue_type":"task",
    "priority":2,"labels":["human"],"updated_at":"2026-10-20T00:00:00Z",
    "metadata":{"paused_at":"2026-10-20T00:00:00Z"}},
@@ -157,10 +160,10 @@ on_screen() { grep -Eq "$1" "$screen" 2>/dev/null; }
 off_screen() { ! grep -Eq "$1" "$screen" 2>/dev/null; }
 
 # The queue a bead is drawn under: the last `<Title> <count>' header above the line holding its id,
-# read the way a person reads the pane. The headers are the eight `app::sections_body' names.
+# read the way a person reads the pane. The headers are the `app::sections_body' names.
 section_of() {
   awk -v id="$1" '
-    match($0, /(Claimed|Planned, unclaimed|Being planned|Ready to produce|Unplanned|Waiting on you|Second look|Merged, unverified) [0-9]+/) {
+    match($0, /(Producing|Ready to produce|Designing UX|Backlog|Waiting on you|Second look|Merged, unverified) [0-9]+/) {
       section = substr($0, RSTART, RLENGTH)
     }
     index($0, id) { print section; exit }
@@ -180,12 +183,14 @@ expect_in() {
 # --- the board, as queues -----------------------------------------------------------------------------
 
 wait_until 30 "the work pane to draw the board" on_screen 'cb-fresh'
-expect_in cb-claimed "Claimed 1"
-expect_in cb-agreed "Ready to produce 1"
+expect_in cb-claimed "Producing 1"
+expect_in cb-agreed "Ready to produce 2"
+expect_in cb-planned "Ready to produce 2"
 expect_in cb-parked "Waiting on you 1"
 expect_in cb-merged "Merged, unverified 1"
-expect_in cb-fresh "Unplanned 1"
-pass "the board is drawn as work queues: Claimed, Ready to produce, Waiting on you, Merged unverified, Unplanned"
+expect_in cb-fresh "Backlog 1"
+off_screen 'Claimed|Planned, unclaimed|Being planned|Unplanned' || fail "an old heading is still drawn$(evidence)"
+pass "the board is drawn as work queues: Producing, Ready to produce (agreed and planned), Waiting on you, Merged unverified, Backlog"
 
 # --- the declared cadence is the one in force ---------------------------------------------------------
 #
@@ -198,7 +203,7 @@ pass "the work pane is read on the declared work_refresh_seconds, not the built-
 
 # --- the board changes, and the queues follow without a key ----------------------------------------------
 #
-# cb-agreed is claimed, cb-merged is verified, and a new bead is parked for the navigator.
+# cb-agreed and cb-planned are claimed, cb-merged is verified, and a new bead is parked for the navigator.
 reads_before="$(list_calls)"
 write_board <<'JSON'
 [
@@ -206,6 +211,8 @@ write_board <<'JSON'
    "priority":1,"assignee":"Rogue","labels":["ux:agreed","planned"],"updated_at":"2026-10-20T00:00:00Z"},
   {"id":"cb-agreed","title":"Bead ready for a producer","status":"in_progress","issue_type":"task",
    "priority":1,"assignee":"Bishop","labels":["ux:agreed","planned"],"updated_at":"2026-10-20T00:05:00Z"},
+  {"id":"cb-planned","title":"Bead planned and nobody building it","status":"in_progress","issue_type":"task",
+   "priority":2,"assignee":"Cyclops","labels":["ux:agreed","planned"],"updated_at":"2026-10-20T00:05:00Z"},
   {"id":"cb-parked","title":"Bead parked for the navigator","status":"open","issue_type":"task",
    "priority":2,"labels":["human"],"updated_at":"2026-10-20T00:00:00Z",
    "metadata":{"paused_at":"2026-10-20T00:00:00Z"}},
@@ -222,11 +229,12 @@ JSON
 # One declared cadence is 2 s, counted from the last read's start; 20 s allows for a slow read
 # either side. That the cadence is the declared one is proven above, not by this bound.
 wait_until 20 "the pane to show the new board on its own" on_screen 'cb-newly'
-wait_until 5 "the claimed bead to move" in_section cb-agreed "Claimed 2"
-expect_in cb-claimed "Claimed 2"
+wait_until 5 "the claimed beads to move" in_section cb-agreed "Producing 3"
+expect_in cb-planned "Producing 3"
+expect_in cb-claimed "Producing 3"
 expect_in cb-newly "Waiting on you 2"
 expect_in cb-parked "Waiting on you 2"
-expect_in cb-fresh "Unplanned 1"
+expect_in cb-fresh "Backlog 1"
 off_screen 'cb-merged' || fail "a verified bead is still drawn$(evidence)"
 on_screen 'Merged, unverified 0' || fail "Merged, unverified does not read 0$(evidence)"
 off_screen 'Ready to produce' || fail "the emptied Ready to produce section is still drawn$(evidence)"

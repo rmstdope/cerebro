@@ -436,6 +436,12 @@ board_set ".[0].metadata.ship_close_failed_at = \"$((now_epoch - 7 * hour))\""
 mkdir -p "$consumer/.cerebro/state"; echo "$((now_epoch - 13 * hour / 2))" > "$consumer/.cerebro/state/ship-swept"
 sweep
 [[ "$out" == "failed cb-x #7 merged, but bd close refused"* ]] || fail "a refused close after a closed view should be retried: $out"
+# The same absence recorded twice, as two sweeps starting together would, is counted once.
+shared; closed_view; pr_set '.mergeStateStatus = "BLOCKED"'
+gap="$((now_epoch - 13 * hour / 2)) $now_epoch"
+printf '%s\n%s\n' "$gap" "$gap" > "$consumer/.cerebro/state/ship-unswept"
+board_set ".[0].metadata.ship_at = $((now_epoch - 13 * hour))"; sweep
+[[ "$out" == "parked cb-x #7 "*"6 hours"* ]] || fail "a gap recorded twice was counted twice: $out"
 pass "the six hours count only time a fleet view was sweeping"
 
 # --- one bead's trouble leaves the others to be swept ----------------------------------------------

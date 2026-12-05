@@ -35,7 +35,8 @@
 # The head the review covers is `ship_head`, or one reaching it through merge commits that bring in
 # the default branch and change nothing else. These go to the navigator instead: a bead that has
 # waited or kept failing for six hours since the hand-over, a merged one whose close has been refused
-# for six hours (hours only while a view was sweeping: those gaps are left out), one naming no pull request, and a fourth return of one bead since its last park.
+# for six hours (counting only hours a view was sweeping), one naming no pull request, and a fourth
+# return of one bead since its last park.
 #
 # A DRAWING (open, `mockup:shipping`) takes the same steps with two differences. Merged, its bead is
 # not closed: it gets `ux:agreed` and loses its assignee (`agree_experience`), so a producer is first
@@ -249,9 +250,11 @@ swept_since() {
   local since="$1" now unswept=0
   now="$(date +%s)"
   if [[ -s "$state/ship-unswept" ]]; then
-    unswept="$(awk -v since="$since" -v now="$now" '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
-        from = ($1 > since) ? $1 : since; to = ($2 < now) ? $2 : now
-        if (to > from) total += to - from
+    # Lines are appended in time order; a gap two sweeps both recorded is counted once.
+    unswept="$(awk -v since="$since" -v now="$now" 'BEGIN { reach = since }
+      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
+        from = ($1 > reach) ? $1 : reach; to = ($2 < now) ? $2 : now
+        if (to > from) { total += to - from; reach = to }
       } END { print total + 0 }' "$state/ship-unswept")"
   fi
   echo $(( now - since - unswept ))

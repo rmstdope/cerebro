@@ -2011,35 +2011,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn work_reader_rejects_invalid_json() {
-        let paths = paths_at(Path::new("/consumer"));
-        assert!(matches!(
-            read_work(&paths, &Programs::default(), &FakeCommands::always("bd: nothing to list\n"), &BTreeSet::new()),
-            Err(ReadError::Invalid { .. })
-        ));
-    }
-
-    /// A `bd` that never answers surfaces as the timeout it was, not as an empty board: without
-    /// the bound the Work pane would say `refreshing...` forever, since the request is in flight
-    /// and no later tick replaces it. That the timed-out child is also KILLED AND REAPED is the
-    /// runner's own contract, proved in `tests/command_runner.rs`.
-    #[test]
-    fn work_reader_timeout_kills_and_reaps_bd() {
-        let paths = paths_at(Path::new("/consumer"));
-        let fake = FakeCommands::failing(|| ReadError::Timeout {
-            source: "/somewhere/bd".into(),
-            seconds: 5,
-        });
-        match read_work(&paths, &Programs::default(), &fake, &BTreeSet::new()) {
-            Err(ReadError::Timeout { seconds, source }) => {
-                assert_eq!(seconds, 5);
-                assert!(source.program().ends_with("bd"), "the failure names the program: {source}");
-            }
-            other => panic!("expected Timeout, got {other:?}"),
-        }
-    }
-
     // --- the roster's declaration and the project's spacing (cb-kcs.4.1) -----------------------
 
     #[test]

@@ -1273,7 +1273,7 @@ mod tests {
     #[test]
     fn a_parked_stale_verdict_does_not_start_the_verifier() {
         let facts = facts_for(
-            vec![bead("cb-parked", "open", &["human", "verification:failed", "verdict:stale"], 1)],
+            vec![bead("cb-parked", "open", &["human", crate::labels::VERIFICATION_FAILED_LABEL, "verdict:stale"], 1)],
             &[],
         );
         assert_eq!(facts.stale_verdicts, 0);

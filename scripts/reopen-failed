@@ -161,8 +161,10 @@ bd -C "$root" update "$bead" --priority=0 \
   --append-notes "Verification failed ($today, at $short): $notes" \
   || die_step "the P0 and failure note" "$bead"
 
-bd -C "$root" set-state "$bead" verification=failed --reason "failed verification at $short" \
-  || die_step "set-state verification=failed" "$bead"
+# The policy's label `dimension:value', as `set-state' takes it.
+failed_state="${verification_failed_label/:/=}"
+bd -C "$root" set-state "$bead" "$failed_state" --reason "failed verification at $short" \
+  || die_step "set-state $failed_state" "$bead"
 
 bd -C "$root" update "$bead" --set-metadata "verified_at=$sha" \
   || die_step "the verified_at metadata" "$bead"

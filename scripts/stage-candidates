@@ -115,6 +115,7 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg mode "$mode" \
     --arg stale "$stale_verdict_label" --arg verifier_only_label "$verifier_only_label" \
     --arg bugfix "$bugfix_label" --arg ui_question "$ui_question_label" \
     --arg plan_revise "$plan_revise_label" --arg drawing "$drawing_label" \
+    --arg failed "$verification_failed_label" \
     --argjson gate "$gate" '
     include "candidate-label-policy";
     $ARGS.positional as $past
@@ -134,7 +135,7 @@ if ! out="$(printf '%s' "$raw" | jq -L "$script_dir" --arg mode "$mode" \
         | without_verifier_only_label($verifier_only_label)
         | select((.labels // []) | index($bugfix) | not)
         | select(held | not)
-        | select(((.labels // []) | index("verification:failed") | not)
+        | select(((.labels // []) | index($failed) | not)
                  or ((.labels // []) | index($plan_revise))
                  or ((.labels // []) | index($ui_question))
                  or ((.labels // []) | index($drawing)))

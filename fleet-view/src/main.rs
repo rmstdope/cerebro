@@ -994,7 +994,7 @@ fn start_due(
                     "reason",
                     reason.clone().map_or(serde_json::Value::Null, serde_json::Value::from),
                 ),
-                ("planned", serde_json::Value::from(facts.planned)),
+                ("planned", serde_json::Value::from(facts.planned)), // not-a-label: a log field
                 ("implementers", serde_json::Value::from(facts.implementers)),
                 (
                     "p0_unplanned",

@@ -186,9 +186,10 @@ Closed beads carrying no `verification:*` label, or `verification:failed`, or
 `verification:pending`, a child of an epic included:
 
 ```bash
-.cerebro/cerebro/scripts/work-beads --status closed | jq -r '.[]
+source .cerebro/cerebro/scripts/candidate-label-policy.sh &&
+.cerebro/cerebro/scripts/work-beads --status closed | jq -r --arg failed "$verification_failed_label" '.[]
   | select(([.labels[]? | select(startswith("verification:"))] | length == 0)
-           or ([.labels[]?] | index("verification:failed"))
+           or ([.labels[]?] | index($failed))
            or ([.labels[]?] | index("verification:pending")))
   | .id'
 ```

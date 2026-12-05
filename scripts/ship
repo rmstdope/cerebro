@@ -21,7 +21,8 @@
 # the assignee `ship`; it stays open. The same refusals, exit 3 and repeat as above, less the `merge`
 # gate, which is the navigator's say over builders' merges and not over drawings.
 #
-# THE SWEEP stamps `.cerebro/state/ship-swept` and then takes each in-progress bead assigned to
+# THE SWEEP stamps `.cerebro/state/ship-swept`, adding a gap of more than ten minutes since the last
+# stamp to `.cerebro/state/ship-unswept`, and then takes each in-progress bead assigned to
 # `ship` one step, in this order:
 #   merged already          the bead is closed, and each parent whose last open member that was
 #   closed unmerged, or a `merge` gate declared                                   -> parked
@@ -34,7 +35,8 @@
 # The head the review covers is `ship_head`, or one reaching it through merge commits that bring in
 # the default branch and change nothing else. These go to the navigator instead: a bead that has
 # waited or kept failing for six hours since the hand-over, a merged one whose close has been refused
-# for six hours, one naming no pull request, and a fourth return of one bead since its last park.
+# for six hours (counting only hours a view was sweeping), one naming no pull request, and a fourth
+# return of one bead since its last park.
 #
 # A DRAWING (open, `mockup:shipping`) takes the same steps with two differences. Merged, its bead is
 # not closed: it gets `ux:agreed` and loses its assignee (`agree_experience`), so a producer is first
@@ -170,7 +172,14 @@ fi
 
 # --- the sweep -------------------------------------------------------------------------------------
 
-date +%s > "$state/ship-swept"
+# A gap longer than the heartbeat since the last sweep is time no view was sweeping: it goes in the
+# ledger, and the six hours leave it out (cb-jj78).
+swept_at="$(date +%s)"
+last_swept="$(cat "$state/ship-swept" 2>/dev/null || true)"
+if [[ "$last_swept" =~ ^[0-9]+$ ]] && (( swept_at - last_swept > heartbeat_seconds )); then
+  printf '%s %s\n' "$last_swept" "$swept_at" >> "$state/ship-unswept"
+fi
+echo "$swept_at" > "$state/ship-swept"
 if ! board="$(bd -C "$root" list --status in_progress --assignee "$holder" --json -n 0)" \
    || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$board" \
    || ! drawings="$(bd -C "$root" list --status open --label "$drawing_label" --json -n 0)" \
@@ -236,9 +245,22 @@ $now: $what: ${why%.}." \
   say "$word" "$why"
 }
 
-age() { echo $(( $(date +%s) - $(meta ship_at) )); }
+# swept_since <epoch>: the seconds since <epoch> that a view was sweeping, the ledger's gaps left out.
+swept_since() {
+  local since="$1" now unswept=0
+  now="$(date +%s)"
+  if [[ -s "$state/ship-unswept" ]]; then
+    # Lines are appended in time order; a gap two sweeps both recorded is counted once.
+    unswept="$(awk -v since="$since" -v now="$now" 'BEGIN { reach = since }
+      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
+        from = ($1 > reach) ? $1 : reach; to = ($2 < now) ? $2 : now
+        if (to > from) { total += to - from; reach = to }
+      } END { print total + 0 }' "$state/ship-unswept")"
+  fi
+  echo $(( now - since - unswept ))
+}
 
-overdue() { (( $(age) >= ceiling_seconds )); }
+overdue() { (( $(swept_since "$(meta ship_at)") >= ceiling_seconds )); }
 
 # Nothing to do yet: silent, until it has been six hours.
 wait_for() {
@@ -294,8 +316,9 @@ tidy() {
   return 0
 }
 
-# A merge whose close is refused. Nothing is lost by trying again, so the six hours run from the
-# first refusal, not from the hand-over, and the note says it merged: nobody must build it again.
+# A merge whose close is refused. Nothing is lost by trying again, so the six hours of sweeping run
+# from the first refusal, not from the hand-over, and the note says it merged: nobody must build it
+# again.
 close_refused() {
   local since why="merged, but bd close refused"
   since="$(meta ship_close_failed_at)"
@@ -304,7 +327,7 @@ close_refused() {
          --if-assignee "$holder" >/dev/null; then
       wrote=true
     fi
-  elif (( $(date +%s) - since >= ceiling_seconds )); then
+  elif (( $(swept_since "$since") >= ceiling_seconds )); then
     hand_back park_from_ship "$why for six hours; close it by hand" \
       "pull request #$number was merged and its bead is not closed"
     return 0

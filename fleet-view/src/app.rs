@@ -988,9 +988,17 @@ pub enum GateMark {
     Drawing,
 }
 
+/// The Work pane's queue headings, spelled once: the section list, the rules keyed on a title and
+/// the tests all name them from here.
+pub const PRODUCING_SECTION: &str = "Producing";
+pub const DESIGNING_UX_SECTION: &str = "Designing UX";
+pub const BACKLOG_SECTION: &str = "Backlog";
+pub const WAITING_ON_YOU_SECTION: &str = "Waiting on you";
+pub const MERGED_SECTION: &str = "Merged, unverified";
+
 /// The sections whose rows are still to be picked up, and so can be drawn held. Producing,
 /// Designing UX and Waiting on you show a held bead exactly as before (the agreed experience).
-const HOLDABLE_SECTIONS: [&str; 2] = [UX_AGREED_SECTION, "Backlog"];
+const HOLDABLE_SECTIONS: [&str; 2] = [UX_AGREED_SECTION, BACKLOG_SECTION];
 
 /// How many rows of one Work section are drawn before the rest become `+N more`.
 ///
@@ -1730,13 +1738,13 @@ fn sections_body<'a>(
         open(&buckets.ux_agreed).into_iter().chain(open(&buckets.planned)).collect();
     let sections: [(&'static str, Vec<&'a Bead>, SectionKind); 8] = [
         (BEING_MERGED_SECTION, being_merged, SectionKind::Open),
-        ("Producing", open(&buckets.claimed), SectionKind::Open),
+        (PRODUCING_SECTION, open(&buckets.claimed), SectionKind::Open),
         (UX_AGREED_SECTION, ready, SectionKind::Open),
-        ("Designing UX", open(&buckets.being_planned), SectionKind::Open),
-        ("Backlog", open(&buckets.unplanned), SectionKind::Open),
-        ("Waiting on you", buckets.paused.iter().collect(), SectionKind::Paused),
+        (DESIGNING_UX_SECTION, open(&buckets.being_planned), SectionKind::Open),
+        (BACKLOG_SECTION, open(&buckets.unplanned), SectionKind::Open),
+        (WAITING_ON_YOU_SECTION, buckets.paused.iter().collect(), SectionKind::Paused),
         (SECOND_LOOK_SECTION, buckets.second_look_beads.iter().collect(), SectionKind::Open),
-        ("Merged, unverified", buckets.merged.iter().collect(), SectionKind::Merged),
+        (MERGED_SECTION, buckets.merged.iter().collect(), SectionKind::Merged),
     ];
     let planned_ready: std::collections::BTreeSet<String> =
         buckets.assignable.iter().map(|bead| bead.id.clone()).collect();
@@ -1783,7 +1791,7 @@ fn section_body<'a>(
         body.push(WorkBodyLine::Empty);
         return body;
     }
-    let tagged = matches!(title, UX_AGREED_SECTION | "Backlog")
+    let tagged = matches!(title, UX_AGREED_SECTION | BACKLOG_SECTION)
         && sorted.iter().any(|bead| crate::model::is_bug(bead));
     let hidden = sorted.len().saturating_sub(WORK_ROWS_PER_SECTION);
     let expanded = hidden > 0 && app.expanded.contains(title);
@@ -7605,25 +7613,19 @@ mod tests {
         assert_eq!(
             shape,
             [
-                "header Being merged 2",
+                &format!("header {BEING_MERGED_SECTION} 2"),
                 "bead cb-d drawing",
                 "bead cb-s -",
                 "blank",
-                "header Producing 1",
+                &format!("header {PRODUCING_SECTION} 1"),
                 "bead cb-p -",
                 "blank",
-                "header Designing UX 1",
+                &format!("header {DESIGNING_UX_SECTION} 1"),
                 "bead cb-u -",
             ]
             .map(String::from)
             .to_vec(),
         );
-        let planned_at = body
-            .iter()
-            .position(|l| matches!(l, WorkBodyLine::SectionHeader { title: "Designing UX", .. }))
-            .unwrap();
-        assert!(matches!(&body[planned_at], WorkBodyLine::SectionHeader { count: 1, .. }));
-        assert!(matches!(&body[planned_at + 1], WorkBodyLine::Bead { bead, .. } if bead.id == "cb-u"));
     }
 
     #[test]
@@ -7663,15 +7665,15 @@ mod tests {
                 "blank",
                 // The queues, in the order work moves in read backwards. `Ready to produce` is not
                 // among them: it is empty here, and empty is the one section that is hidden.
-                "header Producing 2",
+                &format!("header {PRODUCING_SECTION} 2"),
                 // P0 before P1: the section's own order, which the document owns now.
                 "bead cb-b",
                 "bead cb-a",
                 "blank",
-                "header Designing UX 0",
+                &format!("header {DESIGNING_UX_SECTION} 0"),
                 "(none)",
                 "blank",
-                "header Backlog 12",
+                &format!("header {BACKLOG_SECTION} 12"),
                 "bead cb-01",
                 "bead cb-02",
                 "bead cb-03",
@@ -7680,12 +7682,12 @@ mod tests {
                 "bead cb-06",
                 "bead cb-07",
                 "bead cb-08",
-                "more Backlog 4 false",
+                &format!("more {BACKLOG_SECTION} 4 false"),
                 "blank",
-                "header Waiting on you 0",
+                &format!("header {WAITING_ON_YOU_SECTION} 0"),
                 "(none)",
                 "blank",
-                "header Merged, unverified 0",
+                &format!("header {MERGED_SECTION} 0"),
                 "(none)",
                 // History last, after `Merged, unverified` - the `M-x cerebro` order.
                 "blank",
@@ -7705,7 +7707,7 @@ mod tests {
     #[test]
     fn a_section_with_nothing_hidden_has_no_more_row() {
         let mut app = App::default();
-        app.expanded.insert("Producing");
+        app.expanded.insert(PRODUCING_SECTION);
         app.finish_work_refresh(
             Ok(WorkBuckets {
                 claimed: (1..=8).map(|n| test_bead(&format!("cb-{n}"), Some(1))).collect(),
@@ -7749,9 +7751,9 @@ mod tests {
                 WorkCursor::Bead("cb-06".into()),
                 WorkCursor::Bead("cb-07".into()),
                 WorkCursor::Bead("cb-08".into()),
-                WorkCursor::More("Backlog"),
+                WorkCursor::More(BACKLOG_SECTION),
                 // Clamped: History rows are never selectable, so this is the last row there is.
-                WorkCursor::More("Backlog"),
+                WorkCursor::More(BACKLOG_SECTION),
             ]
         );
 
@@ -7879,38 +7881,6 @@ mod tests {
         assert!(!parked.is_empty());
     }
 
-    /// The builders' queue sits between `Producing` and `Designing UX` - the order work moves in,
-    /// read backwards - and behaves like every other bead section once it is drawn at all.
-    #[test]
-    fn work_body_draws_the_ready_to_produce_section_between_producing_and_designing_ux() {
-        let mut app = App::default();
-        app.finish_work_refresh(
-            Ok(WorkBuckets {
-                ux_agreed: vec![test_bead("cb-agreed", Some(2))],
-                ..WorkBuckets::default()
-            }),
-            at(0),
-        );
-        let body = work_body(&app, at(0));
-        let index_of = |want: &str| {
-            body.iter()
-                .position(|l| matches!(l, WorkBodyLine::SectionHeader { title, .. } if *title == want))
-                .unwrap_or_else(|| panic!("the {want} header is drawn"))
-        };
-        let agreed = index_of(UX_AGREED_SECTION);
-        assert!(index_of("Producing") < agreed);
-        assert!(agreed < index_of("Designing UX"));
-        assert!(matches!(
-            body[agreed],
-            WorkBodyLine::SectionHeader { title: UX_AGREED_SECTION, count: 1 }
-        ));
-        let row = body
-            .iter()
-            .position(|l| matches!(l, WorkBodyLine::Bead { bead, .. } if bead.id == "cb-agreed"))
-            .expect("the bead's own row is drawn");
-        assert!(agreed < row && row < index_of("Designing UX"));
-    }
-
     /// The one section hidden rather than shown as `(none)` - and the other six still say it,
     /// which is the half that catches a fix applied too broadly.
     #[test]
@@ -7926,7 +7896,7 @@ mod tests {
         );
         let unplanned = body
             .iter()
-            .position(|l| matches!(l, WorkBodyLine::SectionHeader { title: "Backlog", count: 0 }))
+            .position(|l| matches!(l, WorkBodyLine::SectionHeader { title: BACKLOG_SECTION, count: 0 }))
             .expect("Backlog still draws its own header");
         assert_eq!(body[unplanned + 1], WorkBodyLine::Empty);
     }
@@ -7951,8 +7921,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("the {want} header is drawn"))
         };
         let second = index_of(SECOND_LOOK_SECTION);
-        assert!(index_of("Waiting on you") < second);
-        assert!(second < index_of("Merged, unverified"));
+        assert!(index_of(WAITING_ON_YOU_SECTION) < second);
+        assert!(second < index_of(MERGED_SECTION));
         assert!(matches!(
             body[second],
             WorkBodyLine::SectionHeader { title: SECOND_LOOK_SECTION, count: 1 }
@@ -7961,7 +7931,7 @@ mod tests {
             .iter()
             .position(|l| matches!(l, WorkBodyLine::Bead { bead, .. } if bead.id == "cb-again"))
             .expect("the bead's own row is drawn");
-        assert!(second < row && row < index_of("Merged, unverified"));
+        assert!(second < row && row < index_of(MERGED_SECTION));
         assert!(
             !body.iter().any(
                 |l| matches!(l, WorkBodyLine::SectionHeader { title, .. } if *title == UX_AGREED_SECTION)
@@ -8041,14 +8011,29 @@ mod tests {
         assert_eq!(
             headers,
             [
-                ("Producing", 0),
+                (PRODUCING_SECTION, 0),
                 (UX_AGREED_SECTION, 3),
-                ("Designing UX", 0),
-                ("Backlog", 0),
-                ("Waiting on you", 0),
-                ("Merged, unverified", 0),
+                (DESIGNING_UX_SECTION, 0),
+                (BACKLOG_SECTION, 0),
+                (WAITING_ON_YOU_SECTION, 0),
+                (MERGED_SECTION, 0),
             ],
         );
+        let at_header = |want: &str| {
+            body.iter()
+                .position(|l| matches!(l, WorkBodyLine::SectionHeader { title, .. } if *title == want))
+                .expect("the header is drawn")
+        };
+        for id in ["cb-agreed", "cb-ready", "cb-wait"] {
+            let row = body
+                .iter()
+                .position(|l| matches!(l, WorkBodyLine::Bead { bead, .. } if bead.id == id))
+                .expect("the row is drawn");
+            assert!(
+                at_header(UX_AGREED_SECTION) < row && row < at_header(DESIGNING_UX_SECTION),
+                "{id} sits inside Ready to produce"
+            );
+        }
     }
 
     #[test]
@@ -8058,7 +8043,7 @@ mod tests {
         for _ in 0..12 {
             app.on_key(key(KeyCode::Down), 10, at(0));
         }
-        assert_eq!(app.work_cursor, Some(WorkCursor::More("Backlog")));
+        assert_eq!(app.work_cursor, Some(WorkCursor::More(BACKLOG_SECTION)));
 
         app.on_key(key(KeyCode::Enter), 10, at(0));
         let body = work_body(&app, at(0));
@@ -8069,7 +8054,7 @@ mod tests {
         );
         assert!(body.iter().any(|l| matches!(
             l,
-            WorkBodyLine::More { section: "Backlog", hidden: 4, expanded: true }
+            WorkBodyLine::More { section: BACKLOG_SECTION, hidden: 4, expanded: true }
         )));
 
         // It survives a work refresh: a rerank of fifteen beads must not be interrupted by the
@@ -8081,12 +8066,12 @@ mod tests {
             }),
             at(30),
         );
-        assert!(app.expanded.contains("Backlog"));
+        assert!(app.expanded.contains(BACKLOG_SECTION));
 
         // And `Enter` again folds it.
-        app.work_cursor = Some(WorkCursor::More("Backlog"));
+        app.work_cursor = Some(WorkCursor::More(BACKLOG_SECTION));
         app.on_key(key(KeyCode::Enter), 10, at(30));
-        assert!(!app.expanded.contains("Backlog"));
+        assert!(!app.expanded.contains(BACKLOG_SECTION));
     }
 
     /// History and the stale footer carry no cursor by the navigator's own choice, so a cursor
@@ -8104,7 +8089,7 @@ mod tests {
         for _ in 0..40 {
             app.on_key(key(KeyCode::Down), viewport, at(0));
         }
-        assert_eq!(app.work_cursor, Some(WorkCursor::More("Backlog")));
+        assert_eq!(app.work_cursor, Some(WorkCursor::More(BACKLOG_SECTION)));
         assert!(
             app.work.scroll + viewport >= lines,
             "the last line of the document — a History row — is on screen: \
@@ -8142,12 +8127,12 @@ mod tests {
     fn up_reseats_a_cursor_whose_row_has_gone() {
         let mut app = document_app();
         app.focus = PaneFocus::Work;
-        app.expanded.insert("Backlog");
+        app.expanded.insert(BACKLOG_SECTION);
         // A bead only the OPEN section shows.
         app.work_cursor = Some(WorkCursor::Bead("cb-12".into()));
         assert!(app.work_cursor_index(at(0)).is_some(), "it is a target while the section is open");
 
-        app.expanded.remove("Backlog");
+        app.expanded.remove(BACKLOG_SECTION);
         assert_eq!(app.work_cursor_index(at(0)), None, "and gone once it is folded");
 
         app.on_key(key(KeyCode::Up), 10, at(0));
@@ -8509,10 +8494,10 @@ mod tests {
         for _ in 0..12 {
             app.on_key(key(KeyCode::Down), 10, at(0));
         }
-        assert_eq!(app.work_cursor, Some(WorkCursor::More("Backlog")));
+        assert_eq!(app.work_cursor, Some(WorkCursor::More(BACKLOG_SECTION)));
 
         app.on_key(key(KeyCode::Enter), 10, at(0));
-        assert!(app.expanded.contains("Backlog"));
+        assert!(app.expanded.contains(BACKLOG_SECTION));
         assert_eq!(app.pin, None, "a `+N more` row pins nothing");
     }
 

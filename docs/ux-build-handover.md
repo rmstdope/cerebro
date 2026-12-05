@@ -84,7 +84,7 @@ from one that never had a designer. The counts and the fleet view's `UX agreed` 
 `planned` instead. Only a send-back removes it.
 
 Both agents are the bead's assignee while it is open — the fleet view hands it to them with
-`scripts/assign-bead`, without a claim — and that is what puts it under *Being planned* (cb-10d.2.2).
+`scripts/assign-bead`, without a claim — and that is what puts it under *Designing UX* (cb-10d.2.2; named *Being planned* before cb-i7hx).
 
 ## A send-back is silent
 

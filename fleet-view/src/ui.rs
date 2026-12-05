@@ -1631,6 +1631,9 @@ fn work_document(app: &App, now: DateTime<Utc>, width: usize) -> Vec<Line<'stati
                 if *mark == app::GateMark::WaitingEpic {
                     line = accent_suffix(line, "epic", Style::default().fg(BLUE));
                 }
+                if *mark == app::GateMark::Drawing {
+                    line = accent_suffix(line, "drawing", dim());
+                }
                 let mut style = match tone {
                     Some(app::WorkBeadTone::Ready) => Style::default().fg(GREEN),
                     Some(app::WorkBeadTone::Waiting) => Style::default().fg(GOLD),
@@ -6850,6 +6853,39 @@ mod tests {
         let rendered = body(&render(&app, 99, 40));
         assert_eq!(line_with(&rendered, "cb-b").trim_end(), "  cb-b    P1 bug a bug");
         assert!(rendered.iter().any(|l| l.starts_with("Ready to produce 1")), "{rendered:?}");
+    }
+
+    // --- the epic gate (cb-lsbk.1) ---------------------------------------------------------
+
+    /// cb-2ee2: a drawing on its way in ends in a dim `drawing`; a narrow window cuts only the
+    /// title, never the id, the priority or the mark.
+    #[test]
+    fn being_merged_marks_a_drawing_dim_and_never_cuts_it() {
+        let drawing = Bead {
+            labels: vec!["mockup:shipping".into()],
+            assignee: Some("ship".into()),
+            ..bead("cb-d", Some(2), "a drawing with a title far too long for the narrow pane")
+        };
+        let built = Bead {
+            status: "in_progress".into(),
+            assignee: Some("ship".into()),
+            ..bead("cb-s", Some(1), "built work")
+        };
+        let app = work_app(WorkBuckets {
+            claimed: vec![built],
+            being_planned: vec![drawing],
+            ..WorkBuckets::default()
+        });
+        let buffer = render(&app, 60, 40);
+        let rendered = body(&buffer);
+        let header = index_of(&rendered, "Being merged 2");
+        assert!(header < index_of(&rendered, "Claimed 0"), "{rendered:?}");
+        assert_eq!(rendered[header + 1].trim_end(), "  cb-s    P1 built work");
+        let row = rendered[header + 2].trim_end();
+        assert!(row.starts_with("  cb-d    P2 a drawing"), "{row}");
+        assert!(row.ends_with("…  drawing"), "{row}");
+        assert!(style_where(&buffer, "drawing\u{2502}").add_modifier.contains(Modifier::DIM));
+        assert!(!style_where(&buffer, "cb-d").add_modifier.contains(Modifier::DIM));
     }
 
     // --- the epic gate (cb-lsbk.1) ---------------------------------------------------------

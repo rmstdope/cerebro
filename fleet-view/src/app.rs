@@ -975,8 +975,8 @@ pub enum BeadTag {
     Pad,
 }
 
-/// What the epic gate (cb-lsbk.1, `epic_ux on`) says about a work row. Always `None` with the
-/// switch off, so the pane reads exactly as it did.
+/// The mark at a work row's right end: what the epic gate (cb-lsbk.1, `epic_ux on`) says about
+/// it, or a drawing on its way in (cb-2ee2). The gate's two are never drawn with the switch off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GateMark {
     None,
@@ -984,6 +984,8 @@ pub enum GateMark {
     WaitingEpic,
     /// A bead under an unagreed epic, still to be picked up: the whole row dimmed, `held`.
     Held,
+    /// A drawing on its way in under *Being merged* (cb-2ee2): a dim `drawing` at the row's end.
+    Drawing,
 }
 
 /// The sections whose rows are still to be picked up, and so can be drawn held. Claimed, Being
@@ -1002,6 +1004,10 @@ pub const UX_AGREED_SECTION: &str = "Ready to produce";
 /// The beads on Psylocke's second-look list (`WorkBuckets::second_look_beads`); hidden while
 /// empty, like `UX_AGREED_SECTION`, since most boards have none most of the time (cb-wf24).
 pub const SECOND_LOOK_SECTION: &str = "Second look";
+/// Everything `scripts/ship` holds (cb-2ee2): the first queue, hidden while empty.
+pub const BEING_MERGED_SECTION: &str = "Being merged";
+/// The queues drawn only when they hold something.
+const HIDDEN_WHEN_EMPTY: [&str; 3] = [BEING_MERGED_SECTION, UX_AGREED_SECTION, SECOND_LOOK_SECTION];
 
 /// How a section orders its rows and what it puts at the far end of one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1482,7 +1488,7 @@ pub fn bead_body(detail: &BeadDetail, width: usize) -> Vec<BeadBodyLine> {
     body
 }
 
-/// The whole Work document, in order: the Health section, the Sweeps section, the seven queues,
+/// The whole Work document, in order: the Health section, the Sweeps section, the queues,
 /// then History.
 ///
 /// The Sweeps section is FIRST on the screen (the navigator's choice: this pane shows about
@@ -1578,34 +1584,53 @@ fn queues_body(app: &App, now: DateTime<Utc>) -> Vec<WorkBodyLine<'_>> {
     }
 }
 
-/// The seven queues, in the order work moves in read backwards, and in the panel's own spelling.
+/// The queues, in the order work moves in read backwards, and in the panel's own spelling.
+///
+/// `Being merged` (cb-2ee2) is not a bucket: it is everything `ship` holds, taken out of the open
+/// queues the board files it under (`model::is_being_merged`), so every other reader of
+/// `WorkBuckets` - the lifecycle, the triggers, the web console - sees the board as it is.
 fn sections_body<'a>(
     app: &App,
     buckets: &'a WorkBuckets,
     now: DateTime<Utc>,
 ) -> Vec<WorkBodyLine<'a>> {
-    let sections: [(&'static str, &'a Vec<Bead>, SectionKind); 8] = [
-        ("Claimed", &buckets.claimed, SectionKind::Open),
-        ("Planned, unclaimed", &buckets.planned, SectionKind::Open),
-        ("Being planned", &buckets.being_planned, SectionKind::Open),
-        (UX_AGREED_SECTION, &buckets.ux_agreed, SectionKind::Open),
-        ("Unplanned", &buckets.unplanned, SectionKind::Open),
-        ("Waiting on you", &buckets.paused, SectionKind::Paused),
-        (SECOND_LOOK_SECTION, &buckets.second_look_beads, SectionKind::Open),
-        ("Merged, unverified", &buckets.merged, SectionKind::Merged),
+    let open = |beads: &'a Vec<Bead>| -> Vec<&'a Bead> {
+        beads.iter().filter(|bead| !model::is_being_merged(bead)).collect()
+    };
+    let being_merged: Vec<&'a Bead> = [
+        &buckets.claimed,
+        &buckets.planned,
+        &buckets.being_planned,
+        &buckets.ux_agreed,
+        &buckets.unplanned,
+    ]
+    .into_iter()
+    .flat_map(|beads| beads.iter())
+    .filter(|bead| model::is_being_merged(bead))
+    .collect();
+    let sections: [(&'static str, Vec<&'a Bead>, SectionKind); 9] = [
+        (BEING_MERGED_SECTION, being_merged, SectionKind::Open),
+        ("Claimed", open(&buckets.claimed), SectionKind::Open),
+        ("Planned, unclaimed", open(&buckets.planned), SectionKind::Open),
+        ("Being planned", open(&buckets.being_planned), SectionKind::Open),
+        (UX_AGREED_SECTION, open(&buckets.ux_agreed), SectionKind::Open),
+        ("Unplanned", open(&buckets.unplanned), SectionKind::Open),
+        ("Waiting on you", buckets.paused.iter().collect(), SectionKind::Paused),
+        (SECOND_LOOK_SECTION, buckets.second_look_beads.iter().collect(), SectionKind::Open),
+        ("Merged, unverified", buckets.merged.iter().collect(), SectionKind::Merged),
     ];
     let planned_ready: std::collections::BTreeSet<String> =
         buckets.assignable.iter().map(|bead| bead.id.clone()).collect();
     let mut body = Vec::new();
-    for (index, (title, beads, kind)) in sections.into_iter().enumerate() {
-        // The one section that is hidden rather than shown as `(none)': in a project running the
-        // combined `planner' role no bead ever carries `ux:agreed', so an always-drawn header
-        // would put a permanently empty section on every fleet not running the cb-lz5 trial. The
-        // rule Sweeps, Health and History already follow, applied to one queue.
-        if (title == UX_AGREED_SECTION || title == SECOND_LOOK_SECTION) && beads.is_empty() {
+    for (title, beads, kind) in sections {
+        // The sections hidden rather than shown as `(none)': in a project running the combined
+        // `planner' role no bead ever carries `ux:agreed', so an always-drawn header would put a
+        // permanently empty section on every fleet not running the cb-lz5 trial. The rule Sweeps,
+        // Health and History already follow, applied to the queues most boards hold nothing in.
+        if HIDDEN_WHEN_EMPTY.contains(&title) && beads.is_empty() {
             continue;
         }
-        if index > 0 {
+        if !body.is_empty() {
             body.push(WorkBodyLine::Blank);
         }
         body.extend(section_body(app, title, beads, kind, &planned_ready, buckets, now));
@@ -1620,15 +1645,15 @@ fn sections_body<'a>(
 fn section_body<'a>(
     app: &App,
     title: &'static str,
-    beads: &'a [Bead],
+    beads: Vec<&'a Bead>,
     kind: SectionKind,
     planned_ready: &std::collections::BTreeSet<String>,
     buckets: &WorkBuckets,
     now: DateTime<Utc>,
 ) -> Vec<WorkBodyLine<'a>> {
     let sorted = match kind {
-        SectionKind::Merged => sorted_by_recency(beads),
-        SectionKind::Open | SectionKind::Paused => sorted_by_priority(beads),
+        SectionKind::Merged => sort_by_recency(beads),
+        SectionKind::Open | SectionKind::Paused => sort_by_priority(beads),
     };
     let mut body = vec![WorkBodyLine::SectionHeader { title, count: sorted.len() }];
     if sorted.is_empty() {
@@ -1643,7 +1668,10 @@ fn section_body<'a>(
     for bead in sorted.iter().take(shown) {
         let mut suffix = row_suffix(bead, kind, now);
         let held = HOLDABLE_SECTIONS.contains(&title) && buckets.held.contains(&bead.id);
-        let mark = if held {
+        let mark = if title == BEING_MERGED_SECTION && model::is_drawing_in_flight(bead) {
+            suffix = Some("drawing".to_string());
+            GateMark::Drawing
+        } else if held {
             suffix = Some("held".to_string());
             GateMark::Held
         } else if buckets.waiting_epics.contains(&bead.id) && kind != SectionKind::Paused {
@@ -1797,7 +1825,10 @@ fn apply_pending_priority(overlay: &BTreeMap<String, PendingPriority>, buckets: 
 }
 
 pub fn sorted_by_priority(beads: &[Bead]) -> Vec<&Bead> {
-    let mut sorted: Vec<&Bead> = beads.iter().collect();
+    sort_by_priority(beads.iter().collect())
+}
+
+fn sort_by_priority(mut sorted: Vec<&Bead>) -> Vec<&Bead> {
     // A missing priority sorts after P4 rather than before P0: an unranked bead is not urgent.
     sorted.sort_by(|a, b| {
         a.priority
@@ -1808,8 +1839,7 @@ pub fn sorted_by_priority(beads: &[Bead]) -> Vec<&Bead> {
     sorted
 }
 
-pub fn sorted_by_recency(beads: &[Bead]) -> Vec<&Bead> {
-    let mut sorted: Vec<&Bead> = beads.iter().collect();
+fn sort_by_recency(mut sorted: Vec<&Bead>) -> Vec<&Bead> {
     // Undated last, and the id breaks every tie: this list is redrawn on a timer, and one that
     // reorders under the navigator's eyes is unreadable.
     sorted.sort_by(|a, b| {
@@ -7401,6 +7431,67 @@ mod tests {
             at(0),
         );
         app
+    }
+
+    /// cb-2ee2: what `ship` holds is the first queue, `Being merged`, out of Claimed and Being
+    /// planned; built work and drawings mixed, most urgent first, and only a drawing is marked.
+    #[test]
+    fn being_merged_is_the_first_queue_and_leaves_claimed_and_being_planned() {
+        let in_progress = |id: &str, priority: u8, who: &str| Bead {
+            status: "in_progress".into(),
+            assignee: Some(who.into()),
+            ..test_bead(id, Some(priority))
+        };
+        let drawing = Bead {
+            labels: vec!["mockup:shipping".into()],
+            assignee: Some("ship".into()),
+            ..test_bead("cb-d", Some(0))
+        };
+        let mut app = App::default();
+        app.finish_work_refresh(
+            Ok(WorkBuckets {
+                claimed: vec![in_progress("cb-s", 2, "ship"), in_progress("cb-p", 1, "Cyclops")],
+                being_planned: vec![drawing, Bead { assignee: Some("Jean".into()), ..test_bead("cb-u", Some(1)) }],
+                ..WorkBuckets::default()
+            }),
+            at(0),
+        );
+        let body = work_body(&app, at(0));
+        let shape: Vec<String> = body
+            .iter()
+            .take(9)
+            .map(|line| match line {
+                WorkBodyLine::SectionHeader { title, count } => format!("header {title} {count}"),
+                WorkBodyLine::Bead { bead, suffix, .. } => {
+                    format!("bead {} {}", bead.id, suffix.as_deref().unwrap_or("-"))
+                }
+                WorkBodyLine::Blank => "blank".into(),
+                WorkBodyLine::Empty => "(none)".into(),
+                _ => "other".into(),
+            })
+            .collect();
+        assert_eq!(
+            shape,
+            [
+                "header Being merged 2",
+                "bead cb-d drawing",
+                "bead cb-s -",
+                "blank",
+                "header Claimed 1",
+                "bead cb-p -",
+                "blank",
+                "header Planned, unclaimed 0",
+                "(none)",
+            ]
+            .map(String::from)
+            .to_vec(),
+        );
+        let planned_at = body
+            .iter()
+            .position(|l| matches!(l, WorkBodyLine::SectionHeader { title: "Being planned", .. }))
+            .unwrap();
+        assert!(matches!(&body[planned_at], WorkBodyLine::SectionHeader { count: 1, .. }));
+        assert!(matches!(&body[planned_at + 1], WorkBodyLine::Bead { bead, .. } if bead.id == "cb-u"));
     }
 
     #[test]

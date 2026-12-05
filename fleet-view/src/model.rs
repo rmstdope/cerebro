@@ -1070,8 +1070,8 @@ const CONDITIONAL_ISSUE_TYPE: &str = "epic";
 // Each route label this file reads is one const in `crate::labels`, held to
 // `scripts/candidate-label-policy.sh` by `fleet-view/tests/reader_contracts.rs` (cb-t51j.3).
 use crate::labels::{
-    BUGFIX_LABEL, HUMAN_LABEL, PLAN_LABEL, SKIP_LABEL, STAGE_LABEL, STALE_VERDICT_LABEL,
-    VERIFIER_ONLY_LABEL,
+    BUGFIX_LABEL, DRAWING_LABEL, HUMAN_LABEL, PLAN_LABEL, SKIP_LABEL, STAGE_LABEL,
+    STALE_VERDICT_LABEL, VERIFIER_ONLY_LABEL,
 };
 
 /// Whether BEAD is past the UX stage: agreed by a designer, or filed as changing nothing a person
@@ -1085,6 +1085,25 @@ pub fn past_ux_stage(bead: &Bead) -> bool {
 /// Whether BEAD is a bug (`bugfix`): a builder's, never UX's.
 pub fn is_bug(bead: &Bead) -> bool {
     bead.labels.iter().any(|l| l == BUGFIX_LABEL)
+}
+
+/// The assignee that holds a bead `scripts/ship` is merging: the literal twin of that script's
+/// `holder`, which no roster may use.
+pub const SHIP_HOLDER: &str = "ship";
+
+/// Whether BEAD is a UX agent's drawing on its way to the default branch (open,
+/// `mockup:shipping`). One `ship` parked for the navigator (`human`) is theirs, not ship's.
+pub fn is_drawing_in_flight(bead: &Bead) -> bool {
+    bead.status == "open"
+        && bead.labels.iter().any(|l| l == DRAWING_LABEL)
+        && !bead.labels.iter().any(|l| l == HUMAN_LABEL)
+}
+
+/// Whether `scripts/ship` holds BEAD (cb-2ee2): built work in the merge step, or a drawing on its
+/// way in. The Work pane draws these under *Being merged* rather than where the board files them.
+pub fn is_being_merged(bead: &Bead) -> bool {
+    (bead.status == "in_progress" && bead.assignee.as_deref() == Some(SHIP_HOLDER))
+        || is_drawing_in_flight(bead)
 }
 
 /// Whether BEAD is ranked: P0-P3. P4, or no priority, is the navigator's still (beads-workflow).
@@ -1987,6 +2006,23 @@ mod tests {
         fn assigned(bead: Bead, name: &str) -> Bead {
             Bead { assignee: Some(name.to_string()), ..bead }
         }
+    }
+
+    /// cb-2ee2: what `scripts/ship` holds is built work it is merging and a drawing on its way in;
+    /// a producer's claim, and a drawing ship parked for the navigator, are not.
+    #[test]
+    fn being_merged_is_ship_held_work_and_drawings_on_their_way_in() {
+        let merging = Bean::assigned(bead("merging", "in_progress", "task", &["shipping"]), "ship");
+        let building = Bean::assigned(bead("building", "in_progress", "task", &[]), "Cyclops");
+        let drawing = Bean::assigned(bead("drawing", "open", "task", &["mockup:shipping"]), "ship");
+        let parked = bead("parked", "open", "task", &["mockup:shipping", "human"]);
+        let agreed = bead("agreed", "open", "task", &["ux:agreed"]);
+        assert!(is_being_merged(&merging));
+        assert!(!is_being_merged(&building));
+        assert!(is_being_merged(&drawing) && is_drawing_in_flight(&drawing));
+        assert!(!is_drawing_in_flight(&merging), "built work carries no drawing mark");
+        assert!(!is_being_merged(&parked), "a parked drawing is the navigator's");
+        assert!(!is_being_merged(&agreed));
     }
 
     /// cb-10d.2.2: the fleet view hands a planning session its bead by assignee, so an assignee

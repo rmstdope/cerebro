@@ -1286,7 +1286,7 @@ fn gate_holders(beads: &[Bead]) -> BTreeSet<String> {
 }
 
 /// `partition_beads`, and with EPIC_UX the epic gate (cb-lsbk.1): an open split epic not yet past
-/// UX is work waiting for its design, routed like any open bead (Unplanned, Being planned when a
+/// UX is work waiting for its design, routed like any open bead (Backlog, Designing UX when a
 /// UX agent holds it, Waiting on you when parked), and every bead under one is named in `held`.
 /// With EPIC_UX false this is `partition_beads` exactly.
 pub fn partition_beads_gated(beads: Vec<Bead>, epic_ux: bool) -> WorkBuckets {
@@ -2089,7 +2089,7 @@ mod tests {
     }
 
     /// cb-10d.2.2: the fleet view hands a planning session its bead by assignee, so an assignee
-    /// on an open bead - and no label - is what puts it in `Being planned`.
+    /// on an open bead - and no label - is what puts it in `Designing UX`.
     #[test]
     fn an_open_bead_with_an_assignee_is_being_planned() {
         let beads = vec![
@@ -2365,7 +2365,7 @@ mod tests {
             for epic in &row.waiting {
                 assert!(
                     buckets.unplanned.iter().any(|b| &b.id == epic),
-                    "{}: {epic} is not listed under Unplanned",
+                    "{}: {epic} is not listed under Backlog",
                     row.name
                 );
             }
@@ -2375,7 +2375,7 @@ mod tests {
         }
     }
 
-    /// An epic a UX agent holds is Being planned; one inside an unagreed epic is listed, held.
+    /// An epic a UX agent holds is Designing UX; one inside an unagreed epic is listed, held.
     #[test]
     fn a_gated_epic_is_routed_like_open_work() {
         let mut outer = bead("eg-a", "open", "epic", &[]);
@@ -2416,7 +2416,7 @@ mod tests {
     /// The `ux:agreed` stage label gets a bucket of its own, and it loses to every bucket that
     /// already exists: `human`, exact `planned` and an assignee all win over it, because the
     /// fleet view hands both cb-lz5 agents their bead by assignee and a bead must show under
-    /// `Being planned` while one of them has it (cb-10d.2.2).
+    /// `Designing UX` while one of them has it (cb-10d.2.2).
     #[test]
     fn partition_beads_puts_an_agreed_bead_in_its_own_bucket() {
         let beads = vec![

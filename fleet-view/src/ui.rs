@@ -1665,7 +1665,7 @@ fn work_document(app: &App, now: DateTime<Utc>, width: usize) -> Vec<Line<'stati
                     Style::default().add_modifier(Modifier::BOLD),
                 )];
                 // The count is on the header exactly as every other section's is - conspicuous
-                // directly above `Claimed 2`, where the bare word Emacs writes is not.
+                // directly above `Producing 2`, where the bare word Emacs writes is not.
                 if let Some(error) = error {
                     spans.push(Span::styled(format!("  {error}"), Style::default().fg(RED)));
                 }
@@ -5691,7 +5691,7 @@ mod tests {
         app
     }
 
-    /// First, above `Claimed`: this pane shows about fourteen rows of a forty-one row document,
+    /// First, above `Producing`: this pane shows about fourteen rows of a forty-one row document,
     /// and a section below the fold is one nobody presses.
     #[test]
     fn the_sweeps_section_is_first_in_work() {
@@ -6784,7 +6784,7 @@ mod tests {
             "{:?}",
             rendered[header + 1]
         );
-        // Above the queues, which is what `Claimed` heads.
+        // Above the queues, which is what `Producing` heads.
         let claimed = rendered
             .iter()
             .position(|l| l.contains("Producing"))

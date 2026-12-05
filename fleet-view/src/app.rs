@@ -1623,6 +1623,9 @@ fn sections_body<'a>(
     ];
     let planned_ready: std::collections::BTreeSet<String> =
         buckets.assignable.iter().map(|bead| bead.id.clone()).collect();
+    // The planned, unclaimed beads among `Ready to produce`'s rows: only they carry a tone.
+    let planned_ids: std::collections::BTreeSet<&str> =
+        buckets.planned.iter().map(|bead| bead.id.as_str()).collect();
     let mut body = Vec::new();
     for (title, beads, kind) in sections {
         // The sections hidden rather than shown as `(none)': in a project running the combined
@@ -1635,7 +1638,7 @@ fn sections_body<'a>(
         if !body.is_empty() {
             body.push(WorkBodyLine::Blank);
         }
-        body.extend(section_body(app, title, beads, kind, &planned_ready, buckets, now));
+        body.extend(section_body(app, title, beads, kind, &planned_ready, &planned_ids, buckets, now));
     }
     body
 }
@@ -1650,6 +1653,7 @@ fn section_body<'a>(
     beads: Vec<&'a Bead>,
     kind: SectionKind,
     planned_ready: &std::collections::BTreeSet<String>,
+    planned_ids: &std::collections::BTreeSet<&str>,
     buckets: &WorkBuckets,
     now: DateTime<Utc>,
 ) -> Vec<WorkBodyLine<'a>> {
@@ -1684,7 +1688,7 @@ fn section_body<'a>(
         };
         let tone = if held {
             None
-        } else if title == UX_AGREED_SECTION && buckets.planned.iter().any(|p| p.id == bead.id) {
+        } else if title == UX_AGREED_SECTION && planned_ids.contains(bead.id.as_str()) {
             if planned_ready.contains(&bead.id) {
                 Some(WorkBeadTone::Ready)
             } else {
@@ -1772,7 +1776,7 @@ fn bucket_beads(buckets: &WorkBuckets) -> impl Iterator<Item = &Bead> {
 /// computes its nudge from what the row says. One rule, both moments.
 ///
 /// `partition_beads` splits on status and labels, and on priority for one kind of bead only: a
-/// bug is Ready to produce once ranked and Unplanned at P4 (cb-ua6d.3), so a bug whose priority
+/// bug is Ready to produce once ranked and in Backlog at P4 (cb-ua6d.3), so a bug whose priority
 /// crosses P4 moves between those two here. The sections need no re-sort: `sorted_by_priority` runs at render time. The start
 /// queues do, below. `linked` is left alone - it carries no priority and renders nothing.
 fn apply_pending_priority(overlay: &BTreeMap<String, PendingPriority>, buckets: &mut WorkBuckets) {
@@ -6900,7 +6904,7 @@ mod tests {
         assert_eq!(app.work.content.value().unwrap().assignable[0].priority, Some(2));
     }
 
-    /// A bug is Ready to produce once ranked and Unplanned at P4 (cb-ua6d.3), so ranking or
+    /// A bug is Ready to produce once ranked and in Backlog at P4 (cb-ua6d.3), so ranking or
     /// unranking one moves it on the keystroke's own frame.
     #[test]
     fn a_bug_ranked_or_unranked_on_screen_moves_between_unplanned_and_ready_to_produce() {
@@ -7462,8 +7466,8 @@ mod tests {
         app
     }
 
-    /// cb-2ee2: what `ship` holds is the first queue, `Being merged`, out of Claimed and Being
-    /// planned; built work and drawings mixed, most urgent first, and only a drawing is marked.
+    /// cb-2ee2: what `ship` holds is the first queue, `Being merged`, out of Producing and Designing
+    /// UX; built work and drawings mixed, most urgent first, and only a drawing is marked.
     #[test]
     fn being_merged_is_the_first_queue_and_leaves_claimed_and_being_planned() {
         let in_progress = |id: &str, priority: u8, who: &str| Bead {

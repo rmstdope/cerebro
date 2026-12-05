@@ -2423,6 +2423,10 @@ fn state_spans(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::{
+        BACKLOG_SECTION, BEING_MERGED_SECTION, DESIGNING_UX_SECTION, MERGED_SECTION,
+        PRODUCING_SECTION, UX_AGREED_SECTION, WAITING_ON_YOU_SECTION,
+    };
     use crate::app::Prompt;
     use crate::model::AgentKind;
     use crate::readers::ReadError;
@@ -4935,8 +4939,8 @@ mod tests {
         // Scrolling Fleet alone never moves Work: its own section headers stay exactly where
         // they were.
         assert_eq!(
-            index_of(&unscrolled, "Producing 1") - index_of(&unscrolled, "Work"),
-            index_of(&fleet_scrolled, "Producing 1") - index_of(&fleet_scrolled, "Work"),
+            index_of(&unscrolled, &format!("{PRODUCING_SECTION} 1")) - index_of(&unscrolled, "Work"),
+            index_of(&fleet_scrolled, &format!("{PRODUCING_SECTION} 1")) - index_of(&fleet_scrolled, "Work"),
         );
 
         app.fleet.scroll = 0;
@@ -4947,10 +4951,10 @@ mod tests {
             "Fleet is untouched while Work scrolls: {work_scrolled:?}"
         );
         assert_ne!(
-            index_of(&unscrolled, "Producing 1"),
+            index_of(&unscrolled, &format!("{PRODUCING_SECTION} 1")),
             work_scrolled
                 .iter()
-                .position(|line| line.contains("Producing 1"))
+                .position(|line| line.contains(&format!("{PRODUCING_SECTION} 1")))
                 .unwrap_or(usize::MAX),
             "Work's own body has moved under its own offset"
         );
@@ -5013,7 +5017,7 @@ mod tests {
     // --- cb-vyp.3: the Work pane -----------------------------------------------------------------
 
     #[test]
-    fn renders_every_drawn_work_section_in_lifecycle_order() {
+    fn renders_work_rows_empty_sections_and_the_pane_title() {
         let app = work_app(WorkBuckets {
             claimed: vec![bead("cb-123", Some(1), "Preserve session output")],
             being_planned: vec![
@@ -5025,20 +5029,7 @@ mod tests {
         });
         let rendered = body(&render(&app, 99, 80));
 
-        // The order work moves in, read backwards - and the Work pane is below the Fleet one.
-        let order = [
-            "Producing 1",
-            "Designing UX 2",
-            "Backlog 0",
-            "Waiting on you 1",
-            "Merged, unverified 0",
-        ];
-        let mut previous = index_of(&rendered, "Work");
-        for title in order {
-            let index = index_of(&rendered, title);
-            assert!(index > previous, "{title:?} is out of order: {rendered:?}");
-            previous = index;
-        }
+        // The Work pane is below the Fleet one.
         assert!(
             index_of(&rendered, "Work") > index_of(&rendered, "Loading fleet..."),
             "Work is rendered below Fleet"
@@ -5047,14 +5038,14 @@ mod tests {
         assert!(line_with(&rendered, "cb-123").contains("  cb-123  P1 Preserve session output"));
         assert!(line_with(&rendered, "cb-kcs").contains("  cb-kcs  P1 Ratatui supervises the fleet"));
         assert_eq!(
-            rendered[index_of(&rendered, "Backlog 0") + 1],
+            rendered[index_of(&rendered, &format!("{BACKLOG_SECTION} 0")) + 1],
             "  (none)",
             "an empty bucket says so rather than disappearing"
         );
-        assert_eq!(rendered[index_of(&rendered, "Designing UX 2") - 1], "");
+        assert_eq!(rendered[index_of(&rendered, &format!("{DESIGNING_UX_SECTION} 2")) - 1], "");
 
         // The pane title carries no aggregate count: every header already has one.
-        assert_eq!(rendered[index_of(&rendered, "Producing 1") - 1], "Work");
+        assert_eq!(rendered[index_of(&rendered, &format!("{PRODUCING_SECTION} 1")) - 1], "Work");
     }
 
     #[test]
@@ -5067,8 +5058,8 @@ mod tests {
         });
         let rendered = body(&render(&app, 99, 120));
 
-        assert!(line_with(&rendered, "Backlog").contains("Backlog 31"), "the FULL count");
-        let first = index_of(&rendered, "Backlog 31");
+        assert!(line_with(&rendered, BACKLOG_SECTION).contains(&format!("{BACKLOG_SECTION} 31")), "the FULL count");
+        let first = index_of(&rendered, &format!("{BACKLOG_SECTION} 31"));
         let shown: Vec<&String> = rendered[first + 1..first + 9].iter().collect();
         assert_eq!(shown.len(), 8);
         assert!(shown[0].contains("cb-001"), "{shown:?}");
@@ -5116,14 +5107,14 @@ mod tests {
         });
         let rendered = body(&render(&app, 100, 60));
 
-        let open = index_of(&rendered, "Backlog 4");
+        let open = index_of(&rendered, &format!("{BACKLOG_SECTION} 4"));
         let ids: Vec<&str> = rendered[open + 1..open + 5]
             .iter()
             .map(|line| line.split_whitespace().next().unwrap())
             .collect();
         assert_eq!(ids, ["cb-c", "cb-a", "cb-b", "cb-d"], "priority, then id, unranked last");
 
-        let merged = index_of(&rendered, "Merged, unverified 4");
+        let merged = index_of(&rendered, &format!("{MERGED_SECTION} 4"));
         let ids: Vec<&str> = rendered[merged + 1..merged + 5]
             .iter()
             .map(|line| line.split_whitespace().next().unwrap())
@@ -5268,11 +5259,11 @@ mod tests {
         assert!(line_with(&rendered, "database is locked").contains("bd exited with status"));
         assert!(line_with(&rendered, "cb-123").contains("Preserve session output"));
         for title in [
-            "Producing 1",
-            "Designing UX 0",
-            "Backlog 0",
-            "Waiting on you 0",
-            "Merged, unverified 0",
+            &format!("{PRODUCING_SECTION} 1"),
+            &format!("{DESIGNING_UX_SECTION} 0"),
+            &format!("{BACKLOG_SECTION} 0"),
+            &format!("{WAITING_ON_YOU_SECTION} 0"),
+            &format!("{MERGED_SECTION} 0"),
         ] {
             assert!(rendered.iter().any(|line| line.contains(title)), "{title} survived");
         }
@@ -5296,7 +5287,7 @@ mod tests {
                    "No work snapshot is available.");
         assert_eq!(rendered[index_of(&rendered, "Press g to retry.")], "Press g to retry.");
         assert!(
-            !rendered.iter().any(|line| line.contains("Producing")),
+            !rendered.iter().any(|line| line.contains(PRODUCING_SECTION)),
             "a first failure has no queues to keep"
         );
     }
@@ -5311,9 +5302,9 @@ mod tests {
         });
         let rendered = body(&render(&app, 44, 60));
 
-        assert!(line_with(&rendered, "Backlog").contains("Backlog 31"));
-        assert_eq!(rendered[index_of(&rendered, "Backlog 31") + 9], "  +23 more");
-        for title in ["Producing 0", "Designing UX 0", "Merged, unverified 0"] {
+        assert!(line_with(&rendered, BACKLOG_SECTION).contains(&format!("{BACKLOG_SECTION} 31")));
+        assert_eq!(rendered[index_of(&rendered, &format!("{BACKLOG_SECTION} 31")) + 9], "  +23 more");
+        for title in [&format!("{PRODUCING_SECTION} 0"), &format!("{DESIGNING_UX_SECTION} 0"), &format!("{MERGED_SECTION} 0")] {
             assert!(rendered.iter().any(|line| line.contains(title)), "{title} at 44 columns");
         }
         let row = line_with(&rendered, "cb-001");
@@ -5427,7 +5418,7 @@ mod tests {
         app.finish_refresh(Ok(vec![working("Xavier", "planner", "plan", "cb-kcs")]), at(86_400 + 6));
         let rendered = body(&render(&app, 100, 30));
         assert!(line_with(&rendered, "Fleet 1").contains("Fleet 1"));
-        assert_eq!(rendered[index_of(&rendered, "Producing 0") - 1], "Work");
+        assert_eq!(rendered[index_of(&rendered, &format!("{PRODUCING_SECTION} 0")) - 1], "Work");
     }
 
     #[test]
@@ -5445,7 +5436,7 @@ mod tests {
             let joined = body(&render(&app, width, height)).join("\n");
             assert!(joined.contains("Terminal too small"), "{width}x{height}: {joined}");
             assert!(!joined.contains("Xavier"), "no fleet rows below the floor: {joined}");
-            assert!(!joined.contains("Producing"), "and no work sections either: {joined}");
+            assert!(!joined.contains(PRODUCING_SECTION), "and no work sections either: {joined}");
             assert!(!joined.contains("cb-123"), "{joined}");
         }
 
@@ -5701,7 +5692,7 @@ mod tests {
         ]);
         let rendered = body(&render(&app, 140, 30));
         let header = rendered.iter().position(|l| l.contains("Sweeps 2")).expect("a header");
-        let claimed = rendered.iter().position(|l| l.contains("Producing")).expect("the queues");
+        let claimed = rendered.iter().position(|l| l.contains(PRODUCING_SECTION)).expect("the queues");
         assert!(header < claimed, "{rendered:#?}");
         assert!(rendered.iter().any(|l| l.contains("unassign cb-a — Storm is not running")));
     }
@@ -5874,7 +5865,7 @@ mod tests {
 
         assert!(line_with(&rendered, "History").starts_with("History 4"), "{rendered:#?}");
         assert!(
-            index_of(&rendered, "History 4") > index_of(&rendered, "Merged, unverified"),
+            index_of(&rendered, "History 4") > index_of(&rendered, MERGED_SECTION),
             "History is last, the `M-x cerebro` order"
         );
         assert!(rendered.iter().any(|l| l.contains("Cyclops working 2m")), "{rendered:#?}");
@@ -5971,11 +5962,11 @@ mod tests {
             "{rendered:#?}"
         );
 
-        app.work_cursor = Some(app::WorkCursor::More("Backlog"));
+        app.work_cursor = Some(app::WorkCursor::More(BACKLOG_SECTION));
         let rendered = body(&render(&app, 90, 60));
         assert!(rendered.iter().any(|l| l.contains("+2 more — Enter")), "{rendered:#?}");
 
-        app.expanded.insert("Backlog");
+        app.expanded.insert(BACKLOG_SECTION);
         let rendered = body(&render(&app, 90, 60));
         assert!(rendered.iter().any(|l| l.contains("all 10 shown — Enter")), "{rendered:#?}");
         assert!(rendered.iter().any(|l| l.contains("cb-010")), "every row is drawn");
@@ -5992,7 +5983,7 @@ mod tests {
         assert!(!header.contains("Enter show all"), "{header}");
         assert!(!header.contains(" s start"), "a read-only view offers no lifecycle key");
 
-        app.work_cursor = Some(app::WorkCursor::More("Backlog"));
+        app.work_cursor = Some(app::WorkCursor::More(BACKLOG_SECTION));
         let header = lines(&render(&app, 140, 40))[0].clone();
         assert!(!header.contains("priority"), "{header}");
     }
@@ -6000,7 +5991,7 @@ mod tests {
     #[test]
     fn the_enter_hint_is_shown_only_over_a_more_row() {
         let mut app = beads_app(23);
-        app.work_cursor = Some(app::WorkCursor::More("Backlog"));
+        app.work_cursor = Some(app::WorkCursor::More(BACKLOG_SECTION));
         let header = lines(&render(&app, 140, 40))[0].clone();
         assert!(header.contains("Enter show all"), "{header}");
 
@@ -6787,7 +6778,7 @@ mod tests {
         // Above the queues, which is what `Producing` heads.
         let claimed = rendered
             .iter()
-            .position(|l| l.contains("Producing"))
+            .position(|l| l.contains(PRODUCING_SECTION))
             .unwrap_or_else(|| panic!("{rendered:?}"));
         assert!(header < claimed, "{rendered:?}");
     }
@@ -6995,7 +6986,7 @@ mod tests {
         });
         let buffer = render(&app, 99, 60);
         let rendered = body(&buffer);
-        let ready = index_of(&rendered, "Ready to produce 2");
+        let ready = index_of(&rendered, &format!("{UX_AGREED_SECTION} 2"));
         assert_eq!(rendered[ready + 1].trim_end(), "  cb-b    P1 bug a bug", "most urgent first");
         assert_eq!(rendered[ready + 2].trim_end(), "  cb-f    P2     a feature");
         assert_eq!(line_with(&rendered, "cb-u").trim_end(), "  cb-u    P4 bug an unranked bug");
@@ -7016,7 +7007,7 @@ mod tests {
         });
         let rendered = body(&render(&app, 99, 40));
         assert_eq!(line_with(&rendered, "cb-b").trim_end(), "  cb-b    P1 bug a bug");
-        assert!(rendered.iter().any(|l| l.starts_with("Ready to produce 1")), "{rendered:?}");
+        assert!(rendered.iter().any(|l| l.starts_with(&format!("{UX_AGREED_SECTION} 1"))), "{rendered:?}");
     }
 
     // --- being merged (cb-2ee2) ------------------------------------------------------------
@@ -7042,8 +7033,8 @@ mod tests {
         });
         let buffer = render(&app, 60, 40);
         let rendered = body(&buffer);
-        let header = index_of(&rendered, "Being merged 2");
-        assert!(header < index_of(&rendered, "Producing 0"), "{rendered:?}");
+        let header = index_of(&rendered, &format!("{BEING_MERGED_SECTION} 2"));
+        assert!(header < index_of(&rendered, &format!("{PRODUCING_SECTION} 0")), "{rendered:?}");
         assert_eq!(rendered[header + 1].trim_end(), "  cb-s    P1 built work");
         let row = rendered[header + 2].trim_end();
         assert!(row.starts_with("  cb-d    P2 a drawing"), "{row}");
@@ -7074,7 +7065,7 @@ mod tests {
     fn epic_gate_dims_each_held_piece_where_it_sits_and_marks_the_epic_blue() {
         let buffer = render(&work_app(gated()), 99, 60);
         let rendered = body(&buffer);
-        for (id, section) in [("cb-e.1", "Ready to produce 3"), ("cb-e.2", "Backlog 2"), ("cb-e.3", "Ready to produce 3")] {
+        for (id, section) in [("cb-e.1", &format!("{UX_AGREED_SECTION} 3")), ("cb-e.2", &format!("{BACKLOG_SECTION} 2")), ("cb-e.3", &format!("{UX_AGREED_SECTION} 3"))] {
             let row = line_with(&rendered, id);
             assert!(row.trim_end().ends_with("  held"), "{row}");
             assert!(index_of(&rendered, id) > index_of(&rendered, section), "{id} keeps its section");

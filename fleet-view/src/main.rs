@@ -2262,6 +2262,14 @@ fn route_key(
         app.quit_refusal = None;
         return AppAction::None;
     }
+    if app.quit_question.take().is_some() {
+        app.clear_notice();
+        if key.code == KeyCode::Char('y') && key.modifiers.is_empty() {
+            app.quit = true;
+            return AppAction::Quit;
+        }
+        return AppAction::None;
+    }
     if let Some(prompt) = app.confirm.take() {
         app.notice = None;
         let confirmed = key.code == KeyCode::Char('y') && key.modifiers.is_empty();
@@ -2431,6 +2439,15 @@ fn route_key(
         if !live.is_empty() {
             app.refuse_quit(live);
             return AppAction::None;
+        }
+        // Quitting a supervising view stops `scripts/ship` sweeping, so what it holds stops
+        // merging until a view supervises again (cb-cgpy).
+        if app.supervision.may_supervise() {
+            let waiting = app.beads_with_ship();
+            if !waiting.is_empty() {
+                app.ask_quit(waiting);
+                return AppAction::None;
+            }
         }
     }
     action
@@ -5525,6 +5542,110 @@ mod main_tests {
             assert!(!app.quit, "{key:?} is refused too");
             assert!(app.quit_refusal.is_some(), "{key:?}");
         }
+    }
+
+    // ---- cb-cgpy: quitting while beads are with ship --------------------------------------
+
+    fn with_ship(mode: SupervisionMode) -> App {
+        let mut app = lifecycle_app(mode, vec![fleet_row("Cyclops", AgentKind::Implementer, RowState::Dead)]);
+        let held = |id: &str, title: &str, ship_at: i64| cerebro_tui::model::Bead {
+            id: id.into(),
+            title: title.into(),
+            status: "in_progress".into(),
+            issue_type: "task".into(),
+            labels: vec![],
+            priority: Some(2),
+            updated_at: None,
+            assignee: Some("ship".into()),
+            metadata: serde_json::json!({ "ship_at": ship_at }),
+            external_ref: None,
+        };
+        app.finish_work_refresh(
+            Ok(cerebro_tui::model::WorkBuckets {
+                claimed: vec![held("cb-two", "Second", 20), held("cb-one", "First", 10)],
+                ..Default::default()
+            }),
+            Utc::now(),
+        );
+        app
+    }
+
+    fn chord(code: crossterm::event::KeyCode, modifiers: crossterm::event::KeyModifiers) -> crossterm::event::KeyEvent {
+        crossterm::event::KeyEvent::new(code, modifiers)
+    }
+
+    #[test]
+    fn every_quit_key_asks_first_while_beads_are_with_ship_and_y_quits() {
+        use crossterm::event::{KeyCode, KeyModifiers};
+        let dir = tempfile::tempdir().unwrap();
+        let paths = scratch(dir.path(), "sleep 5");
+        for quit in [ch('q'), chord(KeyCode::Esc, KeyModifiers::NONE), chord(KeyCode::Char('c'), KeyModifiers::CONTROL)] {
+            let mut app = with_ship(SupervisionMode::Supervising);
+            let mut host = SessionHost::default();
+            drive(&mut app, &mut host, &paths, vec![quit]);
+            assert!(!app.quit, "{quit:?} asks rather than quits");
+            assert_eq!(
+                app.quit_question,
+                Some(vec![
+                    ("cb-one".to_string(), "First".to_string()),
+                    ("cb-two".to_string(), "Second".to_string()),
+                ]),
+                "in the order they were handed over"
+            );
+            drive(&mut app, &mut host, &paths, vec![ch('y')]);
+            assert!(app.quit, "y quits anyway");
+        }
+    }
+
+    #[test]
+    fn any_other_key_returns_from_the_quit_question_and_does_nothing_else() {
+        use crossterm::event::{KeyCode, KeyModifiers};
+        let dir = tempfile::tempdir().unwrap();
+        let paths = scratch(dir.path(), "sleep 5");
+        for other in [ch('k'), ch('n'), chord(KeyCode::Char('Y'), KeyModifiers::SHIFT), ch('q')] {
+            let mut app = with_ship(SupervisionMode::Supervising);
+            let mut host = SessionHost::default();
+            drive(&mut app, &mut host, &paths, vec![ch('q'), other]);
+            assert!(!app.quit, "{other:?} returns");
+            assert_eq!(app.quit_question, None, "{other:?}");
+            assert_eq!(app.confirm, None, "{other:?} did not also act");
+        }
+    }
+
+    #[test]
+    fn a_read_only_view_or_an_empty_ship_quits_as_today() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = scratch(dir.path(), "sleep 5");
+        let read_only = SupervisionMode::ReadOnly(cerebro_tui::supervisor::ReadOnlyReason::OwnedBy);
+        let mut app = with_ship(read_only);
+        drive(&mut app, &mut SessionHost::default(), &paths, vec![ch('q')]);
+        assert!(app.quit, "a view that is not supervising quits");
+        assert_eq!(app.quit_question, None);
+
+        let mut app = lifecycle_app(
+            SupervisionMode::Supervising,
+            vec![fleet_row("Cyclops", AgentKind::Implementer, RowState::Dead)],
+        );
+        drive(&mut app, &mut SessionHost::default(), &paths, vec![ch('q')]);
+        assert!(app.quit, "nothing with ship: quit as today");
+    }
+
+    #[test]
+    fn a_live_agent_is_refused_first_and_the_question_comes_after() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = scratch(dir.path(), "sleep 5");
+        let mut app = with_ship(SupervisionMode::Supervising);
+        let mut host = SessionHost::default();
+        host.insert("Cyclops", forever());
+        drive(&mut app, &mut host, &paths, vec![ch('q')]);
+        assert!(app.quit_refusal.is_some(), "the refusal shows, unchanged");
+        assert_eq!(app.quit_question, None);
+        drive(&mut app, &mut host, &paths, vec![ch('x')]);
+
+        let mut empty = SessionHost::default();
+        drive(&mut app, &mut empty, &paths, vec![ch('q')]);
+        assert!(!app.quit);
+        assert!(app.quit_question.is_some(), "once no agent is live, the question");
     }
 
     /// A child that stays up for the length of a case. `/bin/sh` and nothing else: a case that

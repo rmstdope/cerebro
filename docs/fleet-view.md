@@ -288,7 +288,9 @@ refuses in gold (`Rogue has no session`) and leaves the focus where it was, so w
 with `↓` never throws the navigator into an empty pane; nothing selected is silent. It moves focus
 and nothing else, so it is **outside the supervision lease** exactly as `x` and the priority keys
 are, and it behaves identically on a read-only view. `g` refreshes both readers regardless of focus,
-`q`/`Esc`/`Ctrl-C` quits. A pane whose content outgrows its inner height reserves its last row for a dim
+`q`/`Esc`/`Ctrl-C` quits — refused over a live session, and, on a supervising view with beads
+with ship (cb-cgpy), asked first on a full-screen gold question naming them, since quitting stops
+their merging until a view supervises again: `y` quits, any other key returns. A pane whose content outgrows its inner height reserves its last row for a dim
 `Rows n–m of total` cue.
 
 Since cb-bch.1 those dividers move from the keyboard: `Shift-←`/`Shift-→` widen and narrow the left

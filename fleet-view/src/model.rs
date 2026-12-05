@@ -1109,6 +1109,36 @@ pub fn is_being_merged(bead: &Bead) -> bool {
         || is_drawing_in_flight(bead)
 }
 
+/// The beads `scripts/ship` holds (`is_being_merged`), in the order they were handed over: by
+/// `metadata.ship_at` (unix seconds, a number or a string), one without it last, then by id. The
+/// beads a quit stops merging (cb-cgpy).
+pub fn beads_with_ship(buckets: &WorkBuckets) -> Vec<&Bead> {
+    let ship_at = |bead: &Bead| -> Option<i64> {
+        match bead.metadata.get("ship_at")? {
+            serde_json::Value::Number(n) => n.as_i64(),
+            serde_json::Value::String(s) => s.trim().parse().ok(),
+            _ => None,
+        }
+    };
+    let mut beads: Vec<&Bead> = [
+        &buckets.claimed,
+        &buckets.planned,
+        &buckets.being_planned,
+        &buckets.ux_agreed,
+        &buckets.unplanned,
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|bead| is_being_merged(bead))
+    .collect();
+    beads.sort_by(|a, b| {
+        let key = |bead: &Bead| (ship_at(bead).is_none(), ship_at(bead));
+        key(a).cmp(&key(b)).then_with(|| a.id.cmp(&b.id))
+    });
+    beads.dedup_by(|a, b| a.id == b.id);
+    beads
+}
+
 /// Whether BEAD is ranked: P0-P3. P4, or no priority, is the navigator's still (beads-workflow).
 pub fn is_ranked(priority: Option<u8>) -> bool {
     priority.is_some_and(|p| p < 4)
@@ -2030,6 +2060,32 @@ mod tests {
         assert!(!is_drawing_in_flight(&merging), "built work carries no drawing mark");
         assert!(!is_being_merged(&parked), "a parked drawing is the navigator's");
         assert!(!is_being_merged(&agreed));
+    }
+
+    /// cb-cgpy: the beads a quit would stop merging, in the order ship was handed them.
+    #[test]
+    fn beads_with_ship_are_ship_held_in_hand_over_order() {
+        let at = |bead: Bead, ship_at: serde_json::Value| Bead {
+            metadata: serde_json::json!({ "ship_at": ship_at }),
+            ..bead
+        };
+        let late = at(Bean::assigned(bead("cb-late", "in_progress", "task", &[]), "ship"), 300.into());
+        let early = at(Bean::assigned(bead("cb-early", "in_progress", "task", &[]), "ship"), "100".into());
+        let drawing = at(
+            Bean::assigned(bead("cb-draw", "open", "task", &["mockup:shipping"]), "ship"),
+            200.into(),
+        );
+        let unstamped = Bean::assigned(bead("cb-none", "in_progress", "task", &[]), "ship");
+        let building = Bean::assigned(bead("cb-build", "in_progress", "task", &[]), "Cyclops");
+        let buckets = WorkBuckets {
+            claimed: vec![unstamped, late, building],
+            planned: vec![early],
+            unplanned: vec![drawing],
+            ..WorkBuckets::default()
+        };
+        let ids: Vec<&str> = beads_with_ship(&buckets).iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, ["cb-early", "cb-draw", "cb-late", "cb-none"]);
+        assert!(beads_with_ship(&WorkBuckets::default()).is_empty());
     }
 
     /// cb-10d.2.2: the fleet view hands a planning session its bead by assignee, so an assignee

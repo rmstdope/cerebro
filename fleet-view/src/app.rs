@@ -1181,7 +1181,7 @@ pub fn bead_title(bead: &Bead) -> String {
 /// `.wrap` and must not start (`src/ui.rs`): it renders the viewport slice, not the document,
 /// which is what makes a ten-thousand-line transcript free to draw - and what would make the
 /// `Rows n–m of total` cue count lines that were never drawn.
-fn wrap_cells(text: &str, width: usize) -> Vec<String> {
+pub(crate) fn wrap_cells(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     if text.is_empty() {
         return vec![String::new()];
@@ -2119,6 +2119,10 @@ pub struct App {
     /// The live agents that refused a quit, in fleet order. While this is `Some`, the whole screen
     /// is the refusal pane and ANY key clears it and does nothing else (Q8).
     pub quit_refusal: Option<Vec<String>>,
+    /// The beads with ship when a quit was asked for, as (id, title) in hand-over order (cb-cgpy).
+    /// While this is `Some`, the whole screen is the question: `y` quits, any other key clears it
+    /// and does nothing else.
+    pub quit_question: Option<Vec<(String, String)>>,
     pub quit: bool,
     /// The Fleet pane's viewport height from the last frame that was actually drawn.
     ///
@@ -2313,6 +2317,7 @@ impl App {
             supervision,
             confirm: None,
             quit_refusal: None,
+            quit_question: None,
             quit: false,
             fleet_viewport: 0,
             last_fleet_request: None,
@@ -2354,6 +2359,28 @@ impl App {
     pub fn refuse_quit(&mut self, live: Vec<String>) {
         self.quit = false;
         self.quit_refusal = Some(live);
+    }
+
+    /// Ask before a quit that would stop BEADS merging: show the question, and undo the `quit`
+    /// flag `on_key` set.
+    pub fn ask_quit(&mut self, beads: Vec<(String, String)>) {
+        self.quit = false;
+        self.quit_question = Some(beads);
+    }
+
+    /// The beads with ship on the Work pane's last snapshot, fresh or stale, as (id, title) in
+    /// hand-over order; none when the board was never read.
+    pub fn beads_with_ship(&self) -> Vec<(String, String)> {
+        self.work
+            .content
+            .value()
+            .map(|buckets| {
+                model::beads_with_ship(buckets)
+                    .into_iter()
+                    .map(|bead| (bead.id.clone(), bead.title.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Replace the standby conditions. One call per loop iteration, beside `set_exits`.
@@ -2556,7 +2583,7 @@ impl App {
         }
         // A modal owns the screen: a prompt consumes every key by construction, and a stray click
         // must not act behind one or clear its gold text.
-        if self.quit_refusal.is_some() || self.confirm.is_some() {
+        if self.quit_refusal.is_some() || self.quit_question.is_some() || self.confirm.is_some() {
             return AppAction::None;
         }
         if self.copy_mode

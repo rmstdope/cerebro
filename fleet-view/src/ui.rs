@@ -272,6 +272,7 @@ pub fn copy_snapshot_for_event(
         || event.kind != MouseEventKind::Down(MouseButton::Left)
         || !event.modifiers.is_empty()
         || app.quit_refusal.is_some()
+        || app.quit_question.is_some()
         || app.confirm.is_some()
         || too_small(area)
     {
@@ -578,6 +579,57 @@ fn pane_geometry(outer: Rect, total_lines: usize) -> (usize, bool) {
     }
 }
 
+/// The quit question's pane title: `3 beads waiting to merge`, singular for one.
+fn quit_question_title(count: usize) -> String {
+    if count == 1 {
+        "1 bead waiting to merge".to_string()
+    } else {
+        format!("{count} beads waiting to merge")
+    }
+}
+
+/// The quit question's body for BEADS (id, title), fitted to WIDTH x HEIGHT cells: the gold
+/// sentence and the closing line wrap, a title is cut with `…` but never its id, and the list is
+/// cut to what fits with `… and N more` so the `y` line and the closing line always show.
+fn quit_question_lines(beads: &[(String, String)], width: usize, height: usize) -> Vec<Line<'static>> {
+    let sentence = if beads.len() == 1 {
+        "Quitting stops this merging until a view supervises again:"
+    } else {
+        "Quitting stops these merging until a view supervises again:"
+    };
+    let gold: Vec<Line<'static>> = crate::app::wrap_cells(sentence, width)
+        .into_iter()
+        .map(|line| Line::from(Span::styled(line, Style::default().fg(GOLD))))
+        .collect();
+    let closing: Vec<Line<'static>> =
+        crate::app::wrap_cells("Nothing was stopped. Any other key returns.", width)
+            .into_iter()
+            .map(|line| Line::from(Span::styled(line, dim())))
+            .collect();
+    // The gold sentence, a blank, the list, a blank, the `y` line, a blank, the closing line.
+    let room = height.saturating_sub(gold.len() + 4 + closing.len());
+    let shown = if beads.len() <= room { beads.len() } else { room.saturating_sub(1) };
+    let mut lines = gold;
+    lines.push(Line::from(""));
+    for (id, title) in &beads[..shown] {
+        let left = width.saturating_sub(4 + id.width());
+        lines.push(Line::from(vec![
+            Span::raw("  "),
+            Span::styled(id.clone(), Style::default().fg(Color::Cyan)),
+            Span::raw("  "),
+            Span::raw(truncate_cells(title, left)),
+        ]));
+    }
+    if shown < beads.len() {
+        lines.push(Line::from(Span::styled(format!("… and {} more", beads.len() - shown), dim())));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from("  y  quit anyway"));
+    lines.push(Line::from(""));
+    lines.extend(closing);
+    lines
+}
+
 /// Render APP at NOW into FRAME.
 pub fn draw(frame: &mut Frame<'_>, app: &App, now: DateTime<Utc>) {
     let area = frame.area();
@@ -600,6 +652,26 @@ pub fn draw(frame: &mut Frame<'_>, app: &App, now: DateTime<Utc>) {
                 Style::default().fg(RED).add_modifier(Modifier::BOLD),
             )),
             &lifecycle::quit_refusal_lines(live),
+            RED,
+        );
+        return;
+    }
+    // The quit question (cb-cgpy) in the refusal's place and shape, in gold: quitting would stop
+    // what ship holds from merging.
+    if let Some(beads) = &app.quit_question {
+        let header = Rect { height: 1, ..area };
+        let body = Rect { y: area.y + 1, height: area.height - 1, ..area };
+        frame.render_widget(Paragraph::new(header_line(app, header.width)), header);
+        let inner = Block::default().borders(Borders::ALL).inner(body);
+        render_alert_pane(
+            frame,
+            body,
+            Line::from(Span::styled(
+                quit_question_title(beads.len()),
+                Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
+            )),
+            &quit_question_lines(beads, inner.width as usize, inner.height as usize),
+            GOLD,
         );
         return;
     }
@@ -712,8 +784,9 @@ fn render_alert_pane(
     outer: Rect,
     title: Line<'static>,
     lines: &[Line<'static>],
+    border: Color,
 ) {
-    render_bordered_pane(frame, outer, title, false, Some(RED), lines, 0, None);
+    render_bordered_pane(frame, outer, title, false, Some(border), lines, 0, None);
 }
 
 /// One widget: its border (focus only), its title (status colour, bold only while focused), its
@@ -1071,6 +1144,14 @@ fn fit_hints(clauses: &[HintClause], used: usize, width: usize) -> String {
 /// `no_screen_loses_a_required_hint_tier_at_its_own_width` is what says whether the row you added
 /// fits, naming the clause and the overspend if it does not.
 fn hint_clauses(app: &App) -> Vec<HintClause> {
+    // The question owns the keyboard, so its two answers are the only keys worth naming.
+    if app.quit_question.is_some() {
+        return vec![HintClause {
+            text: "y quit anyway · any other key returns",
+            // Not `Kept`: on a narrow screen it goes whole rather than being cut, as drawn.
+            rank: HintRank::Cursor,
+        }];
+    }
     let mut clauses = vec![
         HintClause { text: "Tab/F1-F3 pane", rank: HintRank::Movement },
         HintClause { text: "↑/↓/PgUp/PgDn move", rank: HintRank::Movement },
@@ -1180,6 +1261,8 @@ fn header_state_spans(app: &App) -> Vec<Span<'static>> {
     // are up, and what the keyboard is doing outranks how fresh a pane is.
     if app.quit_refusal.is_some() {
         spans.push(Span::styled(" | quit refused", Style::default().fg(RED)));
+    } else if app.quit_question.is_some() {
+        spans.push(Span::styled(" | quit?", Style::default().fg(GOLD)));
     } else if let Some(prompt) = &app.confirm {
         // WHICHEVER prompt is up, through the enum's own `text` - never one variant by name.
         // `Prompt::Kill` was matched here by name until cb-kcs.5.1, so cb-kcs.4.1's disarm
@@ -3738,6 +3821,89 @@ mod tests {
             rendered.iter().any(|line| line.contains("Cerebro is supervising Cyclops.")),
             "{rendered:?}"
         );
+    }
+
+    fn waiting(count: usize) -> Vec<(String, String)> {
+        let titles = [
+            "Show each bead's age in the queue",
+            "Wrap long notices in the header",
+            "Keep the scroll across a refresh",
+        ];
+        (0..count)
+            .map(|n| (format!("cb-w{n:02}"), titles[n % titles.len()].to_string()))
+            .collect()
+    }
+
+    /// cb-cgpy: the quit question takes the refusal's place and shape, in gold.
+    #[test]
+    fn the_quit_question_takes_the_whole_screen_in_gold() {
+        let mut app = supervising();
+        app.ask_quit(waiting(3));
+        let buffer = render(&app, 200, 20);
+        let rendered = lines(&buffer);
+        assert!(rendered[0].contains("| quit?"), "{:?}", rendered[0]);
+        assert_eq!(style_where(&buffer, "quit?").fg, Some(GOLD));
+        assert!(rendered[0].contains("y quit anyway · any other key returns"), "{:?}", rendered[0]);
+        assert!(!rendered[0].contains("g refresh"), "{:?}", rendered[0]);
+        let has = |needle: &str| rendered.iter().any(|line| line.contains(needle));
+        assert!(has("3 beads waiting to merge"), "{rendered:?}");
+        assert_eq!(style_where(&buffer, "3 beads waiting").fg, Some(GOLD));
+        assert!(has("Quitting stops these merging until a view supervises again:"), "{rendered:?}");
+        assert_eq!(style_where(&buffer, "Quitting stops").fg, Some(GOLD));
+        assert!(has("  cb-w00  Show each bead's age in the queue"), "{rendered:?}");
+        assert!(has("  cb-w02  Keep the scroll across a refresh"), "{rendered:?}");
+        assert!(index_of(&rendered, "cb-w00") < index_of(&rendered, "cb-w01"));
+        assert_eq!(style_where(&buffer, "cb-w01").fg, Some(Color::Cyan));
+        assert!(has("  y  quit anyway"), "{rendered:?}");
+        assert!(has("Nothing was stopped. Any other key returns."), "{rendered:?}");
+        for pane in ["Fleet", "Work", "Session"] {
+            assert!(!has(pane), "no {pane} pane behind the question: {rendered:?}");
+        }
+    }
+
+    #[test]
+    fn one_bead_with_ship_is_asked_about_in_the_singular() {
+        let mut app = supervising();
+        app.ask_quit(waiting(1));
+        let rendered = lines(&render(&app, 200, 20));
+        let has = |needle: &str| rendered.iter().any(|line| line.contains(needle));
+        assert!(has("1 bead waiting to merge"), "{rendered:?}");
+        assert!(has("Quitting stops this merging until a view supervises again:"), "{rendered:?}");
+    }
+
+    /// More than fit: the list is cut and counted, the `y` and closing lines always show.
+    #[test]
+    fn a_list_longer_than_the_screen_is_cut_and_counted() {
+        let mut app = supervising();
+        app.ask_quit(waiting(9));
+        let rendered = lines(&render(&app, 100, 14));
+        let has = |needle: &str| rendered.iter().any(|line| line.contains(needle));
+        assert!(has("9 beads waiting to merge"), "{rendered:?}");
+        let shown = rendered.iter().filter(|line| line.contains("  cb-w")).count();
+        assert!(shown >= 1 && shown < 9, "{rendered:?}");
+        assert!(has(&format!("… and {} more", 9 - shown)), "{rendered:?}");
+        assert!(has("  y  quit anyway"), "{rendered:?}");
+        assert!(has("Nothing was stopped. Any other key returns."), "{rendered:?}");
+        assert!(!has("Rows "), "nothing scrolls: {rendered:?}");
+    }
+
+    /// Long titles, narrow window: the title is cut, never the id; the sentences wrap.
+    #[test]
+    fn a_narrow_window_cuts_titles_and_wraps_the_sentences() {
+        let mut app = supervising();
+        app.ask_quit(waiting(2));
+        let rendered = lines(&render(&app, 40, 16));
+        let has = |needle: &str| rendered.iter().any(|line| line.contains(needle));
+        assert!(has("  cb-w00  Show each bead's age"), "{rendered:?}");
+        let row = &rendered[index_of(&rendered, "cb-w00")];
+        assert!(row.contains('…'), "the title is cut: {row:?}");
+        assert!(has("Quitting stops these merging"), "{rendered:?}");
+        assert!(has("supervises again:"), "the gold sentence wraps: {rendered:?}");
+        assert!(has("Nothing was stopped."), "{rendered:?}");
+        assert!(has("returns."), "the closing line wraps: {rendered:?}");
+        assert!(has("  y  quit anyway"), "{rendered:?}");
+        assert!(rendered[0].contains("quit?"), "{:?}", rendered[0]);
+        assert!(!rendered[0].contains("y quit"), "the hint goes whole, never cut: {:?}", rendered[0]);
     }
 
     #[test]

@@ -156,6 +156,5 @@ TST-2  A pull request or a single-commit push to main that changes only docs/, R
 DRW-1  A designer opens each UX drawing as one tabbed page per question, by its file link on
        the desktop and by a private link on a phone.
        Proven by: tests/ux-sheet.sh, tests/ux-sheet-render
-DRW-2  Once a bead's detailed drawings are agreed, the designer can try one interactive
-       prototype that joins them end to end; it is kept beside the drawings.
-       Proven by: nothing yet
+DRW-2  A prototype agreed with the designer is kept beside the drawings on delivery.
+       Proven by: tests/drawing-prototype.sh

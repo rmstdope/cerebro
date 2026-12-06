@@ -294,10 +294,10 @@ pass "a session waiting for an answer is in neither .running nor the report"
 
 # --- disarmed or given up on --------------------------------------------------------------------
 tmp="$(new_fixture)"
-roster_conf "$tmp" "Xavier planner"
+roster_conf "$tmp" "Xavier ux"
 {
-  dec "$(ago 30)" give-up Xavier '{"role":"planner","failed_starts":5}'
-  dec "$(ago 20)" retire Xavier  '{"role":"planner","state":"waiting","bead":null,"stop_flag":"set"}'
+  dec "$(ago 30)" give-up Xavier '{"role":"ux","failed_starts":5}'
+  dec "$(ago 20)" retire Xavier  '{"role":"ux","state":"waiting","bead":null,"stop_flag":"set"}'
   dec "$(ago 10)" disarm-all ""  '{"mode":"kill","reason":"navigator asked","agents":["Xavier","Beast"]}'
 } > "$tmp/.cerebro/state/decisions.jsonl"
 
@@ -311,18 +311,18 @@ out="$(run "$tmp" --json)"
 pass "give-up, retire and disarm-all each render their own detail"
 
 tmp="$(new_fixture)"
-roster_conf "$tmp" "Xavier planner"
-dec "$(ago 30)" give-up Xavier '{"role":"planner"}' > "$tmp/.cerebro/state/decisions.jsonl"
+roster_conf "$tmp" "Xavier ux"
+dec "$(ago 30)" give-up Xavier '{"role":"ux"}' > "$tmp/.cerebro/state/decisions.jsonl"
 out="$(run "$tmp" --json)"
 [ "$(jq -r '.disarmed[0].detail' <<<"$out")" = "? starts produced no pass" ] \
   || fail "a missing field did not render as ?: $(jq -r '.disarmed[0].detail' <<<"$out")"
 pass "a missing field renders as ? rather than as nothing"
 
 tmp="$(new_fixture)"
-roster_conf "$tmp" "Xavier planner"
+roster_conf "$tmp" "Xavier ux"
 {
-  dec "$(ago 30)" disarm Xavier '{"role":"planner","by":"kill"}'
-  dec "$(ago 20)" disarm Beast  '{"role":"planner","by":"standby"}'
+  dec "$(ago 30)" disarm Xavier '{"role":"ux","by":"kill"}'
+  dec "$(ago 20)" disarm Beast  '{"role":"ux","by":"standby"}'
 } > "$tmp/.cerebro/state/decisions.jsonl"
 
 out="$(run "$tmp" --json)"
@@ -336,10 +336,10 @@ out="$(run "$tmp" --json)"
 pass "a k-disarm and a standby disarm each reach the disarmed section with their own detail"
 
 tmp="$(new_fixture)"
-roster_conf "$tmp" "Xavier planner"
+roster_conf "$tmp" "Xavier ux"
 {
-  dec "$(ago 30)" disarm Xavier '{"role":"planner"}'
-  dec "$(ago 20)" disarm Xavier '{"role":"planner","by":"handover"}'
+  dec "$(ago 30)" disarm Xavier '{"role":"ux"}'
+  dec "$(ago 20)" disarm Xavier '{"role":"ux","by":"handover"}'
 } > "$tmp/.cerebro/state/decisions.jsonl"
 
 out="$(run "$tmp" --json)"

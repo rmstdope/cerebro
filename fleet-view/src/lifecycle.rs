@@ -394,8 +394,8 @@ pub const TRIAGE_IDS_SHOWN: usize = 8;
 ///
 /// `cerebro-triage-repeat`'s default (`emacs/cerebro.el:4055`), a constant here for
 /// `END_GRACE_SECONDS`' reason: this crate has no place to declare a customisation and must not
-/// invent one. `tests/lib/triage.cases` names the number in its header, so both implementations
-/// answer one table.
+/// invent one. `tests/lib/triage.cases` names the number in its header, so the
+/// reader answers one table.
 pub const TRIAGE_REPEAT_SECONDS: i64 = 600;
 
 /// What the view types into an idle orchestrator.
@@ -515,7 +515,7 @@ impl TriageLedger {
 ///
 /// `cerebro-sweep-interval`'s default, a constant here for `END_GRACE_SECONDS`' reason: this
 /// crate has no place to declare a customisation and must not invent one.
-/// `tests/lib/sweep-tell.cases` names the number in its header, so both implementations answer
+/// `tests/lib/sweep-tell.cases` names the number in its header, so the reader answers
 /// one table.
 pub const SWEEP_INTERVAL_SECONDS: i64 = 7200;
 
@@ -1955,7 +1955,7 @@ mod tests {
         }
     }
 
-    /// Every row of `tests/lib/supervise.cases`, which `cerebro--supervise-action` answers too.
+    /// Every row of `tests/lib/supervise.cases`.
     /// A row the two answer differently is a session ended twice or never.
     #[test]
     fn the_supervision_table_is_answered_here() {
@@ -2666,7 +2666,7 @@ mod tests {
         }
     }
 
-    /// Every row of `tests/lib/triage.cases`, which `cerebro--triage-action` answers too. A row
+    /// Every row of `tests/lib/triage.cases`. A row
     /// the two answer differently is an idle Cerebro told twice or never told at all.
     #[test]
     fn the_shared_triage_table_is_answered_here() {
@@ -2718,7 +2718,7 @@ mod tests {
         }
     }
 
-    /// Every row of `tests/lib/sweep-tell.cases`, which `cerebro--sweep-action` answers too. A row
+    /// Every row of `tests/lib/sweep-tell.cases`. A row
     /// the two answer differently is a Cerebro told to sweep twice in one window, or never told.
     #[test]
     fn the_shared_sweep_table_is_answered_here() {

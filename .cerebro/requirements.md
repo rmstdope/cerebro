@@ -97,10 +97,10 @@ BRD-9  A builder's reviewed pull request is merged and its bead closed by ship a
 BRD-10 When the project declares epic_ux on, a ranked epic is agreed with a UX agent before
        anything under it is designed or built. Until then every bead under it is held, and
        the Work pane shows the waiting epic and what it holds.
-       Proven by: nothing yet
+       Proven by: tests/label-routes.sh (both queues hold and release), tests/fleet-board.sh (the Work pane)
 BRD-11 A piece of work that finds its epic wrong sends the epic back to be agreed again; the
        epic returns to the UX queue and its pieces are held until it is.
-       Proven by: nothing yet
+       Proven by: tests/label-routes.sh, tests/producer-park.sh
 BRD-12 Once the pieces of an agreed epic have merged, Psylocke judges the whole family
        against the epic's outcome with the navigator.
        Proven by: nothing yet
@@ -132,7 +132,7 @@ SES-8  The navigator can declare a cheaper reviewer-small line in agents.conf, a
        Proven by: tests/review-model.sh
 SES-9  The navigator can name in agents.conf the tool and model a builder runs on by the
        kind of bead it is handed, bug or feature.
-       Proven by: nothing yet
+       Proven by: tests/launchers.sh, tests/agents-conf.sh
 
 ## Worktrees (WKT)
 

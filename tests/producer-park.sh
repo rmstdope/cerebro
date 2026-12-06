@@ -214,8 +214,9 @@ grep -q -- "update eg-a.1 .*--append-notes ## Sent its epic back" <<<"$log" \
   || fail "the part carries no pointer to its epic: $log"
 grep -q -- "eg-a went back to the epic stage: The family's outcome" <<<"$log" \
   || fail "the pointer omits the reason: $log"
-grep -q -- "update eg-a .*--append-notes ## Sent back to the epic stage, [0-9-]*" <<<"$log" \
+grep -qE -- "update eg-a .*--append-notes ## Sent back to the epic stage, [0-9]{4}-[0-9]{2}-[0-9]{2}" <<<"$log" \
   || fail "the epic carries no dated note: $log"
+grep -q -- "update eg-a.1 --remove-label planned" <<<"$log" || fail "the part that found it was not parked: $log"
 grep -q -- "From eg-a.1 (Storm): The family's outcome" <<<"$log" || fail "the epic's note names neither part nor reason: $log"
 grep -qE -- "update eg-a (--[a-z-]+ [^ ]+ )*--add-label|update eg-a --(add|remove)-label" <<<"$log" || fail "an agreed epic was not routed back to its stage: $log"
 pass "epic: an agreed epic is routed back with a dated note naming the part, and the part is parked"
@@ -226,7 +227,7 @@ log="$(tr '\n' ' ' < "$stub/bd.log")"
 grep -q -- "From eg-a.1 (Storm): The breakdown misses a part" <<<"$log" || fail "an epic already back in its stage was not given the note: $log"
 ! grep -qE -- "update eg-a (--add-label|--remove-label)" <<<"$log" \
   || fail "an epic already back in its stage had its labels changed: $log"
-grep -q -- "update eg-a.1 .*--if-assignee Storm" <<<"$log" || fail "the part that found it was not parked: $log"
+grep -q -- "update eg-a.1 --remove-label planned" <<<"$log" || fail "the part that found it was not parked: $log"
 rm -f "$consumer/.cerebro/project.conf" "$stub/show.eg-a.json"
 pass "epic already back in its stage: the note alone, and the part parks"
 

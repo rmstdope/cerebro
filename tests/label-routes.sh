@@ -461,10 +461,6 @@ printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
 with_board "$family"
 bd_env "$scripts/producer-park" Storm eg-a.1 epic "The family's outcome leaves out the empty board" >/dev/null \
   || fail "producer-park refused to send a child's epic back"
-jq -e '.[] | select(.id == "eg-a") | (.notes // "") | startswith("## Sent back to the epic stage, ") and contains("From eg-a.1 (Storm): The family")' \
-  "$stub/board.json" >/dev/null || fail "the epic sent back carries no dated note naming the part: $(cat "$stub/board.json")"
-jq -e '.[] | select(.id == "eg-a.1") | (.notes // "") | startswith("## Sent its epic back") and contains("eg-a went back")' \
-  "$stub/board.json" >/dev/null || fail "the part that sent its epic back carries no pointer to it: $(cat "$stub/board.json")"
 got="$(offered_by eg-a)"
 [[ "$got" == "ux" ]] || fail "an epic sent back is offered by [$got], not by the UX queue alone"
 got="$(offered_by eg-a.2)"

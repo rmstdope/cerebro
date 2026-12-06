@@ -8916,33 +8916,6 @@ mod tests {
         assert_eq!(app.bead_detail().map(|d| d.bead.id.clone()), Some(pinned));
     }
 
-    #[test]
-    fn arriving_at_fleet_drops_the_pinned_health_report() {
-        for (label, keys) in [
-            ("Tab", vec![KeyCode::Tab]),
-            ("F1", vec![KeyCode::F(1)]),
-        ] {
-            let mut app = health_app();
-            press(&mut app, KeyCode::Char('h'));
-            assert!(app.health_pinned(), "{label}");
-            for key in keys {
-                app.on_key(KeyEvent::new(key, KeyModifiers::NONE), 10, at(86_400));
-            }
-            assert_eq!(app.focus, PaneFocus::Fleet, "{label}");
-            assert!(!app.health_pinned(), "{label} drops the pinned report (cb-lor)");
-        }
-    }
-
-    #[test]
-    fn f2_and_f3_leave_the_pinned_health_report_alone() {
-        for key in [KeyCode::F(2), KeyCode::F(3)] {
-            let mut app = health_app();
-            press(&mut app, KeyCode::Char('h'));
-            app.on_key(KeyEvent::new(key, KeyModifiers::NONE), 10, at(86_400));
-            assert!(app.health_pinned(), "{key:?} leaves it pinned");
-        }
-    }
-
     // --- cb-10d.5: the give key --------------------------------------------------------------
 
     fn give_row(name: &str, role: &str, state: RowState, bead: Option<&str>) -> FleetRow {

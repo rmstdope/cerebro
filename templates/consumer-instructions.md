@@ -29,7 +29,7 @@ a bead is planned in one session and implemented in another.
 
 ## Development practices
 
-*Read by planners and producers when deciding how much to build at once and how to test it.*
+*Read by UX agents and producers when deciding how much to build at once and how to test it.*
 
 - Work is delivered in small increments that stand on their own.
 - Code is written test-first.

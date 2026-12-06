@@ -19,7 +19,7 @@
 
 default      tool=claude  model=opus
 producer     tool=claude  model=sonnet
-planner      tool=claude  model=opus     effort=high
+ux           tool=claude  model=opus     effort=high
 architect    tool=claude  model=opus     effort=high
 # bead:bug   tool=claude  model=opus     effort=high
 

@@ -39,7 +39,7 @@
 #                    view names it in minutes, so under a minute reads as `0m'. Read by the
 #                    fleet view (cb-kmxs).
 #   planner_buffer_multiple
-#                  — planned beads wanted per implementer. ABSENT means 1, the rule every consumer
+#                  — planned beads wanted per producer. ABSENT means 1, the rule every consumer
 #                    had before the key existed. Read by the fleet
 #                    views (cb-3in).
 #   dependabot_merge

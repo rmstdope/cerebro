@@ -307,6 +307,12 @@ expected_rows="$(printf 'Ada\tux\tinteractive\nGrace\tux\tinteractive\nHopper\to
   || fail "consumer roster: expected the consumer's rows in file order, got: $("$roster_at")"
 pass "consumer roster: replaces the built-in table, in file order, past comments and blanks"
 
+# `--declares' asks whether the consumer's own file names a role; the built-in table never answers.
+"$roster_at" --declares producer || fail "roster --declares: a role in the consumer file should exit 0"
+st=0; "$roster_at" --declares qa || st=$?
+[[ $st -eq 1 ]] || fail "roster --declares: a role the consumer file lacks should exit 1, got $st"
+pass "roster --declares answers from the consumer's roster.conf"
+
 # It replaces rather than merges: a name from the built-in table must not survive alongside it, or
 # file order - which decides which implementer name Cerebro takes next - would be nobody's
 # decision.

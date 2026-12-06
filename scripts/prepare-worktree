@@ -175,17 +175,8 @@ prewarm_cmd="$("$script_dir/project-conf" prewarm 2>/dev/null)"
 # `project-conf install' may infer a package-manager command. A declared `install_shell' replaces
 # that inference, but not an explicitly declared `install', which remains a configuration error.
 install_is_declared=0
-conf="$consumer/.cerebro/project.conf"
-if [[ -f "$conf" && -r "$conf" ]]; then
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line%%#*}"
-    read -r key value <<<"$line"
-    if [[ "$key" == "install" && -n "$value" ]]; then
-      install_is_declared=1
-      break
-    fi
-  done < "$conf"
+if "$script_dir/project-conf" --declared install 2>/dev/null; then
+  install_is_declared=1
 fi
 
 # `install' is deliberately limited to normal whitespace tokenization. Its values are command

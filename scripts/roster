@@ -30,6 +30,8 @@
 #     roster --role <role>      the names holding that ROLE, one per line, in file order; nothing
 #     roster --policy <role>    that role's routing policy; exit 2 if unknown
 #                               (exit 0) if nobody holds it
+#     roster --declares <role>  exit 0 if the consumer's own roster.conf names that role, 1 if it does
+#                               not (or there is none); the built-in table never answers (cb-vxcn)
 #     roster --autostart        the names whose row carries `autostart', one per line, in file
 #                               order; nothing (exit 0) when no row does
 #     roster --standby          the names whose row carries `standby', one per line, in file
@@ -91,7 +93,7 @@ refuse() {
 }
 
 usage() {
-  echo "usage: roster [--built-in | --implementers | --role <role> | --policy <role> | --entry <Name> | --autostart | --standby]" >&2
+  echo "usage: roster [--built-in | --implementers | --role <role> | --declares <role> | --policy <role> | --entry <Name> | --autostart | --standby]" >&2
   exit 2
 }
 
@@ -333,6 +335,20 @@ case "${1:-}" in
       usage
     fi
     names_where role "$role"
+    ;;
+  --declares)
+    role="${2:-}"
+    [[ -n "$role" ]] || usage
+    declared=1
+    if [[ -s "$CONSUMER_ROSTER" ]]; then
+      consumer_rows="$(parse_rows "$CONSUMER_ROSTER" < "$CONSUMER_ROSTER")" || exit $?
+      while IFS=$'\t' read -r _ row_role _; do
+        if [[ "$row_role" == "$role" ]]; then
+          declared=0
+        fi
+      done <<<"$consumer_rows"
+    fi
+    exit "$declared"
     ;;
   --policy)
     role="${2:-}"

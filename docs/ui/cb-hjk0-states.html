@@ -1,0 +1,255 @@
+<!doctype html>
+<!--
+  The house frame of a detailed drawing (cb-buko; the agreed look is docs/ui/cb-buko-tabs.html and
+  cb-buko-states.html). scripts/ux-sheet fills the two marker lines below; nothing else writes here.
+  Every class starts with `ux-' and only `body' is styled by element, so what is drawn inside a tab
+  keeps the product's own look.
+-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The states — labelled rows · Everything about a work item, readable in the Session pane</title>
+<style>
+  body{margin:0;padding:1px 8px;background:#f4f4f5}
+  .ux-page{max-width:980px;margin:14px auto 30px;background:#fff;border:1px solid #e4e4e7;border-radius:10px}
+  .ux-head,.ux-tabs,.ux-intro{font-family:system-ui,-apple-system,sans-serif;line-height:normal;text-align:left;color:#18181b}
+  .ux-head{padding:14px 16px 0}
+  .ux-work{font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:.04em}
+  .ux-heading{margin:2px 0 10px;font-size:19px}
+  .ux-tabrow{position:relative}
+  .ux-tabrow::before,.ux-tabrow::after{content:"";position:absolute;top:0;bottom:1px;width:44px;pointer-events:none;opacity:0}
+  .ux-tabrow::before{left:0;background:linear-gradient(to left,rgba(255,255,255,0),#fff)}
+  .ux-tabrow::after{right:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}
+  .ux-tabrow.ux-more-left::before,.ux-tabrow.ux-more-right::after{opacity:1}
+  .ux-tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e7;padding:0 16px;overflow-x:auto}
+  .ux-tab{flex:none;border:0;border-radius:0;background:none;margin:0;font:inherit;font-size:14px;padding:8px 12px;color:#52525b;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+  .ux-tab[aria-selected="true"]{color:#18181b;border-bottom-color:#7c3aed;font-weight:600}
+  .ux-tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;font-weight:600}
+  .ux-rec{background:#ede9fe;color:#5b21b6}
+  .ux-agreed{background:#dcfce7;color:#166534}
+  .ux-panel[hidden]{display:none!important}
+  .ux-intro{padding:12px 16px 4px}
+  .ux-name{margin:0;font-size:16px}
+  .ux-cost{margin:3px 0 0;font-size:13px;color:#52525b}
+  .ux-why{margin:3px 0 0;font-size:13px;color:#5b21b6}
+  .ux-draw{padding:12px 16px 16px}
+</style></head><body>
+
+<style>
+.tv-scr{background:#1e1e1e;color:#d4d4d4;font:13px/1.45 Menlo,Monaco,monospace;padding:10px 12px;border:1px solid #444;max-width:100%;overflow-x:auto}
+.tv-scr pre{margin:0;white-space:pre}
+.tv-n{display:inline-block}
+.tv-t{color:#fff;font-weight:bold}.tv-d{color:#888}.tv-h{font-weight:bold;color:#fff}.tv-e{color:#f14c4c}
+</style>
+<div class="ux-page">
+<header class="ux-head">
+<div class="ux-work">Everything about a work item, readable in the Session pane</div>
+<h1 class="ux-heading">The states — labelled rows</h1>
+</header>
+<div class="ux-tabrow"><div class="ux-tabs" role="tablist">
+<button type="button" class="ux-tab" role="tab" data-ux-tab="1" id="ux-tab-1" aria-controls="ux-panel-1" aria-selected="true" tabindex="0">Closed</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="2" id="ux-tab-2" aria-controls="ux-panel-2" aria-selected="false" tabindex="-1">Nothing filled in</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="3" id="ux-tab-3" aria-controls="ux-panel-3" aria-selected="false" tabindex="-1">Many children</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="4" id="ux-tab-4" aria-controls="ux-panel-4" aria-selected="false" tabindex="-1">Narrow pane</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="5" id="ux-tab-5" aria-controls="ux-panel-5" aria-selected="false" tabindex="-1">Reading</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="6" id="ux-tab-6" aria-controls="ux-panel-6" aria-selected="false" tabindex="-1">Couldn&#39;t read</button>
+</div></div>
+<section class="ux-panel" role="tabpanel" id="ux-panel-1" aria-labelledby="ux-tab-1">
+<div class="ux-intro">
+<h2 class="ux-name">Closed</h2>
+<p class="ux-cost">When it closed and why, on one line. A close with no reason says so.</p>
+</div>
+<div class="ux-draw">
+<div class="tv-scr"><pre><span class="tv-t">cb-41r — P2 feature</span> <span class="tv-d">[Tab leaves]</span>
+<b>Enter on a bead in the Work pane opens it in the Session pane</b>
+
+<span class="tv-d">closed · feature · P2 · planned,verification:passed · Rogue · updated 09-03</span>
+
+<span class="tv-d">Created     2026-09-03 07:01 by Cerebro</span>
+<span class="tv-d">Started     2026-09-03 07:06</span>
+<span class="tv-d">Owner       henrik@kurelid.se</span>
+<span class="tv-d">Closed      2026-09-03 14:20 — Delivered in PR #294</span>
+
+<span class="tv-d">Parent    </span>  <span class="tv-d">none</span>
+<span class="tv-d">Blocked by</span>  <span class="tv-d">none</span>
+<span class="tv-d">Blocks    </span>  <span class="tv-d">none</span>
+<span class="tv-d">Children  </span>  cb-41r.1 closed · P4  State change: verification → pending
+            cb-41r.2 closed · P4  State change: verification → passed
+
+<span class="tv-h">Notes</span>
+…</pre></div>
+<p>With no reason: <code>Closed      2026-09-03 14:20 — no reason given</code></p>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-2" aria-labelledby="ux-tab-2" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Nothing filled in</h2>
+<p class="ux-cost">A freshly filed item. Every row and every section is still there and says it is empty.</p>
+</div>
+<div class="ux-draw">
+<div class="tv-scr"><pre><span class="tv-t">cb-q9z1 — feature</span> <span class="tv-d">[Tab leaves]</span>
+<b>Untitled idea from the inbox</b>
+
+<span class="tv-d">open · feature · updated 11:02</span>
+
+<span class="tv-d">Created     2026-12-06 11:02 by Cerebro</span>
+<span class="tv-d">Started     not started</span>
+<span class="tv-d">Owner       none</span>
+<span class="tv-d">Closed      not closed</span>
+
+<span class="tv-d">Parent    </span>  <span class="tv-d">none</span>
+<span class="tv-d">Blocked by</span>  <span class="tv-d">none</span>
+<span class="tv-d">Blocks    </span>  <span class="tv-d">none</span>
+<span class="tv-d">Children  </span>  <span class="tv-d">none</span>
+
+<span class="tv-h">Notes</span>
+<span class="tv-d">No notes.</span>
+
+<span class="tv-h">Comments</span>
+<span class="tv-d">No comments.</span>
+
+<span class="tv-h">Acceptance</span>
+<span class="tv-d">No acceptance.</span>
+
+<span class="tv-h">Description</span>
+<span class="tv-d">No description.</span>
+
+<span class="tv-h">Design</span>
+<span class="tv-d">No design.</span></pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-3" aria-labelledby="ux-tab-3" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Many children</h2>
+<p class="ux-cost">Every child is listed, one line each, nothing folded. The notes start further down, and the pane scrolls as it does today.</p>
+</div>
+<div class="ux-draw">
+<div class="tv-scr"><pre><span class="tv-t">cb-ua6d — P2 epic</span> <span class="tv-d">[Tab leaves]</span>
+<b>Producers and the bugfixer become one builder role</b>
+
+<span class="tv-d">closed · epic · P2 · verification:passed · updated 12-04</span>
+
+<span class="tv-d">Created     2026-12-03 07:58 by Henrik Kurelid</span>
+<span class="tv-d">Started     not started</span>
+<span class="tv-d">Owner       henrik@kurelid.se</span>
+<span class="tv-d">Closed      2026-12-03 11:37 — All children closed; last was cb-ua6d.4…</span>
+
+<span class="tv-d">Parent    </span>  <span class="tv-d">none</span>
+<span class="tv-d">Blocked by</span>  <span class="tv-d">none</span>
+<span class="tv-d">Blocks    </span>  <span class="tv-d">none</span>
+<span class="tv-d">Children  </span>  cb-ua6d.1 closed · P2  Producers and the bugfixer run from one…
+            cb-ua6d.2 closed · P2  One builders' queue ordered by priority
+            cb-ua6d.3 closed · P2  The fleet view starts a producer for e…
+            cb-ua6d.4 closed · P2  The retired bugfixer role is removed a…
+            cb-ua6d.5 open · P3    History written under the bugfixer ro…
+            …one line for each child, however many
+
+<span class="tv-h">Notes</span>
+…</pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-4" aria-labelledby="ux-tab-4" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Narrow pane</h2>
+<p class="ux-cost">A relation row and the Closed row stay on one line and are cut with …; notes, comments and the long texts wrap as the description does today.</p>
+</div>
+<div class="ux-draw">
+<div class="tv-scr tv-n"><pre><span class="tv-t">cb-x7q2 — P2 feature</span>
+<b>The Work pane remembers which</b>
+<b>sections were open</b>
+
+<span class="tv-d">open · feature · P2 ·</span>
+<span class="tv-d">needs-ui-decision · gh-212 ·</span>
+<span class="tv-d">updated 14:02</span>
+
+<span class="tv-d">Created     2026-12-01 09:14 b…</span>
+<span class="tv-d">Started     not started</span>
+<span class="tv-d">Owner       henrik@kurelid.se</span>
+<span class="tv-d">Closed      not closed</span>
+
+<span class="tv-d">Parent    </span>  cb-kcs   open · P2  The…
+<span class="tv-d">Blocked by</span>  cb-ab12  closed · P1 S…
+            cb-cd34  open · P3  The…
+<span class="tv-d">Blocks    </span>  <span class="tv-d">none</span>
+<span class="tv-d">Children  </span>  <span class="tv-d">none</span>
+
+<span class="tv-h">Notes</span>
+<b>## Where we got to in the UX</b>
+<b>stage</b>
+Settled: Enter folds a section,
+the fold shows a count.</pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-5" aria-labelledby="ux-tab-5" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Reading</h2>
+<p class="ux-cost">Unchanged from today: the title and the facts line show at once; everything else waits for the read.</p>
+</div>
+<div class="ux-draw">
+<div class="tv-scr"><pre><span class="tv-t">cb-x7q2 — P2 feature</span> <span class="tv-d">[Tab leaves]</span>
+<b>The Work pane remembers which sections were open</b>
+
+<span class="tv-d">open · feature · P2 · needs-ui-decision · gh-212 · updated 14:02</span>
+
+<span class="tv-d">Reading cb-x7q2…</span></pre></div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-6" aria-labelledby="ux-tab-6" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">Couldn&#39;t read</h2>
+<p class="ux-cost">Unchanged from today: nothing below the facts line is guessed.</p>
+</div>
+<div class="ux-draw">
+<div class="tv-scr"><pre><span class="tv-t">cb-x7q2 — P2 feature</span> <span class="tv-d">[Tab leaves]</span>
+<b>The Work pane remembers which sections were open</b>
+
+<span class="tv-d">open · feature · P2 · needs-ui-decision · gh-212 · updated 14:02</span>
+
+<span class="tv-e">bd show cb-x7q2 failed</span>
+<span class="tv-d">Press g to retry.</span></pre></div>
+</div>
+</section>
+</div>
+<script>
+// Tabs: one panel on screen, the left and right arrow keys move between them, nothing persists.
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.ux-tabs > .ux-tab'));
+  if (!tabs.length) return;
+  var row = tabs[0].parentNode, wrap = row.parentNode;
+  function selected(){ return tabs.findIndex(function(t){ return t.getAttribute('aria-selected') === 'true'; }); }
+  // A faded edge on whichever side has tabs out of view.
+  function fade(){
+    wrap.classList.toggle('ux-more-left', row.scrollLeft > 1);
+    wrap.classList.toggle('ux-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  }
+  // Scrolls the row alone: scrollIntoView would move the page too.
+  function reveal(tab){
+    var t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 16;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 16;
+    fade();
+  }
+  function select(i){
+    tabs.forEach(function(t, n){
+      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.tabIndex = n === i ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = n !== i;
+    });
+    reveal(tabs[i]);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener('click', function(){ select(i); }); });
+  document.addEventListener('keydown', function(e){
+    var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // A control a drawing carries (a field, a button, a slider) keeps its own arrows.
+    if (e.target.closest && e.target.closest('.ux-draw')) return;
+    e.preventDefault();
+    var focused = tabs.indexOf(document.activeElement) >= 0;
+    var i = (selected() + step + tabs.length) % tabs.length;
+    select(i);
+    if (focused) tabs[i].focus({preventScroll: true});
+  });
+  row.addEventListener('scroll', fade);
+  window.addEventListener('resize', fade);
+  window.addEventListener('load', function(){ reveal(tabs[selected()]); });
+  reveal(tabs[selected()]);
+})();
+</script></body></html>

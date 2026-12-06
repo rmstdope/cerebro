@@ -13,7 +13,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$repo_root/tests/lib/consumer.sh"
 
-consumer="$(consumer_new repo --link producer-park consumer-root)"
+consumer="$(consumer_new repo --link producer-park consumer-root project-conf candidate-label-policy.sh)"
 script="$consumer/.cerebro/cerebro/scripts/producer-park"
 stub="$work_dir/stub"
 mkdir -p "$stub"
@@ -35,7 +35,13 @@ for arg in "$@"; do
   esac
 done
 case "$sub" in
-  show) cat "$STUB_DIR/show.json" ;;
+  show)
+    id=""; seen=0
+    for arg in "$@"; do
+      if [[ $seen -eq 1 ]]; then id="$arg"; break; fi
+      [[ "$arg" == show ]] && seen=1
+    done
+    if [[ -f "$STUB_DIR/show.$id.json" ]]; then cat "$STUB_DIR/show.$id.json"; else cat "$STUB_DIR/show.json"; fi ;;
   update) exit "${BD_UPDATE_EXIT:-0}" ;;
   unclaim|dolt) exit "${BD_EXIT:-0}" ;;
 esac
@@ -172,5 +178,56 @@ out="$(BD_UPDATE_EXIT=13 run Storm cb-x ux "The mockup is ambiguous" 2>"$work_di
 ! grep -qE "unclaim|dolt push" "$stub/bd.log" \
   || fail "a lost update precondition does not release or push"
 pass "does not mutate further after losing the producer claim"
+
+# --- a child sends its epic back (cb-lsbk.4): every case the branch decides ------------------------
+
+epic_child='[{"id":"eg-a.1","status":"in_progress","assignee":"Storm","labels":["ux:agreed","planned"]}]'
+epic_show() { # <labels json> <type> <assignee>
+  reset "$epic_child"
+  printf '[{"id":"eg-a","status":"open","assignee":"%s","issue_type":"%s","labels":%s}]' "$3" "$2" "$1" > "$stub/show.eg-a.json"
+}
+rm -f "$consumer/.cerebro/project.conf"
+
+for case in 'off|epic|' 'on|task|' 'on|epic|Xavier' 'on|epic|ship'; do
+  IFS='|' read -r gate type holder <<<"$case"
+  if [[ "$gate" == on ]]; then printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"; else rm -f "$consumer/.cerebro/project.conf"; fi
+  epic_show '["ux:agreed"]' "$type" "$holder"
+  status=0
+  run Storm eg-a.1 epic "wrong" >/dev/null 2>&1 || status=$?
+  [[ $status -eq 1 ]] || fail "sent back a $type parent held by [$holder] with epic_ux $gate (status $status)"
+  ! grep -qE "update|unclaim|dolt push" "$stub/bd.log" \
+    || fail "a refused epic send-back (epic_ux $gate, parent $type held by [$holder]) wrote: $(cat "$stub/bd.log")"
+done
+epic_show '["ux:agreed"]' epic ""
+printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
+status=0
+run Storm cb-x epic "wrong" >/dev/null 2>&1 || status=$?
+[[ $status -eq 1 ]] || fail "sent back an epic for a bead with no epic above it (status $status)"
+! grep -qE "update|unclaim|dolt push" "$stub/bd.log" || fail "a bead with no epic above it wrote: $(cat "$stub/bd.log")"
+pass "epic refuses with the gate off, with no epic above the bead, or with the epic held, and writes nothing"
+
+epic_show '["ux:agreed"]' epic ""
+run Storm eg-a.1 epic "The family's outcome leaves out the empty board" >/dev/null \
+  || fail "an agreed epic is not sent back"
+log="$(tr '\n' ' ' < "$stub/bd.log")"
+grep -q -- "update eg-a.1 .*--append-notes ## Sent its epic back" <<<"$log" \
+  || fail "the part carries no pointer to its epic: $log"
+grep -q -- "eg-a went back to the epic stage: The family's outcome" <<<"$log" \
+  || fail "the pointer omits the reason: $log"
+grep -q -- "update eg-a .*--append-notes ## Sent back to the epic stage, [0-9-]*" <<<"$log" \
+  || fail "the epic carries no dated note: $log"
+grep -q -- "From eg-a.1 (Storm): The family's outcome" <<<"$log" || fail "the epic's note names neither part nor reason: $log"
+grep -qE -- "update eg-a (--[a-z-]+ [^ ]+ )*--add-label|update eg-a --(add|remove)-label" <<<"$log" || fail "an agreed epic was not routed back to its stage: $log"
+pass "epic: an agreed epic is routed back with a dated note naming the part, and the part is parked"
+
+epic_show '["plan:revise"]' epic ""
+run Storm eg-a.1 epic "The breakdown misses a part" >/dev/null || fail "an epic already back in its stage is refused"
+log="$(tr '\n' ' ' < "$stub/bd.log")"
+grep -q -- "From eg-a.1 (Storm): The breakdown misses a part" <<<"$log" || fail "an epic already back in its stage was not given the note: $log"
+! grep -qE -- "update eg-a (--add-label|--remove-label)" <<<"$log" \
+  || fail "an epic already back in its stage had its labels changed: $log"
+grep -q -- "update eg-a.1 .*--if-assignee Storm" <<<"$log" || fail "the part that found it was not parked: $log"
+rm -f "$consumer/.cerebro/project.conf" "$stub/show.eg-a.json"
+pass "epic already back in its stage: the note alone, and the part parks"
 
 suite_passed

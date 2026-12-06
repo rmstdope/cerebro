@@ -223,6 +223,9 @@ parse_rows() {
       build-design | implementer | bugfixer)
         refuse "$source line $lineno: '$role' is retired - replace it with producer"
         ;;
+      planner)
+        refuse "$source line $lineno: 'planner' is retired - replace it with ux"
+        ;;
     esac
     printf '%s\t%s\t%s\t%s\n' "$name" "$role" "$(kind_of "$role")" "$third"
   done

@@ -492,8 +492,17 @@ for retired_role in build-design implementer bugfixer; do
   grep -q "line 1" <<<"$err" \
     || fail "roster with retired $retired_role role: expected the refused line named, got: $err"
 done
+printf 'Ada  planner\n' > "$consumer_roster_file"
+set +e
+err="$("$roster_at" 2>&1 >/dev/null)"
+status=$?
+set -e
+[[ $status -eq 2 ]] || fail "roster with retired planner role: expected exit 2, got $status"
+grep -q "'planner' is retired - replace it with ux" <<<"$err" \
+  || fail "roster with retired planner role: expected migration guidance naming ux, got: $err"
 rm -f "$consumer_roster_file"
 pass "roster: retired build-design, implementer and bugfixer roles refuse with producer migration guidance (cb-ua6d.4)"
+pass "roster: retired planner role refuses with ux migration guidance (cb-hu46)"
 
 # `standby` on an implementer row arms it like any other (cb-1or.2): since cb-1or.1 the implementer
 # trigger is a real condition - a planned, unclaimed bead - so the refusal that stood here guarded

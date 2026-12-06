@@ -1,6 +1,6 @@
 # Retrospectives
 
-One file per bead, `<bead id>.md`, written by the implementer that built it — but only when
+One file per bead, `<bead id>.md`, written by the producer that built it — but only when
 something went unexpectedly. A bead that went to plan leaves no file, so everything in here is
 something that cost somebody time.
 
@@ -12,7 +12,7 @@ over. A later bead that hits the same thing writes its own file and names this o
 
     # <bead id> — retrospective
 
-    - **Implementer:** <name>
+    - **Producer:** <name>
     - **Date:** <YYYY-MM-DD>
     - **PR:** #<n>
 

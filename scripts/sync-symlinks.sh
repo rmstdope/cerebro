@@ -128,6 +128,14 @@ link_target_of() {                 # $1: the link path
   return 1
 }
 
+# Writes the link. `ln -sfn' unlinks and then links, so a second sync running at the same moment
+# (two launch preflights in one tick, cb-agbr) can lose with `File exists'. A failure that leaves the
+# link we meant to write is the other session's identical write, and is success.
+write_link() {                     # $1: the link path, $2: the target
+  ln -sfn "$2" "$1" && return 0
+  [[ -L "$1" && "$(readlink "$1")" == "$2" ]]
+}
+
 # True when writing $2 at $1 would create a link or change where one points. `ln -sfn' cannot tell
 # us afterwards, so it is asked before.
 link_would_change() {              # $1: the link path, $2: the target about to be written
@@ -207,7 +215,7 @@ sync_links() {
     link_to="$rel_source/$source_rel/$item_name"
     if link_would_change "$target" "$link_to"; then
       note_tracked_write "$rel_dest"
-      ln -sfn "$link_to" "$target"
+      write_link "$target" "$link_to"
     fi
     updated=$((updated + 1))
   done
@@ -306,7 +314,7 @@ mirror_links() {
     link_to="$prefix$item_name"
     if link_would_change "$target" "$link_to"; then
       note_tracked_write "$rel_dest"
-      ln -sfn "$link_to" "$target"
+      write_link "$target" "$link_to"
     fi
     updated=$((updated + 1))
   done

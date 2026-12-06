@@ -404,7 +404,9 @@ pass "suites run N at a time, and --jobs 1 is one at a time"
 mkdir -p "$work_dir/killed"
 printf '#!/usr/bin/env bash\nkill -9 $$\n' >"$work_dir/killed/f-killed.sh"
 
-run "$work_dir/killed"
+run --results "$work_dir/killed.tsv" "$work_dir/killed"
+[[ "$(cat "$work_dir/killed.tsv")" == "$work_dir/killed/f-killed.sh"$'\t'[1-9]* ]] \
+  || fail "a killed suite is not recorded with a non-zero status: $(cat "$work_dir/killed.tsv")"
 [[ $status -eq 1 ]] || fail "a killed suite: expected exit 1, got $status
 $both"
 grep -qF -- "FAIL $work_dir/killed/f-killed.sh (" <<<"$both" || fail "a killed suite has no 'FAIL' line
@@ -689,7 +691,9 @@ cerebro_jsonl_append "\$CEREBRO_PROTECTED_STATE_DIR/errors.jsonl" '{"x":1}' || t
 exit 0
 EOF
 
-run "$work_dir/violating"
+run --results "$work_dir/violating.tsv" "$work_dir/violating"
+grep -qxF "$(printf '(protected-writes)\t1')" "$work_dir/violating.tsv" \
+  || fail "a protected write is not in the results: $(cat "$work_dir/violating.tsv")"
 [[ $status -eq 1 ]] || fail "a violating suite: expected exit 1, got $status
 $both"
 grep -qF -- "suite-runner: these suites wrote to the fleet's live logs under $work_dir/protected" <<<"$err" \
@@ -876,6 +880,25 @@ order="$(started | tr '\n' ' ')"
   || fail "stdin reader: expected all four suites to start, got '$order'
 $both"
 pass "a suite that reads stdin cannot swallow the suites after it"
+
+# --- --only and --results (cb-h14b): a rerun of one suite, and what each suite said ---
+mkdir -p "$work_dir/rerun"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$work_dir/rerun/green.sh"
+printf '#!/usr/bin/env bash\nexit 3\n' >"$work_dir/rerun/red.sh"
+run --jobs 1 --results "$work_dir/rerun.tsv" "$work_dir/rerun"
+[[ $status -eq 1 ]] || fail "--results: expected exit 1 with a red suite, got $status
+$both"
+[[ "$(sort "$work_dir/rerun.tsv")" == "$(printf '%s\t0\n%s\t3' "$work_dir/rerun/green.sh" "$work_dir/rerun/red.sh")" ]] \
+  || fail "--results: not each suite and its status: $(cat "$work_dir/rerun.tsv")"
+run --jobs 1 --only "$work_dir/rerun/green.sh" --results "$work_dir/only.tsv" "$work_dir/rerun"
+[[ $status -eq 0 ]] || fail "--only a green suite: expected exit 0, got $status
+$both"
+[[ "$(cat "$work_dir/only.tsv")" == "$(printf '%s\t0' "$work_dir/rerun/green.sh")" ]] \
+  || fail "--only ran or recorded more than the one suite: $(cat "$work_dir/only.tsv")"
+! grep -qF "red.sh" <<<"$out" || fail "--only started a suite it was not given: $out"
+run --only "$work_dir/rerun/nope.sh" "$work_dir/rerun"
+[[ $status -eq 2 ]] || fail "--only a path that is no suite: expected exit 2, got $status"
+pass "--only reruns just the named suites and --results says what each one returned"
 
 default_runs_after="$(ls "$default_log_root" 2>/dev/null || true)"
 [[ "$default_runs_after" == "$default_runs_before" ]] || fail "a call in this suite wrote to the default log root at $default_log_root.

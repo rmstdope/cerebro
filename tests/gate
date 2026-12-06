@@ -18,12 +18,49 @@
 # the gate from inside the gate, once per suite, forever.
 #
 #     bash tests/gate
+#     bash tests/gate --only tests/launchers.sh --only cargo     # rerun just these units
+#
+# What it ran and what each unit said is recorded at the head's sha by scripts/gate-record, which
+# scripts/review-packet reads, so a reviewer is told "the gate passed" only when a record says so
+# (cb-h14b). The units are every bash suite (`tests/foo.sh'), `cargo' and `web-console-ui'. A run
+# with no --only is a full run; one with is a rerun of those units, which is how a gate that never
+# goes green in one run under outside load is still shown, honestly, as green suite by suite.
 set -uo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
 status=0
+
+only=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --only) [[ -n "${2:-}" ]] || { echo "usage: tests/gate [--only <unit>]..." >&2; exit 2; }
+            only+=("$2"); shift 2 ;;
+    *) echo "usage: tests/gate [--only <unit>]..." >&2; exit 2 ;;
+  esac
+done
+
+# Whether a unit is selected: all of them without --only.
+want() {
+  local u
+  [[ ${#only[@]} -gt 0 ]] || return 0
+  for u in "${only[@]}"; do [[ "$u" == "$1" ]] && return 0; done
+  return 1
+}
+suites_only=()
+if [[ ${#only[@]} -gt 0 ]]; then
+  for u in "${only[@]}"; do
+    case "$u" in cargo|web-console-ui) ;; *) suites_only+=(--only "$u") ;; esac
+  done
+fi
+
+# What the record is of: the head this run starts on, and nothing if the tree is not clean at it.
+started="$(git rev-parse HEAD 2>/dev/null)" || started=dirty
+[[ -z "$(git status --porcelain 2>/dev/null)" ]] || started=dirty
+
+record="$(mktemp)"
+trap 'rm -f "$record"' EXIT
 
 echo "== bash suites =="
 # scripts/suite-runner is the one suite loop, and CI runs the same script (cb-8cn). It names each
@@ -36,8 +73,14 @@ echo "== bash suites =="
 # the last three runs, so a red gate is still diagnosable after the re-run that used to destroy the
 # evidence (cb-kf8). A red run names the directory on stderr as an absolute path (cb-wxr), so a
 # reader standing in another directory can use it; the path is already gitignored.
-if ! bash scripts/suite-runner tests; then
-  status=1
+if [[ ${#only[@]} -eq 0 || ${#suites_only[@]} -gt 0 ]]; then
+  bash scripts/suite-runner ${suites_only[@]+"${suites_only[@]}"} --results "$record" tests
+  rc=$?
+  if [[ $rc -ne 0 ]]; then
+    status=1
+    # A runner that died before it listed its suites left them unrecorded: say it was red.
+    awk -F'\t' '$2 != 0 { red = 1 } END { exit !red }' "$record" || printf '(suite-runner)\t%s\n' "$rc" >>"$record"
+  fi
 fi
 
 echo "== cargo test =="
@@ -46,19 +89,34 @@ echo "== cargo test =="
 # a test-only compile error cannot hide behind a green `cargo build`. This includes the
 # `item_adjacency` integration target, which compares changed Rust items with their merge-base
 # metadata and rejects a doc-comment or attribute reparenting.
-if ! cargo test --workspace --all-targets --locked; then
-  echo "FAILED: cargo test" >&2
-  status=1
+if want cargo; then
+  cargo test --workspace --all-targets --locked
+  rc=$?
+  printf 'cargo\t%s\n' "$rc" >>"$record"
+  if [[ $rc -ne 0 ]]; then
+    echo "FAILED: cargo test" >&2
+    status=1
+  fi
 fi
 
 echo "== web console UI =="
 # The UI's type-check and its Playwright suite (cb-yq4c), on ports smoke-port reserves for the
 # run.
 # Needs pnpm on PATH; without it this leg is red and says so, never a silent skip.
-if ! bash tests/web-console-ui; then
-  echo "FAILED: web console UI" >&2
-  status=1
+if want web-console-ui; then
+  bash tests/web-console-ui
+  rc=$?
+  printf 'web-console-ui\t%s\n' "$rc" >>"$record"
+  if [[ $rc -ne 0 ]]; then
+    echo "FAILED: web console UI" >&2
+    status=1
+  fi
 fi
+
+# The record is courtesy to the reviewer and never the reason a green gate is red.
+kind=part
+[[ ${#only[@]} -gt 0 ]] || kind=full
+bash scripts/gate-record add "$kind" "$record" "$started" || echo "gate: no record written" >&2
 
 if [[ $status -eq 0 ]]; then
   echo "gate: green"

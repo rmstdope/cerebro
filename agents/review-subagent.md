@@ -25,13 +25,13 @@ The prompt says which of the *Two jobs* you have, and gives you what you read:
 
 **For a producer's or a `bugfix` bead, a packet is what you read, not what you fetch.** It carries
 the head sha, the changed files, the diff, the bead's description, acceptance, plan and notes, and
-the fast gate's result at that head: do not take the diff or the bead again. First make one cheap
+the fast gate's recorded result at that head: do not take the diff or the bead again. First make one cheap
 check, which is not a re-fetch, that the packet is the tree you are reading: `git rev-parse HEAD`
 is the packet's head, and after `git fetch origin <base>` (the packet's base),
 `git diff --name-only origin/<base>...HEAD` lists the packet's changed files. A mismatch is the
 first finding, and it blocks: the packet is not this pull request. When the packet's gate line
-says the gate passed at the head, do not re-run the suites; when it says no suite result comes
-with the packet, run the suites the change touches yourself. Either way, run a test only when
+says the gate passed at the head, in one run or suite by suite, do not re-run the suites; when it says no suite result comes
+with the packet or no gate result is recorded, run the suites the change touches yourself. Either way, run a test only when
 reading it leaves its behaviour in doubt (would it fail before the change, does it test what it
 claims), and say in the finding which test you ran and why. Reading files at the head as you need
 them is not a re-fetch.

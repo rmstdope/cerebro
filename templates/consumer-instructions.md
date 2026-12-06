@@ -16,7 +16,9 @@ of the complete diff and bead. If its changes are substantial enough to make ano
 the producer chooses the right follow-up scope and obtains it; minor, self-contained answers need
 not create a review loop. Unresolved findings, a red or missing check, or a reviewer that cannot
 produce a usable result go to a person. Whether the navigator also takes part in the plan, the
-review or the merge is `navigator_gates` in `.cerebro/project.conf`; absent means none.
+review or the merge is `navigator_gates` in `.cerebro/project.conf`; absent means none. A gate that wants its result in the review packet writes it with
+`.cerebro/cerebro/scripts/gate-record add <full|part> <results-file> <sha-it-started-on>` (see that
+script's header); without it the packet says no gate result is recorded and the reviewer runs the suites.
 
 ## Work tracking
 

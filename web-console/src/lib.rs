@@ -82,7 +82,8 @@ struct SnapshotCache {
     fleet: Slot<Vec<Agent>>,
     work: Slot<WorkBuckets>,
     health: Slot<FleetHealth>,
-    /// The rows the last good fleet read showed, for `compose_fleet` to hold a closing row to.
+    /// The rows the last good fleet read showed, for `compose_fleet` to hold a closing row to. Only
+    /// a request refreshes it, so after a quiet spell it can be older than the view's own pane.
     previous: std::sync::Mutex<Vec<FleetRow>>,
 }
 

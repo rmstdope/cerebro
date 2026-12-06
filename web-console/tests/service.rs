@@ -1572,3 +1572,81 @@ async fn work_snapshot_carries_the_epic_gate_the_project_declares() {
     assert!(body.contains(r#""held":["cb-e.1"]"#), "{body}");
     assert!(body.contains(r#""waiting_epics":["cb-e"]"#), "{body}");
 }
+
+/// One producer, Storm, whose process is alive under its marker sentence.
+struct StormLive(String);
+
+impl cerebro_tui::CommandRunner for StormLive {
+    fn run(
+        &self,
+        program: &std::path::Path,
+        _args: &[&str],
+        _cwd: Option<&std::path::Path>,
+        _timeout: Duration,
+    ) -> Result<Vec<u8>, cerebro_tui::ReadError> {
+        if program.file_name().is_some_and(|name| name == "roster") {
+            return Ok(b"Storm\tproducer\tinteractive\n".to_vec());
+        }
+        Ok(if program == std::path::Path::new("ps") {
+            format!(" 4242 1 claude {}\n", self.0).into_bytes()
+        } else {
+            b"[]".to_vec()
+        })
+    }
+}
+
+/// cb-n6ht: a session the fleet view is closing has already lost its state file, so a read alone
+/// says `up` with no bead; the page holds the row to what the previous read showed, as the view's
+/// pane does.
+#[tokio::test]
+async fn a_row_the_fleet_view_is_closing_keeps_its_last_word_on_the_page() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join(".cerebro/state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("Storm.state.json"),
+        r#"{"state":"waiting","bead":"cb-1","since":"2026-01-01T00:00:00Z","pid":4242}"#,
+    )
+    .unwrap();
+    let service = ReadOnlyService::new(
+        ReaderPaths {
+            consumer_root: root.path().to_path_buf(),
+            shared_root: root.path().to_path_buf(),
+            scripts_dir: root.path().join("scripts"),
+        },
+        Programs::default(),
+        Arc::new(StormLive(cerebro_tui::fixture_marker_sentence("Storm", root.path()))),
+        SupervisionMode::Supervising,
+        PathBuf::from("/assets"),
+    );
+    let row = |service: &ReadOnlyService| {
+        let router = service.router();
+        async move {
+            let response = router.oneshot(get("/api/fleet")).await.unwrap();
+            let body: serde_json::Value =
+                serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+            (body["value"][0]["state"].clone(), body["value"][0]["bead"].clone())
+        }
+    };
+
+    assert_eq!(row(&service).await, (serde_json::json!("Waiting"), serde_json::json!("cb-1")));
+
+    let publish = |closing: &[&str]| {
+        let publication = cerebro_tui::PublishedStandby {
+            closing: closing.iter().map(|name| name.to_string()).collect(),
+            updated_at: chrono::Utc::now(),
+            ..Default::default()
+        };
+        std::fs::write(state.join("standby.json"), serde_json::to_string(&publication).unwrap()).unwrap();
+    };
+    publish(&["Storm"]);
+    std::fs::remove_file(state.join("Storm.state.json")).unwrap();
+    assert_eq!(
+        row(&service).await,
+        (serde_json::json!("Waiting"), serde_json::json!("cb-1")),
+        "closing: held to the previous read"
+    );
+
+    publish(&[]);
+    assert_eq!(row(&service).await.0, serde_json::json!("Up"), "no longer closing: a live process, no state file");
+}

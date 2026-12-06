@@ -603,4 +603,36 @@ grep -q "must run from a consumer repo" <<<"$out" \
   || fail "foreign hint: expected the refusal line, got: $out"
 pass "a hint describing another checkout is refused, not followed into that tree"
 
+# --- a lost race on a link is success when the right link is there (cb-agbr) --------------------
+#
+# Two launch preflights on a consumer with missing links both sync, and `ln -sfn' unlinks before it
+# links: the loser dies with `File exists'. A stub `ln' plays the winner - it writes the link, then
+# fails as the loser's did - and the sync must finish; one that fails and writes nothing must not.
+race_consumer="$work_dir/race"
+cp -R "$consumer" "$race_consumer"
+rm -rf "$race_consumer/.claude" "$race_consumer/.github"
+race_bin="$work_dir/race-bin"
+mkdir -p "$race_bin"
+real_ln="$(command -v ln)"
+cat > "$race_bin/ln" <<STUB
+#!/usr/bin/env bash
+if [[ "\${RACE_MODE:-}" == win ]]; then
+  "$real_ln" "\$@" || true
+  echo "ln: \${@: -1}: File exists" >&2
+  exit 1
+fi
+echo "ln: simulated failure" >&2
+exit 1
+STUB
+chmod +x "$race_bin/ln"
+RACE_MODE=win PATH="$race_bin:$PATH" "$race_consumer/.cerebro/cerebro/scripts/sync-symlinks.sh" >/dev/null 2>&1 \
+  || fail "a link another session wrote first made the sync fail"
+[[ "$(readlink "$race_consumer/.claude/skills/demo")" == "../../.cerebro/cerebro/skills/demo" ]] \
+  || fail "the raced link is not the right one"
+rm -rf "$race_consumer/.claude" "$race_consumer/.github"
+if RACE_MODE=lose PATH="$race_bin:$PATH" "$race_consumer/.cerebro/cerebro/scripts/sync-symlinks.sh" >/dev/null 2>&1; then
+  fail "an ln that failed and left no link was treated as success"
+fi
+pass "a lost race that leaves the right link is success; a real ln failure still fails"
+
 suite_passed

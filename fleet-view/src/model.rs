@@ -604,6 +604,37 @@ pub fn hold_closing_rows(
         .collect()
 }
 
+/// What a fleet refresh needs besides the rows it read (cb-n6ht).
+pub struct FleetFacts<'a> {
+    /// The rows the pane held before this read, which a closing row is held to.
+    pub previous: &'a [FleetRow],
+    /// The names whose session is being closed.
+    pub closing: BTreeSet<String>,
+    /// The bead each starting agent was handed.
+    pub starting: BTreeMap<String, String>,
+    /// The names this view will start again on their trigger.
+    pub armed: BTreeSet<String>,
+    /// The names a failed start parked.
+    pub parked: BTreeSet<String>,
+}
+
+/// The rows to show: the read rows, held, then restated as starting, then as standby. The one
+/// place that order is written - the fleet view and the web console both call it, so a change
+/// to how a row is derived reaches both (cb-n6ht). It never writes `FleetRow::bead`; the bead to
+/// draw is `bead_to_draw`.
+pub fn compose_fleet(rows: Vec<FleetRow>, facts: &FleetFacts) -> Vec<FleetRow> {
+    apply_standby(
+        apply_starting(hold_closing_rows(rows, facts.previous, &facts.closing), &facts.starting),
+        &facts.armed,
+        &facts.parked,
+    )
+}
+
+/// The bead a row shows: the state file's word, else the one this view handed the agent.
+pub fn bead_to_draw(row: &FleetRow, handed: Option<&str>) -> Option<String> {
+    row.bead.clone().or_else(|| handed.map(str::to_string))
+}
+
 /// One row of the fleet view.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FleetRow {
@@ -2723,6 +2754,50 @@ mod tests {
         // A closing name this view has no previous row for has nothing to hold.
         let unknown = hold_closing_rows(incoming(), &[], &closing);
         assert_eq!(unknown[0].state, RowState::Up);
+    }
+
+    /// cb-n6ht — one composition for the view and the page: hold, then starting, then standby,
+    /// and the row's own `bead` is never written.
+    #[test]
+    fn compose_fleet_holds_then_restates_and_never_writes_the_bead() {
+        let previous = vec![FleetRow {
+            bead: Some("cb-m0c".into()),
+            ..standby_row("Xavier", RowState::Waiting)
+        }];
+        let names = |list: &[&str]| -> BTreeSet<String> { list.iter().map(|n| n.to_string()).collect() };
+        let starting: BTreeMap<String, String> =
+            [("Beast".to_string(), "cb-1".to_string())].into_iter().collect();
+        let facts = FleetFacts {
+            previous: &previous,
+            closing: names(&["Xavier"]),
+            starting,
+            armed: names(&["Rogue"]),
+            parked: BTreeSet::new(),
+        };
+        let rows = compose_fleet(
+            vec![
+                standby_row("Xavier", RowState::Up),
+                standby_row("Beast", RowState::Dead),
+                standby_row("Rogue", RowState::Dead),
+            ],
+            &facts,
+        );
+        assert_eq!(rows[0].state, RowState::Waiting, "a closing row is held");
+        assert_eq!(rows[1].state, RowState::Starting, "a handed row is starting");
+        assert_eq!(rows[1].bead, None, "the state file's word is never overwritten");
+        assert_eq!(rows[2].state, RowState::Standby, "an armed dead row stands by");
+        let parked = FleetFacts { parked: names(&["Rogue"]), ..facts };
+        assert_eq!(compose_fleet(vec![standby_row("Rogue", RowState::Dead)], &parked)[0].state, RowState::Dead);
+    }
+
+    #[test]
+    fn bead_to_draw_is_the_rows_own_bead_then_the_handed_one() {
+        let handed: BTreeMap<String, String> =
+            [("Beast".to_string(), "cb-1".to_string())].into_iter().collect();
+        let own = FleetRow { bead: Some("cb-9".into()), ..standby_row("Beast", RowState::Working) };
+        assert_eq!(bead_to_draw(&own, handed.get("Beast").map(String::as_str)).as_deref(), Some("cb-9"));
+        assert_eq!(bead_to_draw(&standby_row("Beast", RowState::Up), handed.get("Beast").map(String::as_str)).as_deref(), Some("cb-1"));
+        assert_eq!(bead_to_draw(&standby_row("Rogue", RowState::Up), handed.get("Rogue").map(String::as_str)), None);
     }
 
     #[test]

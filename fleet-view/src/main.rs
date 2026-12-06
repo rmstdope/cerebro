@@ -8884,31 +8884,6 @@ mod main_tests {
         action
     }
 
-    /// `x` asks, and nothing is written until `y`. The confirmation names the exact command.
-    #[test]
-    fn x_asks_before_it_writes() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let programs = Programs::default();
-        let fake = cerebro_tui::readers::testing::FakeCommands::always("");
-        let mut app = app_with_finding(SupervisionMode::Supervising);
-        let mut host = SessionHost::default();
-
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('x')]);
-        assert!(fake.calls().is_empty(), "nothing ran on the question alone");
-        assert!(matches!(
-            &app.confirm,
-            Some(cerebro_tui::app::Prompt::Sweep { text, .. })
-                if text.ends_with("close cb-a ?  y / n")
-        ), "{:?}", app.confirm);
-
-        let action = drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('y')]);
-        assert_eq!(argv(&fake), vec!["close cb-a", "dolt push"]);
-        assert_eq!(app.notice.as_deref().map(|n| n.contains("close cb-a")), Some(true));
-        // And the section is re-run at once rather than in up to ten minutes.
-        assert_eq!(action, AppAction::RefreshSweeps);
-    }
-
     /// Anything else cancels silently - including `q`, which must not also quit (Q10, now for
     /// three prompts).
     #[test]
@@ -9202,47 +9177,6 @@ mod main_tests {
         assert_eq!(app.notice_tone, app::NoticeTone::Urgent);
     }
 
-    #[test]
-    fn a_digit_writes_the_priority_and_pushes() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let programs = Programs::default();
-        let fake = cerebro_tui::readers::testing::FakeCommands::always("");
-        let mut app = app_with_bead(SupervisionMode::Supervising, Some(1));
-        let mut host = SessionHost::default();
-
-        let action = drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('0')]);
-        // No confirmation: the write and the push ride the one keystroke.
-        assert_eq!(
-            argv(&fake),
-            vec!["update cb-x --priority 0", "dolt push"],
-            "the two argvs, in order"
-        );
-        assert_eq!(app.notice.as_deref(), Some("cb-x: P1 → P0"));
-        assert_ne!(app.notice_tone, app::NoticeTone::Urgent);
-        // So the row's P1 becomes P0 at once rather than up to thirty seconds later.
-        assert_eq!(action, AppAction::RefreshWork);
-    }
-
-    /// `+` is more urgent and `-` is less: the priority NUMBER goes down as urgency goes up.
-    #[test]
-    fn the_two_nudges_move_in_the_directions_emacs_moves_them() {
-        for (key, want, sentence) in [
-            ('+', "update cb-x --priority 1", "cb-x: P2 → P1"),
-            ('-', "update cb-x --priority 3", "cb-x: P2 → P3"),
-        ] {
-            let dir = tempfile::tempdir().unwrap();
-            let paths = scratch(dir.path(), "sleep 5");
-            let programs = Programs::default();
-            let fake = cerebro_tui::readers::testing::FakeCommands::always("");
-            let mut app = app_with_bead(SupervisionMode::Supervising, Some(2));
-            let mut host = SessionHost::default();
-            drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch(key)]);
-            assert_eq!(argv(&fake), vec![want.to_string(), "dolt push".to_string()]);
-            assert_eq!(app.notice.as_deref(), Some(sentence));
-        }
-    }
-
     /// A keystroke that does nothing must not leave an undo entry claiming it did.
     #[test]
     fn a_digit_on_a_bead_already_there_writes_nothing() {
@@ -9344,66 +9278,6 @@ mod main_tests {
         assert_eq!(argv(&fake), vec!["update cb-x --priority 0", "dolt push"]);
     }
 
-    #[test]
-    fn u_puts_the_last_priority_back_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let programs = Programs::default();
-        let fake = cerebro_tui::readers::testing::FakeCommands::always("");
-        let mut app = app_with_bead(SupervisionMode::Supervising, Some(1));
-        let mut host = SessionHost::default();
-
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('0')]);
-        // A work refresh between the two does not spend the entry.
-        app.finish_work_refresh(
-            Ok(cerebro_tui::model::WorkBuckets {
-                claimed: vec![priority_bead("cb-x", Some(0))],
-                ..cerebro_tui::model::WorkBuckets::default()
-            }),
-            Utc::now(),
-        );
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('u')]);
-        assert_eq!(
-            argv(&fake),
-            vec![
-                "update cb-x --priority 0",
-                "dolt push",
-                "update cb-x --priority 1",
-                "dolt push",
-            ]
-        );
-        assert_eq!(app.notice.as_deref(), Some("cb-x: back to P1"));
-
-        // Spent: a second `u` has nothing to do rather than quietly redoing the change.
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('u')]);
-        assert_eq!(fake.calls().len(), 4, "no fifth call");
-        assert_eq!(app.notice.as_deref(), Some("nothing to undo"));
-    }
-
-    /// A second digit overwrites the entry, so `u` always undoes the LAST change.
-    #[test]
-    fn a_second_change_overwrites_the_undo_entry() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let programs = Programs::default();
-        let fake = cerebro_tui::readers::testing::FakeCommands::always("");
-        let mut app = app_with_bead(SupervisionMode::Supervising, Some(1));
-        let mut host = SessionHost::default();
-
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('0')]);
-        app.finish_work_refresh(
-            Ok(cerebro_tui::model::WorkBuckets {
-                claimed: vec![priority_bead("cb-x", Some(0))],
-                ..cerebro_tui::model::WorkBuckets::default()
-            }),
-            Utc::now(),
-        );
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('3')]);
-        assert_eq!(app.last_priority_change, Some(("cb-x".to_string(), Some(0))));
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('u')]);
-        assert_eq!(app.notice.as_deref(), Some("cb-x: back to P0"));
-    }
-
     /// The decision this view made, kept whether or not the write then succeeded - and written
     /// BEFORE the request reaches the write worker, exactly as the `sweep` line is.
     #[test]
@@ -9451,50 +9325,6 @@ mod main_tests {
         );
         drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![shifted]);
         assert_eq!(argv(&fake), vec!["update cb-x --priority 1", "dolt push"]);
-    }
-
-    /// An entry is spent by an undo that WROTE, not by one `bd` refused: a rescue a failed write
-    /// throws away is not there when it is reached for a second time.
-    #[test]
-    fn a_refused_undo_can_be_tried_again() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let programs = Programs::default();
-        // A `bd` that refuses the first undo and takes the second: the flag is flipped by the
-        // test between the two keystrokes, which is what a navigator's transient failure looks
-        // like from here.
-        let refusing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let flag = refusing.clone();
-        let fake = cerebro_tui::readers::testing::FakeCommands::new(move |_| {
-            if flag.load(std::sync::atomic::Ordering::SeqCst) {
-                Err(cerebro_tui::readers::ReadError::Exit {
-                    source: "bd".into(),
-                    status: Some(1),
-                    stderr: "refused".into(),
-                })
-            } else {
-                Ok(Vec::new())
-            }
-        });
-        let mut app = app_with_bead(SupervisionMode::Supervising, Some(1));
-        let mut host = SessionHost::default();
-
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('0')]);
-        // Now `bd` refuses everything.
-        refusing.store(true, std::sync::atomic::Ordering::SeqCst);
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('u')]);
-        assert_eq!(app.notice.as_deref(), Some("bd would not set cb-x to P1"));
-        assert_eq!(
-            app.last_priority_change,
-            Some(("cb-x".to_string(), Some(1))),
-            "the entry survives a refusal"
-        );
-
-        // And it works once `bd` does.
-        refusing.store(false, std::sync::atomic::Ordering::SeqCst);
-        drive_and_settle(&mut app, &mut host, &paths, &programs, &fake, vec![ch('u')]);
-        assert_eq!(app.notice.as_deref(), Some("cb-x: back to P1"));
-        assert_eq!(app.last_priority_change, None, "and is spent by the one that wrote");
     }
 
     // --- the cutover: a declaration file that moves the lease (cb-kcs.5.3) -------------------

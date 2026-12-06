@@ -2004,7 +2004,7 @@ mod tests {
             assert_eq!(supervise_action(agent), table_action(fields[8]), "row: {line}");
             rows += 1;
         }
-        assert!(rows >= 82, "supervise.cases: only {rows} rows ran");
+        assert!(rows >= 84, "supervise.cases: only {rows} rows ran");
     }
 
     // --- the stuck arm (cb-ykz.3) --------------------------------------------------------------

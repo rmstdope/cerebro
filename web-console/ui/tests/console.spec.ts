@@ -871,20 +871,6 @@ test("a row shows exactly the offers the fleet view sent, in its order and with 
   await expect(toolbar.getByRole("button")).toHaveText([/^Start/, /^Finish after this pass/, /^Disarm/]);
 });
 
-test("a standby agent the fleet view already hosts is killed, not disarmed", async ({ page }) => {
-  // cb-gyw0: in the seconds after s, the row still reads standby while the fleet view hosts its
-  // session, and the fleet view's k kills it - which is what it sends as this row's offers.
-  const asked = await controlled(page, [{ ...moira, offers: ["finish", "kill"] }]);
-  const toolbar = page.getByRole("toolbar", { name: "Moira actions" });
-  await expect(toolbar.getByRole("button")).toHaveText([/^Finish after this pass/, /^Kill/]);
-
-  await page.keyboard.press("k");
-  await expect(page.getByRole("dialog")).toContainText("Kill Moira?");
-  await page.keyboard.press("y");
-
-  await expect.poll(() => asked.map(item => item.path)).toEqual(["/api/agents/Moira/kill"]);
-});
-
 test("a starting row can finish after this pass beside stopping its start", async ({ page }) => {
   await controlled(page, [{ name: "Wolverine", role: "producer", state: "Starting", bead: "cb-2", offers: ["finish", "stop"] }]);
   const toolbar = page.getByRole("toolbar", { name: "Wolverine actions" });

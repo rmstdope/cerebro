@@ -78,10 +78,10 @@ BRD-4  Each hand-off between roles puts the bead in exactly the queue of the rol
 BRD-5  When the project declares a verification skill, Psylocke opens the merged build in the
        browser herself and brings the navigator the evidence and a recommended verdict. (was R28)
        Proven by: tests/fleet-verification-skill.sh
-BRD-6  When Psylocke checks the app in Chrome, she leaves the navigator's own window
-       and tabs as they are: a screen size comes from device emulation or a window of
-       her own.
-       Proven by: nothing yet
+BRD-6  STRUCK 2026-12-06 (cb-tj1u, agreed with the navigator). Was: when Psylocke checks
+       the app in Chrome, she leaves the navigator's own window and tabs as they are.
+       It lives only as instructions in skills/verify-bead, and no script opens or sizes
+       her window, so no system test can prove it; prose is never grepped.
 BRD-7  A green Dependabot pull request is merged by Cerebro without review; a red one
        becomes exactly one P4 bug bead, which follows the pull request when Dependabot
        replaces it.

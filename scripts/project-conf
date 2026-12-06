@@ -154,7 +154,7 @@ if [[ "$key" == "install" && -n "$root" ]]; then
 fi
 
 # The gates (ah-qled.7.1). `gate_fast' and `gate_full' are command lines like `install', and the
-# fleet refuses to start an implementer without a fast one - so a project that plainly has a gate
+# fleet refuses to start a producer without a fast one - so a project that plainly has a gate
 # but has not declared one is worth detecting rather than refusing. It is a CONVENIENCE ONLY, and
 # it says so on stderr: an agent about to trust a green result should know the harness chose the
 # command instead of the project naming it.

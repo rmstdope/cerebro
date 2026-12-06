@@ -106,6 +106,8 @@ due() {
   run verifier-epic-candidates || fail "verifier-epic-candidates failed"
 }
 
+# The agreement (label and outcome) is set up as a real epic has it; nothing on this path reads it,
+# so this suite does not prove that only an agreed epic comes due.
 bead ep epic open
 jq '.labels = ["ux:agreed"]
     | .acceptance_criteria = "## Outcome\nthe whole works\n\n## Success criteria\n- it does"' \
@@ -123,6 +125,8 @@ got="$(due)"
 [ "$got" = ep ] || fail "after the last piece merged, due was '$got', not ep"
 pass "the family comes due once its last piece merges"
 
+# An event bead under a piece is bookkeeping, never a member of the family.
+bead ep.1.event event closed ep.1
 members="$(run epic-family-members "$got")" || fail "epic-family-members failed"
 [ "$members" = $'ep.1\nep.2' ] || fail "handed members '$members', not ep.1 and ep.2"
 pass "Psylocke is handed the family with its members"

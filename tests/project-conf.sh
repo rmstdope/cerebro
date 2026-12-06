@@ -343,4 +343,26 @@ out="$(CEREBRO_CONSUMER_SHARED_ROOT="$hint_consumer" \
 [[ "$out" == "fallback" ]] || fail "half-set hint: expected 'fallback', got '$out'"
 pass "a hint without its mount is rejected"
 
+# --- --declared says whether the file itself carries the key, never an inferred one (cb-vxcn) ---
+decl="$(consumer_new declared --link consumer-root project-conf)"
+printf 'install pnpm install\nempty_key\n' > "$decl/.cerebro/project.conf"
+project_conf="$decl/.cerebro/cerebro/scripts/project-conf"
+"$project_conf" --declared install >/dev/null 2>&1 || fail "--declared: a declared key should exit 0"
+st=0; "$project_conf" --declared empty_key >/dev/null 2>&1 || st=$?
+[[ $st -eq 1 ]] || fail "--declared: a key with no value should exit 1, got $st"
+st=0; "$project_conf" --declared prewarm >/dev/null 2>&1 || st=$?
+[[ $st -eq 1 ]] || fail "--declared: an absent key should exit 1, got $st"
+out="$("$project_conf" --declared install 2>/dev/null)"
+[[ -z "$out" ]] || fail "--declared: expected no stdout, got '$out'"
+pass "--declared answers by exit status for a declared, empty and absent key"
+
+# an inferred install is not a declared one
+infer="$(consumer_new inferred --link consumer-root project-conf)"
+: > "$infer/pnpm-lock.yaml"
+[[ -n "$("$infer/.cerebro/cerebro/scripts/project-conf" install 2>/dev/null)" ]] \
+  || fail "--declared setup: install should be inferred from the lockfile"
+st=0; "$infer/.cerebro/cerebro/scripts/project-conf" --declared install >/dev/null 2>&1 || st=$?
+[[ $st -eq 1 ]] || fail "--declared: an inferred install is not declared, got $st"
+pass "--declared is false for an inferred install"
+
 suite_passed

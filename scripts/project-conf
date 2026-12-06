@@ -79,10 +79,18 @@
 # value and nothing else, and a step silently skipped is otherwise a mystery three days later.
 set -euo pipefail
 
+# `project-conf --declared <key>' answers whether project.conf itself carries a value for the key,
+# as opposed to one inferred below: exit 0 if declared, 1 if not, and nothing on stdout (cb-vxcn).
+# It reads the same root and the same file as a plain lookup, so no caller needs its own parser.
+declared_only=0
+if [[ "${1:-}" == "--declared" ]]; then
+  declared_only=1
+  shift
+fi
 key="${1:-}"
 default="${2:-}"
 if [[ -z "$key" ]]; then
-  echo "usage: project-conf <key> [default]" >&2
+  echo "usage: project-conf [--declared] <key> [default]" >&2
   exit 2
 fi
 
@@ -130,6 +138,10 @@ lookup() {
 }
 
 value="$(lookup)"
+if [[ "$declared_only" -eq 1 ]]; then
+  [[ -n "$value" ]] && exit 0
+  exit 1
+fi
 if [[ -n "$value" ]]; then
   echo "project-conf: project.conf -> $key" >&2
   printf '%s\n' "$value"

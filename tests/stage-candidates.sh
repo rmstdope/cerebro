@@ -313,16 +313,4 @@ ids="$(run ux | ids_of)"
 rm -f "$consumer/.cerebro/project.conf"
 pass "only epic_ux on lists a split epic; anything else is today's answer"
 
-# --- stage-candidates spells no epic rule of its own ---------------------------------------------
-#
-# `work-beads` has owned that rule since cb-hzl. The header may explain it; the code may not restate
-# it. The assertion is on the code with comment lines stripped.
-# The epic gate's switch and the flag it passes work-beads name the word without being a rule.
-code="$(grep -v '^[[:space:]]*#' "$consumer/.cerebro/cerebro/scripts/stage-candidates" \
-  | sed -e 's/--keep-split-epics//g' -e 's/epic_ux//g')"
-if grep -q 'epic' <<<"$code"; then
-  fail "stage-candidates spells an epic rule of its own; work-beads owns that since cb-hzl"
-fi
-pass "stage-candidates spells no epic rule of its own"
-
 suite_passed

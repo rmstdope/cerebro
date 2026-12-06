@@ -3937,12 +3937,6 @@ mod tests {
         );
     }
 
-    /// When there IS something to say, the hints give way before the state does.
-    ///
-    /// A contested lease makes the title long enough to push `q/Esc/Ctrl-C quit` off a
-    /// hundred-column screen. A hint the terminal has cut in half is worse than a shorter hint
-    /// that fits, so the scroll and pane hints go first and the two keys a navigator cannot guess
-    /// from the screen stay.
     #[test]
     fn a_long_ownership_title_shortens_the_hints_rather_than_losing_them() {
         let owned = SupervisionMode::ReadOnly(ReadOnlyReason::OwnedBy);

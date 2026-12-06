@@ -259,11 +259,11 @@ write_board <<'JSON'
 ]
 JSON
 # The mark sits at the Work pane's right edge, against its border.
-row_ends() { grep -E -- "$1" "$screen" 2>/dev/null | grep -Eq -- "[[:space:]]$2│"; }
+row_ends() { grep -Eq -- "$1.*[[:space:]]$2│" "$screen" 2>/dev/null; }
 wait_until 20 "the pane to draw the epic gate" on_screen 'cb-eg\.1'
 row_ends 'cb-eg ' epic || fail "the waiting epic's row does not end in 'epic'$(evidence)"
 row_ends 'cb-eg\.1' held || fail "the piece under the waiting epic is not marked held$(evidence)"
-grep -E -- 'cb-free' "$screen" | grep -q held && fail "a piece under no epic is marked held$(evidence)"
+! grep -Eq -- 'cb-free.*held' "$screen" || fail "a piece under no epic is marked held$(evidence)"
 pass "epic_ux on: the Work pane lists the waiting epic and marks the piece it holds (BRD-10)"
 
 # --- the view leaves cleanly ----------------------------------------------------------------------------

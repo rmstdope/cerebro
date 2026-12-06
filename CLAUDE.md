@@ -274,7 +274,8 @@ Each of these answers one question in one place. Add a caller, never a second co
   `tests/ux-snap-render`, run by `tests/web-console-ui`, the leg with a browser.
 - `scripts/review-packet` — what a producer's cold-read review sub-agent is
   handed: the diff (a wholly deleted file as its path, line count and `git show` command), the
-  bead and the gate's result at the head, refused when the gate ran at another sha.
+  bead and the gate's result at the head, read from the record `tests/gate` wrote (`scripts/gate-record`:
+  one run, suite by suite, or none), refused when the head is not the sha the producer gated.
 - `scripts/agent-state` — the writer of a state file; the one other is `scripts/agent-turn`, a
   hook that sets `turn_ended` alone, and both replace the file through `scripts/state-write.sh`.
   `scripts/end-pass` is `agent-state`'s one caller for ending a pass; `scripts/agent-alive` is the

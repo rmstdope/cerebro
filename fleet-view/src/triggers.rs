@@ -838,10 +838,8 @@ impl TriggerFacts {
     /// producer's bead does the same, which costs its UX siblings one tick; `take` stays role-free.
     pub fn take(&mut self, id: &str) {
         self.assignable.retain(|candidate| candidate.id != id);
-        let family = id.rsplit_once('.').map(|(parent, _)| parent).filter(|_| self.family_lock);
-        let sibling = |other: &str| {
-            family.is_some() && other.rsplit_once('.').map(|(parent, _)| parent) == family
-        };
+        let family = crate::model::family_of(id).filter(|_| self.family_lock);
+        let sibling = |other: &str| family.is_some() && crate::model::family_of(other) == family;
         for list in self.planning_candidates.values_mut() {
             list.retain(|candidate| candidate.id != id && !sibling(&candidate.id));
         }

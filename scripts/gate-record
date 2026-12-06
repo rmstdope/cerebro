@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+#
+# What the gate ran and what it said, at which sha (cb-h14b). `tests/gate` writes it; the review
+# packet reads it, so a reviewer is told a gate passed only where a run of the gate says so.
+#
+#     gate-record add <full|part> <results-file> <started>   # from the tree the gate ran in
+#     gate-record check <sha>                       # from anywhere in the consumer
+#
+# A results file is one `<unit>\t<exit status>' line per unit the run covered: each bash suite
+# (`tests/foo.sh'), `cargo', `web-console-ui'. `full' is a run of every unit; `part' is a rerun of
+# some (`tests/gate --only ...').
+#
+# `add` appends one JSON line to <shared root>/.cerebro/state/gate-runs/<head sha>.jsonl, the head
+# of the tree it is run in. <started> is what the gate saw before its first unit: the head's sha, or
+# `dirty'. Nothing is recorded, and one line on stderr says why, unless the tree was clean at that
+# sha when the gate began and is still at it now: a run is a run of the head it started on, and a
+# commit made while it ran, or changes it started with, make it no run of any head; a failed write is exit 1, and the
+# gate carries on, since a record is never the reason a green gate is red. Files older than two
+# weeks are removed as one is written.
+#
+# `check` prints one tab-separated line, and exits 0 for any answer:
+#
+#   one-run     <recorded at>              a full run in which every unit passed
+#   piecewise   <rerun units, comma-joined> every unit of the last full run has its latest result
+#                                          green, but no run was green as a whole: the units
+#                                          listed are the ones whose green came from a rerun
+#   none        <what is missing>          anything else, a sha nothing was recorded for included
+#
+# Exit 1 is a failed read (state directory unreadable, a record jq cannot parse), never an answer:
+# a reader that cannot tell must not print a pass.
+
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+usage() { echo "usage: gate-record add <full|part> <results-file> <started-sha|dirty> | check <sha>" >&2; exit 2; }
+[[ $# -ge 1 ]] || usage
+
+root="$("$script_dir/consumer-root" --shared)" || exit 1
+dir="$root/.cerebro/state/gate-runs"
+
+case "$1" in
+  add)
+    [[ $# -eq 4 && ( "$2" == full || "$2" == part ) && -f "$3" ]] || usage
+    sha="$(git rev-parse HEAD)" || exit 1
+    if [[ "$4" != "$sha" ]]; then
+      echo "gate-record: the gate started on '$4' and the head is $sha, so no result is recorded" >&2
+      exit 0
+    fi
+    if [[ -n "$(git status --porcelain)" ]]; then
+      echo "gate-record: the tree has uncommitted changes, so no result is recorded for $sha" >&2
+      exit 0
+    fi
+    mkdir -p "$dir" || exit 1
+    line="$(jq -Rn -c --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg full "$2" '
+      [inputs | split("\t") | select(length == 2) | {key: .[0], value: (.[1] | tonumber)}]
+      | {at: $at, full: ($full == "full"), results: from_entries}' <"$3")" || exit 1
+    [[ -n "$line" ]] || exit 1
+    printf '%s\n' "$line" >>"$dir/$sha.jsonl" || exit 1
+    find "$dir" -name '*.jsonl' -mtime +14 -delete 2>/dev/null || true
+    ;;
+  check)
+    [[ $# -eq 2 && "$2" =~ ^[0-9a-f]{40}$ ]] || usage
+    file="$dir/$2.jsonl"
+    if [[ ! -f "$file" ]]; then
+      printf 'none\tno gate run is recorded at this head\n'
+      exit 0
+    fi
+    jq -s -r '
+      . as $runs
+      | ([$runs[] | select(.full)] ) as $fulls
+      | if ($fulls | length) == 0 then "none\tno full gate run is recorded at this head"
+        elif ([$fulls[] | select((.results | length) > 0 and ([.results[]] | all(. == 0)))] | length) > 0 then
+          "one-run\t" + ([$fulls[] | select((.results | length) > 0 and ([.results[]] | all(. == 0)))] | last | .at)
+        else
+          ($fulls | last) as $ref
+          | ([$ref.results | keys[]]) as $units
+          | [$units[] as $u
+              | {unit: $u, latest: ([$runs[] | select(.results | has($u))] | last)}
+              | {unit: .unit, ok: (.latest.results[.unit] == 0), rerun: (.latest.full | not)}] as $latest
+          | if ([$latest[] | select(.ok | not)] | length) > 0 then
+              "none\t" + (([$latest[] | select(.ok | not) | .unit] | .[0:5] | join(", "))
+                + (if ([$latest[] | select(.ok | not)] | length) > 5 then ", ..." else "" end)
+                + " did not pass at this head")
+            else
+              "piecewise\t" + ([$latest[] | select(.rerun) | .unit] | join(","))
+            end
+        end' "$file" || exit 1
+    ;;
+  *) usage ;;
+esac

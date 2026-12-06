@@ -1907,6 +1907,7 @@ where
                     control,
                     handed: app.starting_beads(),
                     hosted: state.host.live_names(&[]).into_iter().collect(),
+                    closing: app.closing.clone(),
                     updated_at: clock(),
                 };
                 state.standby.publish(&standby, publication, Instant::now());

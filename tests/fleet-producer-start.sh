@@ -198,13 +198,6 @@ while :; do sleep 0.2; done
 STUB
 chmod +x "$stubs/bd" "$stubs/gh" "$stubs/claude"
 
-# The links a consumer keeps synced, made now, as any consumer that has run a session already has
-# them. Left to the first launch, two launch preflights both find them missing and both run
-# `sync-symlinks.sh', and one loses with `ln: File exists' - a separate defect, and not R13's: on a
-# loaded machine a launch can take longer than the spacing.
-"$consumer/.cerebro/cerebro/scripts/sync-symlinks.sh" >/dev/null \
-  || fail "sync-symlinks.sh could not link the fixture"
-
 hints="$("$consumer/.cerebro/cerebro/scripts/consumer-root" --hints)"
 { IFS= read -r root; IFS= read -r shared; IFS= read -r mount; } <<<"$hints"
 [ -n "$shared" ] || fail "consumer-root --hints gave no shared root for the fixture"

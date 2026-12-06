@@ -274,3 +274,44 @@ fn labels_match_the_policy() {
     assert!(!shell.is_empty(), "the policy declares labels");
     assert_eq!(shell, rust, "labels.rs holds exactly the policy's labels, word for word");
 }
+
+/// `scripts/ship`'s `holder` is the assignee that marks a bead being merged; the view reads that
+/// word to draw a drawing in flight and to find what `ship` holds (cb-zvlo). A rename in the script
+/// that missed `model::SHIP_HOLDER` would leave the view blind to every hand-over.
+#[test]
+fn ship_holder_matches_the_script() {
+    let text = std::fs::read_to_string(repo_root().join("scripts/ship")).expect("scripts/ship reads");
+    let holders: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("holder=\""))
+        .filter_map(|rest| rest.split_once('"').map(|(word, _)| word))
+        .collect();
+    assert_eq!(holders, [model::SHIP_HOLDER], "scripts/ship declares one holder, the view's word");
+}
+
+/// The family of a bead is `candidate-label-policy.jq`'s `family_id`; `model::family_of` is the
+/// view's one answer (the work pane and `TriggerFacts::take` both call it), and the two agree on
+/// every id here, a top-level bead and a grandchild included (cb-zvlo).
+#[test]
+fn family_of_matches_the_policy() {
+    let ids = ["cb-a", "cb-a.1", "cb-a.2", "cb-a.1.1", "cb-a.1.2.3", "x.y", "plain"];
+    let defs = std::fs::read_to_string(repo_root().join("scripts/candidate-label-policy.jq"))
+        .expect("the policy reads");
+    let program = format!("{defs}\n.[] | {{id: .}} | family_id // \"\"");
+    let mut child = std::process::Command::new("jq")
+        .args(["-r", &program])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("jq must run");
+    {
+        use std::io::Write;
+        let stdin = child.stdin.as_mut().expect("jq stdin");
+        stdin.write_all(serde_json::to_string(&ids).unwrap().as_bytes()).unwrap();
+    }
+    let output = child.wait_with_output().expect("jq finishes");
+    assert!(output.status.success(), "jq exits 0: {output:?}");
+    let shell: Vec<String> = String::from_utf8_lossy(&output.stdout).lines().map(str::to_string).collect();
+    let rust: Vec<String> = ids.iter().map(|id| model::family_of(id).unwrap_or("").to_string()).collect();
+    assert_eq!(shell, rust, "family_of answers family_id for every id");
+}

@@ -15,6 +15,9 @@
 #   exit 1  a step refused; the reason is above it on stdout and summarised on stderr
 #   exit 2  usage
 #
+# `install --print-roster' prints the roster.conf a run with every default would write and exits 0:
+# no tool check, no question, no file written (project-definition shows it to the navigator).
+#
 # Under a narrowed PATH (tests/install.sh) the tools step runs with bash and dirname alone: a tool
 # is looked up with `command -v`, never run, so an absent `jq` cannot break the check for `jq`.
 set -euo pipefail

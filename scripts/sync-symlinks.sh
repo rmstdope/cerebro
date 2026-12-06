@@ -149,7 +149,7 @@ link_would_change() {              # $1: the link path, $2: the target about to 
 
 # Remove the old aggregate symlink, from before skills were linked one by one.
 if [[ -L "$CLAUDE_ROOT/skills/cerebro" ]]; then
-  rm "$CLAUDE_ROOT/skills/cerebro"
+  rm -f "$CLAUDE_ROOT/skills/cerebro"
   echo "Removed stale aggregate symlink: $CLAUDE_ROOT/skills/cerebro"
 fi
 
@@ -234,7 +234,7 @@ sync_links() {
     link_target="$LINK_TARGET"
     [[ "$link_target" == "$prefix"* || "$link_target" == "$retired"* ]] || continue
     [[ -e "$link" ]] && continue          # -e follows the link: the source is still there
-    rm "$link"
+    rm -f "$link"
     echo "Removed stale $label link: $link (its source is gone from the mount)"
   done
 
@@ -259,7 +259,7 @@ remove_retired_dir_locals() {
   [[ -L "$target" ]] || return 0
   [[ "$(readlink "$target")" == */templates/consumer-dir-locals.el ]] || return 0
 
-  rm "$target"
+  rm -f "$target"
   echo "Removed stale .dir-locals.el link (templates/consumer-dir-locals.el is gone)"
 }
 
@@ -328,7 +328,7 @@ mirror_links() {
     link_target="$LINK_TARGET"
     [[ "$link_target" == "$prefix"* ]] || continue
     [[ -e "$link" ]] && continue
-    rm "$link"
+    rm -f "$link"
     echo "Removed stale $label link: $link (its source is gone)"
   done
 

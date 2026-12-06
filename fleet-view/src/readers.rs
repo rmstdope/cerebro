@@ -736,7 +736,10 @@ pub fn read_bead_detail(
     id: &str,
 ) -> Result<BeadDetailFields, ReadError> {
     let root = paths.shared_root.to_string_lossy().into_owned();
-    let args = ["--readonly", "-C", &root, "show", id, "--json"];
+    let args = [
+        "--readonly", "-C", &root, "show", id, "--json", "--include-comments", "--include-dependents",
+        "--brief-deps",
+    ];
     let stdout = commands.run(&programs.bd, &args, None, BD_TIMEOUT)?;
     model::parse_bead_detail(&stdout).map_err(|message| ReadError::Invalid {
         source: Invocation::new(&programs.bd, &args),
@@ -2527,7 +2530,10 @@ mod tests {
         let root = paths.shared_root.to_string_lossy().into_owned();
         assert_eq!(
             calls[0].args,
-            vec!["--readonly", "-C", &root, "show", "cb-41r", "--json"]
+            vec![
+                "--readonly", "-C", &root, "show", "cb-41r", "--json", "--include-comments",
+                "--include-dependents", "--brief-deps"
+            ]
         );
         assert_eq!(calls[0].timeout, BD_TIMEOUT);
         assert_eq!(calls[0].cwd, None);

@@ -1161,8 +1161,15 @@ pub enum BeadBodyLine {
     /// A line of the description or the design, wrapped. `heading` is true for a line that began
     /// with `#` BEFORE wrapping, and only its first wrapped piece - a continuation is body text.
     Body { text: String, heading: bool },
-    /// `Reading cb-41r…`, `No description.`, `No design.`, `Press g to retry.` Dim.
+    /// `Reading cb-41r…`, `No description.`, `No design.`, `Press g to retry.`, a comment's
+    /// `date time author` line. Dim.
     Dim(String),
+    /// `Notes`, `Comments`, `Acceptance`, `Description`, `Design`. Bold.
+    Heading(String),
+    /// A labelled row: LABEL padded to the 12-cell column (blank on a continuation), then VALUE,
+    /// cut at the pane's edge. The label is always dim; the value is dim when `dim` (the dates and
+    /// people, and `none`) and normal ink for a related item.
+    Row { label: String, value: String, dim: bool },
     /// `bd show cb-41r failed`. Red.
     Error(String),
 }
@@ -1475,18 +1482,128 @@ pub fn bead_body(detail: &BeadDetail, width: usize) -> Vec<BeadBodyLine> {
             body.push(BeadBodyLine::Dim("Press g to retry.".into()));
         }
         DetailBody::Ready(fields) => {
-            match fields.description.as_deref().filter(|t| !t.trim().is_empty()) {
-                Some(text) => body.extend(body_lines(text, width)),
-                None => body.push(BeadBodyLine::Dim("No description.".into())),
-            }
+            let when = |at: &Option<String>| at.as_deref().filter(|t| !t.is_empty()).map(stamp);
+            let row = |label: &str, value: String, dim: bool| BeadBodyLine::Row {
+                label: format!("{label:<ROW_LABEL_CELLS$}"),
+                value: cut_cells(&value, width.saturating_sub(ROW_LABEL_CELLS)),
+                dim,
+            };
+            let created = match (when(&fields.created_at), fields.created_by.as_deref()) {
+                (Some(at), Some(by)) if !by.is_empty() => format!("{at} by {by}"),
+                (Some(at), _) => at,
+                (None, Some(by)) if !by.is_empty() => format!("by {by}"),
+                (None, _) => "unknown".to_string(),
+            };
+            body.push(row("Created", created, true));
+            body.push(row("Started", when(&fields.started_at).unwrap_or_else(|| "not started".into()), true));
+            body.push(row(
+                "Owner",
+                fields.owner.clone().filter(|o| !o.is_empty()).unwrap_or_else(|| "none".into()),
+                true,
+            ));
+            let closed = match when(&fields.closed_at) {
+                None => "not closed".to_string(),
+                Some(at) => {
+                    let reason = fields.close_reason.as_deref().filter(|r| !r.trim().is_empty());
+                    format!("{at} — {}", reason.unwrap_or("no reason given"))
+                }
+            };
+            body.push(row("Closed", closed, true));
             body.push(BeadBodyLine::Blank);
-            match fields.design.as_deref().filter(|t| !t.trim().is_empty()) {
-                Some(text) => body.extend(body_lines(text, width)),
-                None => body.push(BeadBodyLine::Dim("No design.".into())),
+            for (label, items) in [
+                ("Parent", fields.parent()),
+                ("Blocked by", fields.blocked_by()),
+                ("Blocks", fields.blocks()),
+                ("Children", fields.children()),
+            ] {
+                if items.is_empty() {
+                    body.push(row(label, "none".into(), true));
+                    continue;
+                }
+                let id_cells = items.iter().map(|r| r.id.width()).max().unwrap_or(0);
+                let tags: Vec<String> = items
+                    .iter()
+                    .map(|r| match r.priority {
+                        Some(p) => format!("{} · P{p}", r.status),
+                        None => r.status.clone(),
+                    })
+                    .collect();
+                let tag_cells = tags.iter().map(|t| t.width()).max().unwrap_or(0);
+                for (index, (item, tag)) in items.iter().zip(&tags).enumerate() {
+                    let id_pad = id_cells - item.id.width();
+                    let tag_pad = tag_cells - tag.width();
+                    let line = format!(
+                        "{}{}  {}{}  {}",
+                        item.id, " ".repeat(id_pad), tag, " ".repeat(tag_pad), item.title
+                    );
+                    body.push(row(if index == 0 { label } else { "" }, line, false));
+                }
             }
+            let long = |heading: &str, text: &Option<String>, empty: &str, body: &mut Vec<BeadBodyLine>| {
+                body.push(BeadBodyLine::Blank);
+                body.push(BeadBodyLine::Heading(heading.into()));
+                match text.as_deref().filter(|t| !t.trim().is_empty()) {
+                    Some(text) => body.extend(body_lines(text, width)),
+                    None => body.push(BeadBodyLine::Dim(empty.into())),
+                }
+            };
+            long("Notes", &fields.notes, "No notes.", &mut body);
+            body.push(BeadBodyLine::Blank);
+            body.push(BeadBodyLine::Heading("Comments".into()));
+            if fields.comments.is_empty() {
+                body.push(BeadBodyLine::Dim("No comments.".into()));
+            }
+            let mut comments: Vec<&crate::model::BeadComment> = fields.comments.iter().collect();
+            comments.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+            for (index, comment) in comments.into_iter().enumerate() {
+                if index > 0 {
+                    body.push(BeadBodyLine::Blank);
+                }
+                body.push(BeadBodyLine::Dim(wrap_cells(&format!("{} {}", stamp(&comment.created_at), comment.author), width).remove(0)));
+                for source in comment.text.lines() {
+                    for piece in wrap_cells(source, width.saturating_sub(2)) {
+                        body.push(BeadBodyLine::Body { text: format!("  {piece}"), heading: false });
+                    }
+                }
+            }
+            long("Acceptance", &fields.acceptance_criteria, "No acceptance.", &mut body);
+            long("Description", &fields.description, "No description.", &mut body);
+            long("Design", &fields.design, "No design.", &mut body);
         }
     }
     body
+}
+
+/// The label column of a pinned bead's rows, in terminal cells.
+const ROW_LABEL_CELLS: usize = 12;
+
+/// `2026-12-01T09:14:00Z` as `2026-12-01 09:14`, in UTC as `bd show` gives it. Text that is not a
+/// timestamp is drawn as it came rather than guessed at.
+fn stamp(at: &str) -> String {
+    match DateTime::parse_from_rfc3339(at) {
+        Ok(parsed) => parsed.with_timezone(&Utc).format("%Y-%m-%d %H:%M").to_string(),
+        Err(_) => at.to_string(),
+    }
+}
+
+/// TEXT cut to WIDTH terminal cells, with `…` where it was cut.
+fn cut_cells(text: &str, width: usize) -> String {
+    use unicode_width::UnicodeWidthChar;
+    if text.width() <= width {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for ch in text.chars() {
+        let w = ch.width().unwrap_or(0);
+        if used + w + 1 > width {
+            break;
+        }
+        out.push(ch);
+        used += w;
+    }
+    out.push('…');
+    out
 }
 
 /// The whole Work document, in order: the Health section, the Sweeps section, the queues,
@@ -8107,7 +8224,7 @@ mod tests {
         let paragraph = paragraph.trim_end().to_string();
         let fields = crate::model::BeadDetailFields {
             description: Some(paragraph.clone()),
-            design: None,
+            ..Default::default()
         };
         let body = bead_body(&pinned(detail_bead(), DetailBody::Ready(fields)), 40);
         let texts: Vec<String> = body
@@ -8151,15 +8268,154 @@ mod tests {
         );
     }
 
+    fn rel(id: &str, status: &str, p: i64, title: &str, kind: &str) -> crate::model::BeadRelation {
+        crate::model::BeadRelation {
+            id: id.into(),
+            title: title.into(),
+            status: status.into(),
+            priority: Some(p),
+            issue_type: "feature".into(),
+            dependency_type: kind.into(),
+        }
+    }
+
+    fn drow(label: &str, value: &str, dim: bool) -> BeadBodyLine {
+        BeadBodyLine::Row { label: format!("{label:<12}"), value: value.into(), dim }
+    }
+
     #[test]
-    fn an_empty_bead_says_so() {
+    fn an_empty_bead_says_so_in_every_row_and_section() {
         let body = bead_body(
             &pinned(detail_bead(), DetailBody::Ready(crate::model::BeadDetailFields::default())),
             60,
         );
-        assert_eq!(body[4], BeadBodyLine::Dim("No description.".into()));
-        assert_eq!(body[5], BeadBodyLine::Blank);
-        assert_eq!(body[6], BeadBodyLine::Dim("No design.".into()));
+        let dim = |t: &str| BeadBodyLine::Dim(t.into());
+        let head = |t: &str| BeadBodyLine::Heading(t.into());
+        assert_eq!(
+            body[4..].to_vec(),
+            vec![
+                drow("Created", "unknown", true),
+                drow("Started", "not started", true),
+                drow("Owner", "none", true),
+                drow("Closed", "not closed", true),
+                BeadBodyLine::Blank,
+                drow("Parent", "none", true),
+                drow("Blocked by", "none", true),
+                drow("Blocks", "none", true),
+                drow("Children", "none", true),
+                BeadBodyLine::Blank,
+                head("Notes"),
+                dim("No notes."),
+                BeadBodyLine::Blank,
+                head("Comments"),
+                dim("No comments."),
+                BeadBodyLine::Blank,
+                head("Acceptance"),
+                dim("No acceptance."),
+                BeadBodyLine::Blank,
+                head("Description"),
+                dim("No description."),
+                BeadBodyLine::Blank,
+                head("Design"),
+                dim("No design."),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_full_bead_draws_dates_relations_notes_comments_then_the_long_texts() {
+        let fields = crate::model::BeadDetailFields {
+            created_at: Some("2026-12-01T09:14:55Z".into()),
+            created_by: Some("Cerebro".into()),
+            owner: Some("henrik@kurelid.se".into()),
+            closed_at: Some("2026-12-02T10:00:00Z".into()),
+            close_reason: Some("Delivered in PR #9".into()),
+            notes: Some("## Where we got to\nSettled.".into()),
+            acceptance_criteria: Some("agreed".into()),
+            description: Some("d".into()),
+            dependencies: vec![
+                rel("cb-kcs", "open", 2, "The Work pane keeps its place", "parent-child"),
+                rel("cb-ab12", "closed", 1, "Sections fold", "blocks"),
+                rel("cb-cd34", "open", 3, "The fold survives", "blocks"),
+            ],
+            dependents: vec![
+                rel("cb-x.1", "open", 2, "First child", "parent-child"),
+                rel("cb-x.1", "open", 2, "First child", "blocks"),
+                rel("cb-z", "open", 2, "Later", "blocks"),
+                crate::model::BeadRelation {
+                    issue_type: "event".into(),
+                    ..rel("cb-x.2", "closed", 4, "State change", "parent-child")
+                },
+            ],
+            comments: vec![
+                crate::model::BeadComment {
+                    author: "B".into(),
+                    text: "second".into(),
+                    created_at: "2026-12-02T10:31:00Z".into(),
+                },
+                crate::model::BeadComment {
+                    author: "A".into(),
+                    text: "first\nline two".into(),
+                    created_at: "2026-12-01T10:31:00Z".into(),
+                },
+            ],
+            ..Default::default()
+        };
+        let body = bead_body(&pinned(detail_bead(), DetailBody::Ready(fields)), 60);
+        let text = |b: &BeadBodyLine| format!("{b:?}");
+        assert_eq!(body[4], drow("Created", "2026-12-01 09:14 by Cerebro", true));
+        assert_eq!(body[5], drow("Started", "not started", true));
+        assert_eq!(body[6], drow("Owner", "henrik@kurelid.se", true));
+        assert_eq!(body[7], drow("Closed", "2026-12-02 10:00 — Delivered in PR #9", true));
+        assert_eq!(body[9], drow("Parent", "cb-kcs  open · P2  The Work pane keeps its place", false));
+        assert_eq!(body[10], drow("Blocked by", "cb-ab12  closed · P1  Sections fold", false));
+        assert_eq!(body[11], drow("", "cb-cd34  open · P3    The fold survives", false));
+        assert_eq!(body[12], drow("Blocks", "cb-z  open · P2  Later", false));
+        assert_eq!(body[13], drow("Children", "cb-x.1  open · P2  First child", false), "an event is no child, a child is no block");
+        assert_eq!(body[14], BeadBodyLine::Blank);
+        assert_eq!(body[15], BeadBodyLine::Heading("Notes".into()));
+        assert_eq!(body[16], BeadBodyLine::Body { text: "## Where we got to".into(), heading: true });
+        let comments = body.iter().position(|b| *b == BeadBodyLine::Heading("Comments".into())).unwrap();
+        assert_eq!(body[comments + 1], BeadBodyLine::Dim("2026-12-01 10:31 A".into()));
+        assert_eq!(body[comments + 2], BeadBodyLine::Body { text: "  first".into(), heading: false });
+        assert_eq!(body[comments + 3], BeadBodyLine::Body { text: "  line two".into(), heading: false });
+        assert_eq!(body[comments + 5], BeadBodyLine::Dim("2026-12-02 10:31 B".into()));
+        let order: Vec<usize> = ["Acceptance", "Description", "Design"]
+            .iter()
+            .map(|h| body.iter().position(|b| *b == BeadBodyLine::Heading((*h).into())).unwrap())
+            .collect();
+        assert!(comments < order[0] && order[0] < order[1] && order[1] < order[2], "{}", text(&body[0]));
+    }
+
+    #[test]
+    fn a_close_with_no_reason_says_so() {
+        let fields = crate::model::BeadDetailFields {
+            closed_at: Some("2026-12-02T10:00:00Z".into()),
+            ..Default::default()
+        };
+        let body = bead_body(&pinned(detail_bead(), DetailBody::Ready(fields)), 60);
+        assert_eq!(body[7], drow("Closed", "2026-12-02 10:00 — no reason given", true));
+    }
+
+    #[test]
+    fn a_relation_row_is_cut_at_the_pane_edge_and_every_child_is_listed() {
+        let fields = crate::model::BeadDetailFields {
+            dependents: (0..30)
+                .map(|i| rel(&format!("cb-p.{i}"), "open", 2, "A very long child title indeed", "parent-child"))
+                .collect(),
+            ..Default::default()
+        };
+        let body = bead_body(&pinned(detail_bead(), DetailBody::Ready(fields)), 30);
+        let children: Vec<&BeadBodyLine> = body
+            .iter()
+            .filter(|b| matches!(b, BeadBodyLine::Row { label, .. } if label.trim().is_empty() || label.starts_with("Children")))
+            .collect();
+        assert_eq!(children.len(), 30);
+        for line in children {
+            let BeadBodyLine::Row { label, value, .. } = line else { unreachable!() };
+            assert!(UnicodeWidthStr::width(label.as_str()) + UnicodeWidthStr::width(value.as_str()) <= 30, "{value:?}");
+            assert!(value.ends_with('…'), "{value:?}");
+        }
     }
 
     #[test]
@@ -8352,6 +8608,7 @@ mod tests {
             Ok(crate::model::BeadDetailFields {
                 description: Some("d".into()),
                 design: Some("g".into()),
+                ..Default::default()
             }),
         );
         assert!(matches!(

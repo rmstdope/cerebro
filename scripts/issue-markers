@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# issue-markers <issue number> - the hidden markers Moira has posted on a GitHub issue, one per
-# line in thread order: `moira-ack`, and `beads-state:<STATE>` for each status comment (cb-ajvp).
+# issue-markers <issue number> - the hidden markers the user-feedback agent has posted on a GitHub issue, one per
+# line in thread order: `fleet-ack` (read from the legacy `moira-ack` too, printed as `fleet-ack`), and `beads-state:<STATE>` for each status comment (cb-ajvp).
 #
 # Only comments written by the account gh is authenticated as (`gh api user`) are read. Anyone can
 # comment on a public issue, and the markers are HTML comments nobody sees in the rendered thread,
-# so a stranger's `<!-- moira-ack -->` would otherwise silence the acknowledgement for good and a
+# so a stranger's `<!-- fleet-ack -->` would otherwise silence the acknowledgement for good and a
 # stranger's `<!-- beads-state:RELEASED -->` would bend the status ladder.
 #
-# A marker counts only in its comment form, `<!-- moira-ack -->` or `<!-- beads-state:X -->`: a
+# A marker counts only in its comment form, `<!-- fleet-ack -->` or `<!-- beads-state:X -->`: a
 # comment that merely discusses one is not one.
 #
 # Exit 0 with the markers (nothing at all when there are none), 2 on usage, 1 when the login or the
@@ -35,5 +35,5 @@ if ! bodies="$(jq -r --arg me "$login" '.comments[] | select(.author.login == $m
   exit 1
 fi
 
-{ grep -oE '<!-- (moira-ack|beads-state:[A-Z]+) -->' <<<"$bodies" || [[ $? -eq 1 ]]; } \
-  | sed -E 's/^<!-- (.*) -->$/\1/'
+{ grep -oE '<!-- (fleet-ack|moira-ack|beads-state:[A-Z]+) -->' <<<"$bodies" || [[ $? -eq 1 ]]; } \
+  | sed -E 's/^<!-- (.*) -->$/\1/; s/^moira-ack$/fleet-ack/'

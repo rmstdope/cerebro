@@ -57,9 +57,19 @@ thread "$(comment moira-bot $'Thanks.\n<!-- moira-ack -->')" \
        "$(comment moira-bot $'Designed.\n<!-- beads-state:DESIGNED -->')" \
        "$(comment moira-bot 'We talk about beads-state:MERGED and moira-ack without the comment form.')"
 out="$(run 7)"
-expected=$'moira-ack\nbeads-state:CREATED\nbeads-state:DESIGNED'
+expected=$'fleet-ack\nbeads-state:CREATED\nbeads-state:DESIGNED'
 [[ "$out" == "$expected" ]] || fail "expected Moira's three markers in order, got: $(printf '%q' "$out")"
 pass "Moira's own markers come back in thread order, and only in their comment form"
+
+# --- the acknowledgement marker is `fleet-ack`; the legacy `moira-ack` still counts as it ---------
+
+thread "$(comment moira-bot $'Thanks.\n<!-- fleet-ack -->')" \
+       "$(comment moira-bot $'Old.\n<!-- moira-ack -->')" \
+       "$(comment stranger $'<!-- fleet-ack -->')"
+out="$(run 7)"
+expected=$'fleet-ack\nfleet-ack'
+[[ "$out" == "$expected" ]] || fail "expected fleet-ack twice (new and legacy spelling), got: $(printf '%q' "$out")"
+pass "fleet-ack and the legacy moira-ack both read as fleet-ack, a stranger's neither"
 
 # --- an unreadable login or issue is a failure, never an empty answer ----------------------------
 

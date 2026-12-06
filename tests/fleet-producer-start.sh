@@ -286,7 +286,7 @@ claimed_at_start() {
     || fail "the view logged no trigger start of $1 on $2$(evidence)"
 }
 
-# --- 1. the first producer, on the first ready bead ------------------------------------------------
+# --- 1. the first producer, on the most urgent bead ------------------------------------------------
 
 wait_until 90 "Rogue's session to start" has_session Rogue
 wait_until 10 "the view's start line for Rogue" has_start_line Rogue

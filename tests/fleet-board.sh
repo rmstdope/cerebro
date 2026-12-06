@@ -61,6 +61,8 @@ consumer="$(consumer_new board --copy)"
 printf 'Forge  architect  standby\n' > "$consumer/.cerebro/roster.conf"
 # The work pane's cadence: one declared tick of 2 s instead of the built-in 30.
 printf 'work_refresh_seconds 2\n' >> "$consumer/.cerebro/project.conf"
+# The epic gate (BRD-10) is read once, at startup, so it is declared before the view starts.
+printf 'epic_ux on\n' >> "$consumer/.cerebro/project.conf"
 
 board="$work_dir/board.json"
 bd_log="$work_dir/bd.log"
@@ -240,6 +242,29 @@ on_screen 'Merged, unverified 0' || fail "Merged, unverified does not read 0$(ev
 off_screen 'Ready to produce' || fail "the emptied Ready to produce section is still drawn$(evidence)"
 [ "$(list_calls)" -gt "$reads_before" ] || fail "the view showed a new board without reading bd again$(evidence)"
 pass "with no key pressed, the queues refresh: claimed, verified and newly parked beads move"
+
+# --- the epic gate: a waiting epic is listed and what it holds is marked (BRD-10) ------------------------
+#
+# With `epic_ux on', an open epic with children that is not agreed is work waiting for its design,
+# and every bead under it is held. The pane marks the epic `epic' and each piece still to be picked
+# up `held'; a piece under no epic, and the epic once agreed, carry neither.
+write_board <<'JSON'
+[
+  {"id":"cb-eg","title":"Epic waiting for its design","status":"open","issue_type":"epic",
+   "priority":2,"labels":[],"updated_at":"2026-10-20T00:10:00Z"},
+  {"id":"cb-eg.1","title":"Piece under the waiting epic","status":"open","issue_type":"task",
+   "priority":2,"labels":["ux:agreed"],"updated_at":"2026-10-20T00:10:00Z"},
+  {"id":"cb-free","title":"Piece under no epic","status":"open","issue_type":"task",
+   "priority":2,"labels":["ux:agreed"],"updated_at":"2026-10-20T00:10:00Z"}
+]
+JSON
+# The mark sits at the Work pane's right edge, against its border.
+row_ends() { grep -E -- "$1" "$screen" 2>/dev/null | grep -Eq -- "[[:space:]]$2│"; }
+wait_until 20 "the pane to draw the epic gate" on_screen 'cb-eg\.1'
+row_ends 'cb-eg ' epic || fail "the waiting epic's row does not end in 'epic'$(evidence)"
+row_ends 'cb-eg\.1' held || fail "the piece under the waiting epic is not marked held$(evidence)"
+grep -E -- 'cb-free' "$screen" | grep -q held && fail "a piece under no epic is marked held$(evidence)"
+pass "epic_ux on: the Work pane lists the waiting epic and marks the piece it holds (BRD-10)"
 
 # --- the view leaves cleanly ----------------------------------------------------------------------------
 

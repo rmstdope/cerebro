@@ -1,0 +1,151 @@
+<!doctype html>
+<!--
+  The house frame of a detailed drawing (cb-buko; the agreed look is docs/ui/cb-buko-tabs.html and
+  cb-buko-states.html). scripts/ux-sheet fills the two marker lines below; nothing else writes here.
+  Every class starts with `ux-' and only `body' is styled by element, so what is drawn inside a tab
+  keeps the product's own look.
+-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When the page hasn&#39;t been built yet, what does the start command do? · Start the web console with one command, in any project</title>
+<style>
+  body{margin:0;padding:1px 8px;background:#f4f4f5}
+  .ux-page{max-width:980px;margin:14px auto 30px;background:#fff;border:1px solid #e4e4e7;border-radius:10px}
+  .ux-head,.ux-tabs,.ux-intro{font-family:system-ui,-apple-system,sans-serif;line-height:normal;text-align:left;color:#18181b}
+  .ux-head{padding:14px 16px 0}
+  .ux-work{font-size:12px;color:#71717a;text-transform:uppercase;letter-spacing:.04em}
+  .ux-heading{margin:2px 0 10px;font-size:19px}
+  .ux-tabrow{position:relative}
+  .ux-tabrow::before,.ux-tabrow::after{content:"";position:absolute;top:0;bottom:1px;width:44px;pointer-events:none;opacity:0}
+  .ux-tabrow::before{left:0;background:linear-gradient(to left,rgba(255,255,255,0),#fff)}
+  .ux-tabrow::after{right:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}
+  .ux-tabrow.ux-more-left::before,.ux-tabrow.ux-more-right::after{opacity:1}
+  .ux-tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e7;padding:0 16px;overflow-x:auto}
+  .ux-tab{flex:none;border:0;border-radius:0;background:none;margin:0;font:inherit;font-size:14px;padding:8px 12px;color:#52525b;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+  .ux-tab[aria-selected="true"]{color:#18181b;border-bottom-color:#7c3aed;font-weight:600}
+  .ux-tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;font-weight:600}
+  .ux-rec{background:#ede9fe;color:#5b21b6}
+  .ux-agreed{background:#dcfce7;color:#166534}
+  .ux-panel[hidden]{display:none!important}
+  .ux-intro{padding:12px 16px 4px}
+  .ux-name{margin:0;font-size:16px}
+  .ux-cost{margin:3px 0 0;font-size:13px;color:#52525b}
+  .ux-why{margin:3px 0 0;font-size:13px;color:#5b21b6}
+  .ux-draw{padding:12px 16px 16px}
+</style></head><body>
+
+<style>
+.t{background:#14161a;color:#d6d8dc;font:13px/1.55 ui-monospace,Menlo,monospace;padding:14px 16px;border-radius:8px;white-space:pre-wrap;word-break:break-word}
+.t .p{color:#7fd17f}.t .d{color:#8a8f98}.t .e{color:#ff8a80}.t .k{color:#9ecbff}
+.cap{font:13px/1.4 system-ui,sans-serif;color:#444;margin:10px 0 6px}
+.br{border:1px solid #ccc;border-radius:8px;overflow:hidden;font:14px/1.5 system-ui,sans-serif}
+.br .bar{background:#eee;padding:6px 10px;color:#666;font-size:12px}
+.br .body{padding:24px}
+</style>
+<div class="ux-page">
+<header class="ux-head">
+<div class="ux-work">Start the web console with one command, in any project</div>
+<h1 class="ux-heading">When the page hasn&#39;t been built yet, what does the start command do?</h1>
+</header>
+<div class="ux-tabrow"><div class="ux-tabs" role="tablist">
+<button type="button" class="ux-tab" role="tab" data-ux-tab="A" id="ux-tab-A" aria-controls="ux-panel-A" aria-selected="true" tabindex="0">A — It builds the page itself<span class="ux-tag ux-rec">Recommended</span><span class="ux-tag ux-agreed">Agreed</span></button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="B" id="ux-tab-B" aria-controls="ux-panel-B" aria-selected="false" tabindex="-1">B — It stops and says how to build it</button>
+<button type="button" class="ux-tab" role="tab" data-ux-tab="C" id="ux-tab-C" aria-controls="ux-panel-C" aria-selected="false" tabindex="-1">C — It starts, and the browser says so</button>
+</div></div>
+<section class="ux-panel" role="tabpanel" id="ux-panel-A" aria-labelledby="ux-tab-A">
+<div class="ux-intro">
+<h2 class="ux-name">A — It builds the page itself<span class="ux-tag ux-rec">Recommended</span><span class="ux-tag ux-agreed">Agreed</span></h2>
+<p class="ux-cost">The first start, and the first after the page changes, takes a minute and needs pnpm installed.</p>
+<p class="ux-why">Recommended: One command whatever state the project is in, the same way the fleet view builds itself; nothing to remember after an update.</p>
+</div>
+<div class="ux-draw">
+<div class="cap">First start in a project (or after an update changed the page):</div>
+<div class="t"><span class="p">$</span> .cerebro/cerebro/scripts/cerebro-web
+<span class="d">   Compiling cerebro-web v0.1.0
+    Finished `release` profile in 41.2s
+cerebro-web: the page is not built yet - building it with pnpm
+ Lockfile is up to date, resolution step is skipped
+ Packages: +212
+vite v6.0.3 building for production...
+✓ 318 modules transformed.
+✓ built in 3.9s</span>
+cerebro-web: serving <span class="k">http://127.0.0.1:7171</span> - Ctrl-C stops it</div>
+<div class="cap">Every start after that:</div>
+<div class="t"><span class="p">$</span> .cerebro/cerebro/scripts/cerebro-web
+<span class="d">    Finished `release` profile in 0.2s</span>
+cerebro-web: serving <span class="k">http://127.0.0.1:7171</span> - Ctrl-C stops it</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-B" aria-labelledby="ux-tab-B" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">B — It stops and says how to build it</h2>
+<p class="ux-cost">Two steps on a first start and again after every update that changes the page.</p>
+</div>
+<div class="ux-draw">
+<div class="cap">First start in a project (or after an update changed the page):</div>
+<div class="t"><span class="p">$</span> .cerebro/cerebro/scripts/cerebro-web
+<span class="d">    Finished `release` profile in 41.2s</span>
+<span class="e">cerebro-web: the page is not built - run this, then start again:
+  pnpm --dir .cerebro/cerebro/web-console/ui install && pnpm --dir .cerebro/cerebro/web-console/ui build</span></div>
+<div class="cap">Once built:</div>
+<div class="t"><span class="p">$</span> .cerebro/cerebro/scripts/cerebro-web
+cerebro-web: serving <span class="k">http://127.0.0.1:7171</span> - Ctrl-C stops it</div>
+</div>
+</section>
+<section class="ux-panel" role="tabpanel" id="ux-panel-C" aria-labelledby="ux-tab-C" hidden>
+<div class="ux-intro">
+<h2 class="ux-name">C — It starts, and the browser says so</h2>
+<p class="ux-cost">The terminal looks fine; you find out only when the browser opens, and still have to build it by hand.</p>
+</div>
+<div class="ux-draw">
+<div class="t"><span class="p">$</span> .cerebro/cerebro/scripts/cerebro-web
+cerebro-web: serving <span class="k">http://127.0.0.1:7171</span> - Ctrl-C stops it</div>
+<div class="cap">Then, in the browser:</div>
+<div class="br"><div class="bar">127.0.0.1:7171</div><div class="body"><b>The web console's page isn't built yet.</b><br>Run <code>pnpm --dir .cerebro/cerebro/web-console/ui install &amp;&amp; pnpm --dir .cerebro/cerebro/web-console/ui build</code> and reload.</div></div>
+</div>
+</section>
+</div>
+<script>
+// Tabs: one panel on screen, the left and right arrow keys move between them, nothing persists.
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.ux-tabs > .ux-tab'));
+  if (!tabs.length) return;
+  var row = tabs[0].parentNode, wrap = row.parentNode;
+  function selected(){ return tabs.findIndex(function(t){ return t.getAttribute('aria-selected') === 'true'; }); }
+  // A faded edge on whichever side has tabs out of view.
+  function fade(){
+    wrap.classList.toggle('ux-more-left', row.scrollLeft > 1);
+    wrap.classList.toggle('ux-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  }
+  // Scrolls the row alone: scrollIntoView would move the page too.
+  function reveal(tab){
+    var t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 16;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 16;
+    fade();
+  }
+  function select(i){
+    tabs.forEach(function(t, n){
+      t.setAttribute('aria-selected', n === i ? 'true' : 'false');
+      t.tabIndex = n === i ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = n !== i;
+    });
+    reveal(tabs[i]);
+  }
+  tabs.forEach(function(t, i){ t.addEventListener('click', function(){ select(i); }); });
+  document.addEventListener('keydown', function(e){
+    var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // A control a drawing carries (a field, a button, a slider) keeps its own arrows.
+    if (e.target.closest && e.target.closest('.ux-draw')) return;
+    e.preventDefault();
+    var focused = tabs.indexOf(document.activeElement) >= 0;
+    var i = (selected() + step + tabs.length) % tabs.length;
+    select(i);
+    if (focused) tabs[i].focus({preventScroll: true});
+  });
+  row.addEventListener('scroll', fade);
+  window.addEventListener('resize', fade);
+  window.addEventListener('load', function(){ reveal(tabs[selected()]); });
+  reveal(tabs[selected()]);
+})();
+</script></body></html>

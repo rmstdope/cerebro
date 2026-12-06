@@ -404,7 +404,9 @@ pass "suites run N at a time, and --jobs 1 is one at a time"
 mkdir -p "$work_dir/killed"
 printf '#!/usr/bin/env bash\nkill -9 $$\n' >"$work_dir/killed/f-killed.sh"
 
-run "$work_dir/killed"
+run --results "$work_dir/killed.tsv" "$work_dir/killed"
+[[ "$(cat "$work_dir/killed.tsv")" == "$work_dir/killed/f-killed.sh"$'\t'[1-9]* ]] \
+  || fail "a killed suite is not recorded with a non-zero status: $(cat "$work_dir/killed.tsv")"
 [[ $status -eq 1 ]] || fail "a killed suite: expected exit 1, got $status
 $both"
 grep -qF -- "FAIL $work_dir/killed/f-killed.sh (" <<<"$both" || fail "a killed suite has no 'FAIL' line
@@ -689,7 +691,9 @@ cerebro_jsonl_append "\$CEREBRO_PROTECTED_STATE_DIR/errors.jsonl" '{"x":1}' || t
 exit 0
 EOF
 
-run "$work_dir/violating"
+run --results "$work_dir/violating.tsv" "$work_dir/violating"
+grep -qxF "$(printf '(protected-writes)\t1')" "$work_dir/violating.tsv" \
+  || fail "a protected write is not in the results: $(cat "$work_dir/violating.tsv")"
 [[ $status -eq 1 ]] || fail "a violating suite: expected exit 1, got $status
 $both"
 grep -qF -- "suite-runner: these suites wrote to the fleet's live logs under $work_dir/protected" <<<"$err" \

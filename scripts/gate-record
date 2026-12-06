@@ -3,7 +3,7 @@
 # What the gate ran and what it said, at which sha (cb-h14b). `tests/gate` writes it; the review
 # packet reads it, so a reviewer is told a gate passed only where a run of the gate says so.
 #
-#     gate-record add <full|part> <results-file>    # from the tree the gate ran in
+#     gate-record add <full|part> <results-file> <started>   # from the tree the gate ran in
 #     gate-record check <sha>                       # from anywhere in the consumer
 #
 # A results file is one `<unit>\t<exit status>' line per unit the run covered: each bash suite
@@ -11,8 +11,10 @@
 # some (`tests/gate --only ...').
 #
 # `add` appends one JSON line to <shared root>/.cerebro/state/gate-runs/<head sha>.jsonl, the head
-# of the tree it is run in. A tree with uncommitted changes to tracked or new files is not its
-# head, so nothing is recorded and one line on stderr says why; a failed write is exit 1, and the
+# of the tree it is run in. <started> is what the gate saw before its first unit: the head's sha, or
+# `dirty'. Nothing is recorded, and one line on stderr says why, unless the tree was clean at that
+# sha when the gate began and is still at it now: a run is a run of the head it started on, and a
+# commit made while it ran, or changes it started with, make it no run of any head; a failed write is exit 1, and the
 # gate carries on, since a record is never the reason a green gate is red. Files older than two
 # weeks are removed as one is written.
 #
@@ -31,7 +33,7 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "usage: gate-record add <full|part> <results-file> | check <sha>" >&2; exit 2; }
+usage() { echo "usage: gate-record add <full|part> <results-file> <started-sha|dirty> | check <sha>" >&2; exit 2; }
 [[ $# -ge 1 ]] || usage
 
 root="$("$script_dir/consumer-root" --shared)" || exit 1
@@ -39,8 +41,12 @@ dir="$root/.cerebro/state/gate-runs"
 
 case "$1" in
   add)
-    [[ $# -eq 3 && ( "$2" == full || "$2" == part ) && -f "$3" ]] || usage
+    [[ $# -eq 4 && ( "$2" == full || "$2" == part ) && -f "$3" ]] || usage
     sha="$(git rev-parse HEAD)" || exit 1
+    if [[ "$4" != "$sha" ]]; then
+      echo "gate-record: the gate started on '$4' and the head is $sha, so no result is recorded" >&2
+      exit 0
+    fi
     if [[ -n "$(git status --porcelain)" ]]; then
       echo "gate-record: the tree has uncommitted changes, so no result is recorded for $sha" >&2
       exit 0
@@ -64,8 +70,8 @@ case "$1" in
       . as $runs
       | ([$runs[] | select(.full)] ) as $fulls
       | if ($fulls | length) == 0 then "none\tno full gate run is recorded at this head"
-        elif ([$fulls[] | select([.results[]] | all(. == 0))] | length) > 0 then
-          "one-run\t" + ([$fulls[] | select([.results[]] | all(. == 0))] | last | .at)
+        elif ([$fulls[] | select((.results | length) > 0 and ([.results[]] | all(. == 0)))] | length) > 0 then
+          "one-run\t" + ([$fulls[] | select((.results | length) > 0 and ([.results[]] | all(. == 0)))] | last | .at)
         else
           ($fulls | last) as $ref
           | ([$ref.results | keys[]]) as $units

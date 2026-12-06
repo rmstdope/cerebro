@@ -16,27 +16,30 @@ printf '.cerebro/state\n' >"$consumer/.gitignore"
 git_q -C "$consumer" add -A
 git_q -C "$consumer" commit -q -m links
 head="$(git -C "$consumer" rev-parse HEAD)"
-rec() { (cd "$consumer" && .cerebro/cerebro/scripts/gate-record "$@"); }
+rec() {
+  if [[ "$1" == add_ ]]; then set -- add "$2" "$3" "${4:-$head}"; fi
+  (cd "$consumer" && .cerebro/cerebro/scripts/gate-record "$@")
+}
 results() { local f="$work_dir/results.$RANDOM"; printf '%b' "$1" >"$f"; echo "$f"; }
 
 out="$(rec check "$head")"
 [[ "$out" == none$'\t'* ]] || fail "a head with no record answered: $out"
 pass "a head nothing was recorded for has no result"
 
-rec add full "$(results 'a.sh\t0\nb.sh\t1\ncargo\t0\n')"
+rec add_ full "$(results 'a.sh\t0\nb.sh\t1\ncargo\t0\n')"
 [[ -f "$consumer/.cerebro/state/gate-runs/$head.jsonl" ]] || fail "add wrote no record at the head's sha"
 out="$(rec check "$head")"
 [[ "$out" == none$'\t'*b.sh* ]] || fail "a red full run answered: $out"
-rec add part "$(results 'b.sh\t0\n')"
+rec add_ part "$(results 'b.sh\t0\n')"
 out="$(rec check "$head")"
 [[ "$out" == $'piecewise\tb.sh' ]] || fail "a red run then a green rerun answered: $out"
 pass "a red full run is none, and green reruns of its reds are piecewise naming them"
 
-rec add part "$(results 'b.sh\t2\n')"
+rec add_ part "$(results 'b.sh\t2\n')"
 out="$(rec check "$head")"
 [[ "$out" == none$'\t'*b.sh* ]] || fail "a later red rerun was outvoted by an earlier green: $out"
-rec add part "$(results 'b.sh\t0\n')"
-rec add full "$(results 'a.sh\t0\nb.sh\t0\ncargo\t0\n')"
+rec add_ part "$(results 'b.sh\t0\n')"
+rec add_ full "$(results 'a.sh\t0\nb.sh\t0\ncargo\t0\n')"
 out="$(rec check "$head")"
 [[ "$out" == one-run$'\t'* ]] || fail "a green full run answered: $out"
 pass "the latest result of a unit decides, and a green full run is one run"
@@ -44,11 +47,24 @@ pass "the latest result of a unit decides, and a green full run is one run"
 printf 'a.sh\t0\n' >"$work_dir/only-part"
 other="$work_dir/repo/untracked"
 echo x >"$other"
-rec add full "$work_dir/only-part" 2>"$work_dir/err" || fail "add on a dirty tree exited non-zero"
+rec add_ full "$work_dir/only-part" 2>"$work_dir/err" || fail "add on a dirty tree exited non-zero"
 grep -q "uncommitted" "$work_dir/err" || fail "a dirty tree said nothing: $(cat "$work_dir/err")"
 [[ "$(wc -l <"$consumer/.cerebro/state/gate-runs/$head.jsonl" | tr -d ' ')" -eq 5 ]] || fail "a dirty tree was recorded"
 rm -f "$other"
-pass "a tree with uncommitted changes records nothing"
+rec add full "$work_dir/only-part" dirty 2>"$work_dir/err"
+grep -q "started on 'dirty'" "$work_dir/err" || fail "a gate begun on a dirty tree was recorded: $(cat "$work_dir/err")"
+rec add full "$work_dir/only-part" 0000000000000000000000000000000000000000 2>"$work_dir/err"
+grep -q "started on" "$work_dir/err" || fail "a gate begun at another sha was recorded"
+[[ "$(wc -l <"$consumer/.cerebro/state/gate-runs/$head.jsonl" | tr -d ' ')" -eq 5 ]] || fail "a run begun elsewhere was recorded"
+pass "a tree with uncommitted changes, or a gate begun elsewhere, records nothing"
+
+printf '' >"$work_dir/empty"
+git_q -C "$consumer" commit -q --allow-empty -m next
+head2="$(git -C "$consumer" rev-parse HEAD)"
+rec add full "$work_dir/empty" "$head2"
+out="$(rec check "$head2")"
+[[ "$out" != one-run* ]] || fail "a full run with no units read as one run: $out"
+pass "a full run that covered no unit is not a pass"
 
 out="$(rec check 0000000000000000000000000000000000000000)"
 [[ "$out" == none$'\t'* ]] || fail "another sha answered: $out"

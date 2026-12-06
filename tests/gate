@@ -55,6 +55,10 @@ if [[ ${#only[@]} -gt 0 ]]; then
   done
 fi
 
+# What the record is of: the head this run starts on, and nothing if the tree is not clean at it.
+started="$(git rev-parse HEAD 2>/dev/null)" || started=dirty
+[[ -z "$(git status --porcelain 2>/dev/null)" ]] || started=dirty
+
 record="$(mktemp)"
 trap 'rm -f "$record"' EXIT
 
@@ -70,8 +74,12 @@ echo "== bash suites =="
 # evidence (cb-kf8). A red run names the directory on stderr as an absolute path (cb-wxr), so a
 # reader standing in another directory can use it; the path is already gitignored.
 if [[ ${#only[@]} -eq 0 || ${#suites_only[@]} -gt 0 ]]; then
-  if ! bash scripts/suite-runner ${suites_only[@]+"${suites_only[@]}"} --results "$record" tests; then
+  bash scripts/suite-runner ${suites_only[@]+"${suites_only[@]}"} --results "$record" tests
+  rc=$?
+  if [[ $rc -ne 0 ]]; then
     status=1
+    # A runner that died before it listed its suites left them unrecorded: say it was red.
+    awk -F'\t' '$2 != 0 { red = 1 } END { exit !red }' "$record" || printf '(suite-runner)\t%s\n' "$rc" >>"$record"
   fi
 fi
 
@@ -108,7 +116,7 @@ fi
 # The record is courtesy to the reviewer and never the reason a green gate is red.
 kind=part
 [[ ${#only[@]} -gt 0 ]] || kind=full
-bash scripts/gate-record add "$kind" "$record" || echo "gate: no record written" >&2
+bash scripts/gate-record add "$kind" "$record" "$started" || echo "gate: no record written" >&2
 
 if [[ $status -eq 0 ]]; then
   echo "gate: green"

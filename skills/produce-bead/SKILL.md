@@ -274,9 +274,9 @@ is what the review packet's gate line says, never your word. **When the gate's r
 bounds under outside load** (a suite that timed out while the machine was busy, red in one run and
 green alone), do not rerun the whole gate until it happens to pass and do not claim it did. Read
 the failing suite's log, reproduce the red once alone, then rerun only the units that were red,
-`bash tests/gate --only tests/<suite>.sh --only cargo` (`gate_full` names the project's own gate;
-a gate that records nothing makes a packet with "no gate result", which the reviewer answers by
-running the suites the change touches). When every unit has gone green at the head, the packet says
+`bash tests/gate --only tests/<suite>.sh --only cargo` (`--only` and the record are cerebro's own gate's; a consumer's gate records only if it calls
+`scripts/gate-record add`, and otherwise its packet says "no gate result", which the reviewer
+answers by running the suites the change touches). When every unit has gone green at the head, the packet says
 so, "never in one run" and the reruns named, and the pull request body says the same in your words.
 A red that is a fault in the change is a fix and a new full run, not a rerun. Never edit a time
 bound to get a green: the bounds are Sage's.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # R13 (FLV-9), as a navigator meets it: a producer is started, with a bead claimed for it, when a
-# ranked UX-agreed unclaimed bead exists; at most one every 30 seconds. A SYSTEM suite
+# ranked unclaimed bead exists, UX-agreed or a bug, the most urgent first; at most one every 30 seconds. A SYSTEM suite
 # (.cerebro/test-architecture.md): it builds the real `cerebro-tui', runs it on a pseudo-terminal
 # over a throwaway consumer, and asserts what the fleet and the board were left with. The rules
 # underneath - the trigger and its spacing (`triggers::start_decision', `role_start_too_soon'),
@@ -19,12 +19,13 @@
 # the board said about its bead at that moment, reports `working' through the real `agent-state',
 # and waits to be killed.
 #
-# The fleet is two standby producers, Rogue and Gambit, and the board holds two beads a producer
-# may take (cb-b1 at P1, cb-b2 at P2, both `ux:agreed'). Two things are watched, in the order a
-# person would see them:
-#   1. Rogue is started on cb-b1, which is claimed for Rogue - in progress, Rogue's, with its tree
+# The fleet is two standby producers, Rogue and Gambit, and the board holds three beads a producer
+# may take, whose ids sort the opposite way to their urgency: cb-b9, a `bugfix' bug at P0, cb-b2 at
+# P2 and cb-b1 at P3 (both `ux:agreed'). Two things are watched, in the order a person would see
+# them:
+#   1. Rogue is started on the bug, cb-b9, which is claimed for Rogue - in progress, Rogue's, with its tree
 #      made - before Rogue's session exists;
-#   2. Gambit is started on cb-b2, claimed the same way, no sooner than the declared spacing after
+#   2. Gambit is started on cb-b2 (not cb-b1; cb-b1 is left for the next), claimed the same way, no sooner than the declared spacing after
 #      Rogue: in between, the view logged an evaluation in which Gambit was due and held by it.
 # Which beads a producer may NOT take - unranked, un-agreed, held - is `assignable-beads'' own
 # decision, proven in tests/assignable-beads.sh and not re-proven here (cb-n895).
@@ -101,8 +102,11 @@ bead() {
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z"
   }' > "$beads/$1.json"
 }
-bead cb-b1   1 '["ux:agreed"]'
+# Ids sort the opposite way to urgency, and the most urgent bead is a bug: a view that served the
+# queue in id order, ignored priority or never offered a `bugfix' bead starts the wrong bead first.
+bead cb-b1   3 '["ux:agreed"]'
 bead cb-b2   2 '["ux:agreed"]'
+bead cb-b9   0 '["bugfix"]'
 
 # --- stub bd: one JSON file per bead, every call logged -------------------------------------------
 cat > "$stubs/bd" <<'STUB'
@@ -286,8 +290,8 @@ claimed_at_start() {
 
 wait_until 90 "Rogue's session to start" has_session Rogue
 wait_until 10 "the view's start line for Rogue" has_start_line Rogue
-claimed_at_start Rogue cb-b1
-pass "Rogue is started on cb-b1, claimed for Rogue and its tree made before the session began"
+claimed_at_start Rogue cb-b9
+pass "Rogue is started on the P0 bug cb-b9, last by id, claimed for Rogue and its tree made before the session began"
 
 # --- 2. the second producer, no sooner than the declared spacing later -----------------------------
 
@@ -304,6 +308,8 @@ jq -se --arg from "$(start_ts Rogue)" --arg to "$(start_ts Gambit)" --argjson sp
   || fail "no evaluation between the two starts shows Gambit held by the ${spacing}s spacing$(evidence)"
 pass "Gambit is started on cb-b2, claimed the same way, $((gambit_at - rogue_at))s after Rogue and held by the spacing in between"
 
+[ "$(jq -r '.assignee // ""' "$beads/cb-b1.json")" = "" ] \
+  || fail "cb-b1, the least urgent bead, was claimed before the more urgent ones$(evidence)"
 [ "$(session_count)" = 2 ] || fail "expected exactly two sessions, got $(session_count)$(evidence)"
 
 suite_passed

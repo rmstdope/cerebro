@@ -268,6 +268,19 @@ before the gate, since the Rust build tree is what fills a disk. The brief marks
 undeclared gate; heed it. With no gate at all the launcher would have refused you, so an empty
 answer is a fault to report, never a licence to improvise one.
 
+**Commit before you gate, and read the record.** `tests/gate` writes what it ran, unit by unit, at
+the head's sha (`scripts/gate-record`), and only from a tree with nothing uncommitted: that record
+is what the review packet's gate line says, never your word. **When the gate's reds are time
+bounds under outside load** (a suite that timed out while the machine was busy, red in one run and
+green alone), do not rerun the whole gate until it happens to pass and do not claim it did. Read
+the failing suite's log, reproduce the red once alone, then rerun only the units that were red,
+`bash tests/gate --only tests/<suite>.sh --only cargo` (`gate_full` names the project's own gate;
+a gate that records nothing makes a packet with "no gate result", which the reviewer answers by
+running the suites the change touches). When every unit has gone green at the head, the packet says
+so, "never in one run" and the reruns named, and the pull request body says the same in your words.
+A red that is a fault in the change is a fix and a new full run, not a rerun. Never edit a time
+bound to get a green: the bounds are Sage's.
+
 **Then run the plan's *Validation***, every command under that heading, and record its result in
 the PR body: the gate proves the tests, the validation proves the acceptance, and the verifier
 later runs the same commands. A validation that cannot pass is a plan that was wrong; amend the
@@ -341,14 +354,16 @@ review on, and pass on what the script said about why. Before each invocation re
 `reviewed_head` from `gh pr view <n> --json headRefOid`.
 
 **A cold read gets one thing in its prompt: the review packet**, printed by one script, with
-`<sha>` the full 40-character sha your fast gate just passed at:
+`<sha>` the full 40-character sha of the head you gated (it is refused unless that is the pull
+request's head; what the gate did there is read from its record, not from you):
 
 ```bash
 .cerebro/cerebro/scripts/review-packet <id> <n> --gated <sha> > /tmp/packet-<id>.md && wc -c < /tmp/packet-<id>.md
 ```
 
 It carries the head sha, the changed files, the diff, the bead's description, acceptance, plan
-and notes, and the gate's result at that head, so the sub-agent fetches none of it again and
+and notes, and the gate's result at that head as the gate recorded it (passed in one run, passed
+suite by suite with the reruns named, or no result), so the sub-agent fetches none of it again and
 re-runs a test only when a finding says why. A wholly deleted file appears in it as one line, its
 path and line count with the `git show` that reads it; every other changed line is there. **Hand
 it over whole, never edited**: at 50,000 bytes or fewer, paste the file's contents as the prompt;

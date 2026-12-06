@@ -877,6 +877,25 @@ order="$(started | tr '\n' ' ')"
 $both"
 pass "a suite that reads stdin cannot swallow the suites after it"
 
+# --- --only and --results (cb-h14b): a rerun of one suite, and what each suite said ---
+mkdir -p "$work_dir/rerun"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$work_dir/rerun/green.sh"
+printf '#!/usr/bin/env bash\nexit 3\n' >"$work_dir/rerun/red.sh"
+run --jobs 1 --results "$work_dir/rerun.tsv" "$work_dir/rerun"
+[[ $status -eq 1 ]] || fail "--results: expected exit 1 with a red suite, got $status
+$both"
+[[ "$(sort "$work_dir/rerun.tsv")" == "$(printf '%s\t0\n%s\t3' "$work_dir/rerun/green.sh" "$work_dir/rerun/red.sh")" ]] \
+  || fail "--results: not each suite and its status: $(cat "$work_dir/rerun.tsv")"
+run --jobs 1 --only "$work_dir/rerun/green.sh" --results "$work_dir/only.tsv" "$work_dir/rerun"
+[[ $status -eq 0 ]] || fail "--only a green suite: expected exit 0, got $status
+$both"
+[[ "$(cat "$work_dir/only.tsv")" == "$(printf '%s\t0' "$work_dir/rerun/green.sh")" ]] \
+  || fail "--only ran or recorded more than the one suite: $(cat "$work_dir/only.tsv")"
+! grep -qF "red.sh" <<<"$out" || fail "--only started a suite it was not given: $out"
+run --only "$work_dir/rerun/nope.sh" "$work_dir/rerun"
+[[ $status -eq 2 ]] || fail "--only a path that is no suite: expected exit 2, got $status"
+pass "--only reruns just the named suites and --results says what each one returned"
+
 default_runs_after="$(ls "$default_log_root" 2>/dev/null || true)"
 [[ "$default_runs_after" == "$default_runs_before" ]] || fail "a call in this suite wrote to the default log root at $default_log_root.
 Every call must carry --log-dir under \$work_dir; go through \`run', which supplies one.

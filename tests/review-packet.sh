@@ -12,7 +12,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$repo_root/tests/lib/consumer.sh"
 
-consumer="$(consumer_new repo --link review-packet project-conf consumer-root)"
+consumer="$(consumer_new repo --link review-packet project-conf consumer-root gate-record)"
 stub="$work_dir/stub"
 mkdir -p "$stub"
 
@@ -55,7 +55,7 @@ base_sha="0123456789abcdef0123456789abcdef01234567"
 
 reset() {
   unset GH_VIEW_EXIT GH_FILES_EXIT GH_DIFF_EXIT BD_SHOW_EXIT
-  rm -f "$stub/view-2.json" "$stub/viewed" "$consumer/Makefile"
+  rm -f "$stub/view-2.json" "$stub/viewed" "$consumer/Makefile" "$record_file"
   printf 'gate_fast bash tests/gate\n' > "$consumer/.cerebro/project.conf"
   jq -n --arg h "$head_sha" --arg b "$base_sha" '{number: 7, title: "feat(cb-x): a thing", headRefOid: $h,
     baseRefName: "main", baseRefOid: $b, url: "https://github.com/o/r/pull/7"}' > "$stub/view.json"
@@ -66,10 +66,22 @@ reset() {
     design: "## Context\nThe plan body.", notes: "## Navigator'"'"'s answer\nYes."}]' > "$stub/show.json"
 }
 
+# The gate's record at the head, as tests/gate writes it through scripts/gate-record.
+record_file="$consumer/.cerebro/state/gate-runs/$head_sha.jsonl"
+record() {   # record <full|part> <unit=rc>...
+  local full=false units=() u
+  [[ "$1" == full ]] && full=true
+  shift
+  for u in "$@"; do units+=("{\"${u%%=*}\": ${u##*=}}"); done
+  mkdir -p "$(dirname "$record_file")"
+  printf '%s\n' "${units[@]}" | jq -s -c --argjson full "$full" '{at: "2026-12-06T10:00:00Z", full: $full, results: add}' >>"$record_file"
+}
+
 packet() { (cd "$consumer" && .cerebro/cerebro/scripts/review-packet "$@"); }
 
 # --- the happy path ---
 reset
+record full a.sh=0 cargo=0
 set +e; out="$(packet cb-x 7 --gated "$head_sha")"; rc=$?; set -e
 [[ $rc -eq 0 ]] || fail "a packet at the gated head exited $rc: $out"
 grep -qF "$head_sha" <<<"$out" || fail "the packet does not name the head sha: $out"
@@ -79,11 +91,34 @@ grep -qxF "+echo hello" <<<"$out" || fail "the packet does not carry the diff: $
 grep -qxF "> The plan body." <<<"$out" || fail "the packet does not carry the plan, quoted: $out"
 grep -qxF "> A thing is printed." <<<"$out" || fail "the packet does not carry the acceptance: $out"
 grep -qxF "> Why a thing." <<<"$out" || fail "the packet does not carry the description: $out"
-grep -qF '`bash tests/gate` passed at '"$head_sha" <<<"$out" \
-  || fail "the packet does not say the gate passed at the head: $out"
+grep -qF '`bash tests/gate` passed in one run at '"$head_sha" <<<"$out" \
+  || fail "the packet does not say the gate passed in one run at the head: $out"
 grep -qxF "> ## Navigator's answer" <<<"$out" || fail "a heading in the notes was not quoted: $out"
 ! grep -qx "## Context" <<<"$out" || fail "a heading in the plan passed for one of the packet's own: $out"
 pass "a packet at the gated head carries the sha, files, diff, plan, acceptance and gate result"
+
+# --- the three sentences: one run, suite by suite, no result ---
+reset
+record full a.sh=0 b.sh=1 cargo=0
+record part b.sh=0
+out="$(packet cb-x 7 --gated "$head_sha")"
+grep -qF "never passed in one run at $head_sha" <<<"$out" || fail "a suite-by-suite pass was not said as such: $out"
+grep -qF "Rerun: b.sh." <<<"$out" || fail "the rerun is not named: $out"
+! grep -qF "gate\` passed in one run" <<<"$out" || fail "a suite-by-suite pass was called one run: $out"
+reset
+record full a.sh=0 b.sh=1
+out="$(packet cb-x 7 --gated "$head_sha")"
+grep -qF "No gate result is recorded for $head_sha" <<<"$out" || fail "a red run was not said to have no result: $out"
+! grep -qE "passed (in one run )?at|never passed" <<<"$out" || fail "a red record read as a pass: $out"
+reset
+rm -f "$record_file"
+out="$(packet cb-x 7 --gated "$head_sha")"
+grep -qF "No gate result is recorded for $head_sha" <<<"$out" || fail "a head with no record was not said: $out"
+reset
+mkdir -p "$(dirname "$record_file")"; echo 'not json' > "$record_file"
+out="$(packet cb-x 7 --gated "$head_sha")"
+grep -qF "No gate result is recorded" <<<"$out" || fail "an unreadable record read as a pass: $out"
+pass "the packet says one run, suite by suite with the reruns, or no result, only from the gate's record"
 
 # --- a gate at another sha is refused ---
 reset
@@ -150,6 +185,7 @@ pass "a diff that carries backtick runs is fenced by a longer fence"
 
 # --- the gate command: gate_fast as declared, a detected one said so, none said ---
 reset
+record full a.sh=0
 : > "$consumer/.cerebro/project.conf"
 printf 'check:\n\ttrue\n' > "$consumer/Makefile"
 out="$(packet cb-x 7 --gated "$head_sha")"

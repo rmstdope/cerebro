@@ -1,6 +1,6 @@
 [
   {
-    "_": "The four sweeps' decisions, and every word either fleet view says about a finding. sweeps::tests::the_shared_table_is_answered in fleet-view/src/sweeps.rs answers this file. The second implementation - the Emacs fleet view's own copy - was removed with that view (cb-abs.1); the rows stay, because they ARE the rule. JSON rather than a tab-separated table because one sweep's candidate carries a nested list. An element carrying this `_' key is a comment and is skipped by both readers. `prompt' is the header's own wording."
+    "_": "The four sweeps' decisions, and every word the fleet view says about a finding. sweeps::tests::the_shared_table_is_answered in fleet-view/src/sweeps.rs answers this file. The second implementation - the Emacs fleet view's own copy - was removed with that view (cb-abs.1); the rows stay, because they ARE the rule. JSON rather than a tab-separated table because one sweep's candidate carries a nested list. An element carrying this `_' key is a comment and is skipped by the reader. `prompt' is the header's own wording."
   },
   {
     "name": "epics: every child closed, and long enough ago",

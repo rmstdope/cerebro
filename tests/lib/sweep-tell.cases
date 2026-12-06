@@ -26,8 +26,7 @@
 #   state           The derived row state: `idle' `working' `asking' `waiting' `up' `unknown'
 #                   `dead' `standby'. Only an exact `idle' is ever told.
 #   hosted          `yes' when THIS view holds a live session for the agent it could type into.
-#                   Rust's `SessionHost::supervisable'; Emacs's `cerebro--session' answering a
-#                   live buffer. NOT the elisp triage teller's weaker `external' test.
+#                   Rust's `SessionHost::supervisable'.
 #   since_mark_s    Seconds since this name's mark - the last sweep line typed into it, or the
 #                   first tick this view saw a session for it. `-' when this view holds no mark.
 #   pending         `yes' when a mark has already passed while this name was not idle.

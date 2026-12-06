@@ -353,9 +353,9 @@ Each of these answers one question in one place. Add a caller, never a second co
   `scripts/tracked-links`.
 - **`.cerebro/` is deny-listed, not allow-listed.** The consumer ignores `worktrees`, `state` and
   `scratch` and tracks the rest, so a new runtime artifact must be added to `.gitignore`.
-- **`.cerebro/cerebro/scripts/` is hard-coded in places that must agree**: the web console's
-  script directory (`web-console/src/main.rs`) and the paths that docs, agents, skills and messages
-  tell a reader to run. The fleet view is handed its directory by `scripts/cerebro-tui`
+- **`.cerebro/cerebro/scripts/` is hard-coded in places that must agree**: the paths that docs,
+  agents, skills and messages tell a reader to run. The fleet view and the web console are handed
+  their directory, and the roots, by `scripts/cerebro-tui` and `scripts/cerebro-web`
   (`CEREBRO_SCRIPTS`), and the launchers themselves work from anywhere.
 - **Snippets in `skills/` and `agents/` are pasted into whatever shell an agent has.** An unquoted
   `${X:+--flag $X}` word-splits in bash and not in zsh; `scripts/portable-snippets` catches it.

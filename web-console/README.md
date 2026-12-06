@@ -1,10 +1,11 @@
 # Cerebro web console
 
-For development, run the Rust service and Vite in separate terminals from the repository
-root:
+To use it, run `.cerebro/cerebro/scripts/cerebro-web` (it builds the page when needed). For
+development, run the Rust service through the launcher and Vite in separate terminals from the
+repository root:
 
 ```bash
-cargo run -p cerebro-web
+.cerebro/cerebro/scripts/cerebro-web
 pnpm --dir web-console/ui dev
 ```
 

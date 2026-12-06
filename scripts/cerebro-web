@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+#
+# Starts the web console. The one script here, besides cerebro-tui, meant for a person to type,
+# from anywhere inside a consumer:
+#
+#     .cerebro/cerebro/scripts/cerebro-web
+#
+# It resolves the consumer's roots ONCE (`consumer-root --hints'), exports them with the scripts
+# directory, cd's to the enclosing consumer, has Cargo build the service, builds the page with pnpm
+# when it is missing or has changed since it was last built, and exec's the binary it built. The
+# binary resolves NO root of its own and refuses to start without the four variables, which is what
+# a `cargo run' typed by hand gets, by design (cb-cfch; scripts/cerebro-tui is the same shape).
+#
+# Cargo's and pnpm's own output is left visible: a first start compiles and builds for a minute, and
+# a silent minute looks like a hang. Built, then exec'd by this script, so nothing Cargo injects
+# reaches the service (.cerebro/traps.md).
+#
+# What "changed since it was built" means: web-console/ui/dist/.cerebro-built holds a checksum of the
+# page's sources, written only after pnpm succeeded; a different checksum, or none, builds again.
+#
+#   exit 0   never returns - the binary replaces this process.
+#   exit 2   any argument, not inside a consumer, no cargo, or a page that needs building and no
+#            pnpm. One line on stderr each.
+#   exit 1   the page did not build (pnpm's output stays above the line).
+#   other    the service did not build: cargo's own status.
+
+set -euo pipefail
+
+if [[ $# -gt 0 ]]; then
+  echo "usage: cerebro-web (no arguments; run it from anywhere inside the consumer)" >&2
+  exit 2
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+SOURCE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+
+hints="$("$SCRIPT_DIR/consumer-root" --hints 2>/dev/null)" || {
+  echo "cerebro-web: not inside a consumer - run this from a repository that mounts cerebro" >&2
+  exit 2
+}
+{ IFS= read -r CEREBRO_CONSUMER_ROOT
+  IFS= read -r CEREBRO_CONSUMER_SHARED_ROOT
+  IFS= read -r CEREBRO_CONSUMER_MOUNT; } <<<"$hints"
+if [[ -z "$CEREBRO_CONSUMER_SHARED_ROOT" ]]; then
+  CEREBRO_CONSUMER_SHARED_ROOT="$CEREBRO_CONSUMER_ROOT"
+fi
+CEREBRO_SCRIPTS="$SCRIPT_DIR"
+export CEREBRO_CONSUMER_ROOT CEREBRO_CONSUMER_SHARED_ROOT CEREBRO_CONSUMER_MOUNT CEREBRO_SCRIPTS
+
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "cerebro-web: cargo is not on PATH - install Rust and Cargo" >&2
+  exit 2
+fi
+
+cd "$CEREBRO_CONSUMER_ROOT"
+artifacts="$(cargo build --release --locked --message-format=json-render-diagnostics \
+  --manifest-path "$SOURCE_ROOT/Cargo.toml" \
+  --package cerebro-web --bin cerebro-web)"
+
+binary=""
+while IFS= read -r line; do
+  if [[ $line == *'"reason":"compiler-artifact"'* && $line =~ \"executable\":\"([^\"]+)\" ]]; then
+    binary="${BASH_REMATCH[1]}"
+  fi
+done <<<"$artifacts"
+if [[ -z "$binary" ]]; then
+  echo "cerebro-web: cargo built nothing to run - expected the cerebro-web binary" >&2
+  exit 2
+fi
+
+# The page. Its sources only: no node_modules, no dist, no tests.
+ui="$SOURCE_ROOT/web-console/ui"
+stamp="$ui/dist/.cerebro-built"
+sources_sum() {
+  # A source that is not there is not an error (find exits 1 for it): the sum just differs.
+  ( cd "$ui" && { find src index.html package.json pnpm-lock.yaml vite.config.ts components.json \
+      'tsconfig*.json' -type f 2>/dev/null || true; } | LC_ALL=C sort | xargs cksum | cksum )
+}
+want="$(sources_sum)"
+reason=""
+if [[ ! -f "$ui/dist/index.html" ]]; then
+  reason="the page is not built yet"
+elif [[ "$(cat "$stamp" 2>/dev/null || true)" != "$want" ]]; then
+  reason="the page has changed since it was built"
+fi
+
+if [[ -n "$reason" ]]; then
+  if ! command -v pnpm >/dev/null 2>&1; then
+    echo "cerebro-web: the page is not built and pnpm is not on PATH - install pnpm (https://pnpm.io/installation)" >&2
+    exit 2
+  fi
+  echo "cerebro-web: $reason - building it with pnpm" >&2
+  rm -f "$stamp"
+  if ! { pnpm --dir "$ui" install --frozen-lockfile && pnpm --dir "$ui" build; } >&2; then
+    echo "cerebro-web: the page did not build - pnpm's output is above" >&2
+    exit 1
+  fi
+  printf '%s\n' "$want" > "$stamp"
+fi
+
+exec "$binary"

@@ -64,7 +64,9 @@ async function serve(binary: string, root: string) {
     let errors = "";
     const child = spawn(binary, [], {
       cwd: root, stdio: ["ignore", "ignore", "pipe"],
-      env: { ...process.env, CEREBRO_SHARED_ROOT: root, CEREBRO_WEB_ADDRESS: `127.0.0.1:${port}`, CLAUDE_CONFIG_DIR: path.join(root, "claude") },
+      env: { ...process.env, CEREBRO_CONSUMER_ROOT: root, CEREBRO_CONSUMER_SHARED_ROOT: root,
+             CEREBRO_CONSUMER_MOUNT: ".cerebro/cerebro", CEREBRO_SCRIPTS: path.join(root, ".cerebro/cerebro/scripts"),
+             CEREBRO_WEB_ADDRESS: `127.0.0.1:${port}`, CLAUDE_CONFIG_DIR: path.join(root, "claude") },
     });
     service = child;
     child.stderr!.on("data", chunk => { errors += chunk; });

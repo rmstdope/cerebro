@@ -299,24 +299,13 @@ board's lanes. It needs Rust and [pnpm](https://pnpm.io/installation). It draws 
 publishes, so keep `cerebro-tui` running: the Start, Finish and Kill buttons work only while a
 fleet view holds the lease, and the page says **Read-only** when none does.
 
-In this repository, build the page once (and again after the UI changes), then run the service:
+Start it from anywhere inside the consumer:
 
 ```bash
-pnpm --dir web-console/ui install
-pnpm --dir web-console/ui build
-cargo run -p cerebro-web
+.cerebro/cerebro/scripts/cerebro-web
 ```
 
-Open <http://127.0.0.1:7171>. `CEREBRO_WEB_ADDRESS` sets another address; the service binds only
-to this machine.
-
-In a consumer, the service does not yet find the built page, so serve the page with Vite instead.
-Run these from the consumer root in two terminals, then open <http://127.0.0.1:5173>:
-
-```bash
-cargo run --manifest-path .cerebro/cerebro/Cargo.toml -p cerebro-web
-pnpm --dir .cerebro/cerebro/web-console/ui install && pnpm --dir .cerebro/cerebro/web-console/ui dev
-```
+Open <http://127.0.0.1:7171>. The first start, and the first after an update changes the page, builds the page and takes a minute. `CEREBRO_WEB_ADDRESS` sets another address; the service binds only to this machine.
 
 What the page does, and the API behind it, is `web-console/README.md`.
 

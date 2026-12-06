@@ -1082,6 +1082,13 @@ pub fn past_ux_stage(bead: &Bead) -> bool {
         .any(|l| l == STAGE_LABEL || l == SKIP_LABEL)
 }
 
+/// The family of the bead ID: its direct parent by id prefix (`cb-a.1` and `cb-a.2` share `cb-a`;
+/// `cb-a.1.1` is `cb-a.1`'s), `None` for a top-level bead. `candidate-label-policy.jq`'s
+/// `family_id` is the script's answer; `tests/reader_contracts.rs` holds the two together.
+pub fn family_of(id: &str) -> Option<&str> {
+    id.rsplit_once('.').map(|(parent, _)| parent)
+}
+
 /// Whether BEAD is a bug (`bugfix`): a builder's, never UX's.
 pub fn is_bug(bead: &Bead) -> bool {
     bead.labels.iter().any(|l| l == BUGFIX_LABEL)
@@ -1169,7 +1176,7 @@ fn parent_ids(beads: &[Bead]) -> BTreeSet<String> {
     beads
         .iter()
         .filter(|bead| !is_event(bead))
-        .filter_map(|bead| bead.id.rsplit_once('.').map(|(parent, _)| parent.to_string()))
+        .filter_map(|bead| family_of(&bead.id).map(str::to_string))
         .collect()
 }
 
@@ -1189,7 +1196,7 @@ fn closed_parent_ids(beads: &[Bead]) -> BTreeSet<String> {
     let mut parents = BTreeSet::new();
     let mut open_or_inflight = BTreeSet::new();
     for bead in beads.iter().filter(|bead| !is_event(bead)) {
-        let Some((parent, _)) = bead.id.rsplit_once('.') else { continue };
+        let Some(parent) = family_of(&bead.id) else { continue };
         let parent = parent.to_string();
         parents.insert(parent.clone());
         if bead.status != "closed" {

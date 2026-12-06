@@ -11,7 +11,7 @@
 # fire-and-forget and Cerebro writes nothing back to say it heard. Read
 # `tests/lib/supervise.cases`' header for the conventions this one copies deliberately.
 #
-# WHAT BOTH READERS MUST BIND. The rows assume `cerebro-triage-repeat' / `TRIAGE_REPEAT_SECONDS'
+# WHAT THE READER MUST BIND. The rows assume `cerebro-triage-repeat' / `TRIAGE_REPEAT_SECONDS'
 # is 600, so a reader binds or passes exactly that number rather than whatever the running fleet
 # is customised to.
 #

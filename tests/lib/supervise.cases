@@ -14,11 +14,11 @@
 # siblings mean when they say they copy them (cb-abs.2 - it was `supervisor.cases`' header until
 # that file went with the second implementation it existed to hold). The conventions are: a
 # comment block naming every reader by symbol; a WHY IT IS ONE FILE paragraph saying what a wrong
-# answer costs; WHAT BOTH READERS MUST BIND, naming every threshold a row assumes so a reader binds
+# answer costs; WHAT THE READER MUST BIND, naming every threshold a row assumes so a reader binds
 # those numbers rather than whatever the running fleet is customised to; THE COLUMNS, in order,
 # tab- or space-separated, one word per cell; and the rows themselves in commented groups.
 #
-# WHAT BOTH READERS MUST BIND. The rows assume `cerebro-end-grace' 30, so a reader binds or passes
+# WHAT THE READER MUST BIND. The rows assume `cerebro-end-grace' 30, so a reader binds or passes
 # exactly that number rather than whatever the running fleet is customised to. There is no answer
 # timeout to bind: a question waits until it is answered (cb-0q1), so the `asking' rows carry
 # elapsed times well past the two clocks that used to act on them and still answer `none'. A

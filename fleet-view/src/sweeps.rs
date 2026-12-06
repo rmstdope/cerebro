@@ -1,13 +1,10 @@
 //! What the four sweeps decide, and every word the view says about a finding.
 //!
-//! The Rust half of `cerebro--sweeps` and its neighbours (`emacs/cerebro.el:1102-1169`,
-//! `2681-3068`). Pure throughout: `readers::read_sweeps` runs the scripts and takes the fleet
-//! snapshot, `lifecycle::run_finding` runs the command, and everything in between is here, over
-//! plain data.
+//! Pure throughout: `readers::read_sweeps` runs the scripts and takes the fleet snapshot,
+//! `lifecycle::run_finding` runs the command, and everything in between is here, over plain data.
 //!
-//! Both implementations answer `tests/lib/sweep-findings.json`, because after the cutover both
-//! views still sweep - the bead panel's board writes are outside the supervision lease - and two
-//! implementations of one decision, in two languages, is precisely what that table exists for.
+//! The scripts report facts; this module alone judges them, and its answers are held to
+//! `tests/lib/sweep-findings.json`.
 
 use std::path::Path;
 

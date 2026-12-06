@@ -15,7 +15,7 @@
 # passes while Cerebro is working there is nothing left to observe next tick - which is the whole
 # reason the `pending' column exists here and in no sibling table.
 #
-# WHAT BOTH READERS MUST BIND. The rows assume `cerebro-sweep-interval' / `SWEEP_INTERVAL_SECONDS'
+# WHAT THE READER MUST BIND. The rows assume `cerebro-sweep-interval' / `SWEEP_INTERVAL_SECONDS'
 # is 7200, so a reader binds or passes exactly that number rather than whatever the running fleet
 # is customised to.
 #

@@ -240,8 +240,9 @@ Rules a change must keep:
 - `ui::draw` reads no file, runs no program and asks no clock, so a `TestBackend` case is an
   assertion about the screen and not about the machine.
 - A decision that also has a bash implementation is held to a shared table under `tests/lib/`
-  (`session-args.cases`, `sweep-findings.json`, `triage.cases`, `sweep-tell.cases`,
-  `epic-family.json`).
+  (`session-args.cases`, `epic-family.json`, `epic-gate.json`). The other tables there
+  (`sweep-findings.json`, `triage.cases`, `sweep-tell.cases`, `supervise.cases`) have only the
+  Rust reader.
 - No const here has a literal twin in the scripts, but some bounds must fit one another; change
   either side with the other in view. `scripts/producer-brief`'s two bounded reads together, and
   `scripts/ux-brief`'s two bounded reads (the pull and an epic's children) together, stay under
@@ -299,7 +300,8 @@ Each of these answers one question in one place. Add a caller, never a second co
   `scripts/` or the fleet view's code. `scripts/disk-preflight` and
   `scripts/build-workload` decide the workload a builder's tree is made under.
 - `scripts/sweep-paused.sh`, `sweep-verdicts.sh`, `sweep-epics.sh`, `sweep-assignees.sh` — what
-  the fleet view's Sweeps section finds, each held to `tests/lib/sweep-findings.json`;
+  the fleet view's Sweeps section finds. The scripts report facts and only the view judges them,
+  against `tests/lib/sweep-findings.json`;
   `scripts/verifier-epic-candidates` — when an epic family is Psylocke's to sweep.
 - `scripts/ship` — a reviewed pull request from a builder's hand-over to merged and closed, or back
   on the board, and a UX agent's drawing from `ux-deliver`'s hand-over to merged and `ux:agreed`;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Proves scripts/sweep-paused.sh reports every open bead parked for the navigator with the `human`
-# label, carrying the facts a pure elisp function needs to judge it - and writes nothing (cb-wfb).
+# label, carrying the facts a pure function needs to judge it - and writes nothing (cb-wfb).
 #
 # The two shapes that matter are the ones that must not collapse into each other: a bead whose
 # blockers have all closed, which the fleet view may offer to unpause, and a bead parked for a

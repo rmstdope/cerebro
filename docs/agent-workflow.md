@@ -41,23 +41,25 @@ is the one place the route is written. Two rules hold it together, and both are 
 
 ## Who is in the fleet
 
-Seven roles. Six are interactive sessions started for a trigger and ended after their pass; the
-seventh is the builder, the producer, started with one bead claimed for it. Your project's roster
+Eight roles. Seven are interactive sessions started for a trigger and ended after their pass; the
+eighth is the builder, the producer, started with one bead claimed for it. Your project's roster
 declares as many producers as it wants, and they share one builders' queue: the next free producer
 takes the most urgent ranked bead, a bug or UX-agreed work (cb-ua6d.3). The `bugfixer` role is
 gone (cb-ua6d.4): `scripts/roster` refuses a row that still says it, with a line telling you to
 write `producer`.
 
-| Agent | Role | Runs on | What it is for |
-|---|---|---|---|
-| **Xavier**, **Beast** | `ux` | Opus / high | Agree the user-facing shape and interaction details |
-| **Cerebro** | `orchestrator` | Opus / medium | Watches the fleet, reports on it, ranks the backlog with you, stops producers, hands a release request to the project's release skill |
-| **Moira** | `user-feedback` | Sonnet | Owns the GitHub issue inbox: acknowledges, triages into beads, keeps reporters told |
-| **Psylocke** | `verifier` | Sonnet | Puts merged work in front of you and records your verdict |
-| **Cypher** | `reviewer` | Opus / high | Reviews pull requests that came from outside the fleet |
-| **Forge** | `architect` | Opus / xhigh | Reads the shape of the codebase and files what it is costing |
-| **Sage** | `qa` | the default line | Reads the tests and CI as a whole, keeps the requirements and test architecture agreed with you, and files what they are costing |
-| your producers | `producer` | Sonnet | The most urgent ranked bead each, bug or feature: plan it (for a bug, reproduce it with a failing test), build it test-first, and hand it to `ship` |
+| Agent | Role | What it is for |
+|---|---|---|
+| **Xavier**, **Beast** | `ux` | Agree the user-facing shape and interaction details |
+| **Cerebro** | `orchestrator` | Watches the fleet, reports on it, ranks the backlog with you, stops producers, hands a release request to the project's release skill |
+| **Moira** | `user-feedback` | Owns the GitHub issue inbox: acknowledges, triages into beads, keeps reporters told |
+| **Psylocke** | `verifier` | Puts merged work in front of you and records your verdict |
+| **Cypher** | `reviewer` | Reviews pull requests that came from outside the fleet |
+| **Forge** | `architect` | Reads the shape of the codebase and files what it is costing |
+| **Sage** | `qa` | Reads the tests and CI as a whole, keeps the requirements and test architecture agreed with you, and files what they are costing |
+| your producers | `producer` | The most urgent ranked bead each, bug or feature: plan it (for a bug, reproduce it with a failing test), build it test-first, and hand it to `ship` |
+
+Which model, effort and CLI each runs on is `.cerebro/agents.conf`, not this table.
 
 `scripts/roster` is the one declaration of that list — name, role and kind, one line each. Everything
 else derives from it: the fleet view, the launcher, and the state files.
@@ -270,8 +272,7 @@ its build and test design, works test-first, opens a PR, spawns a review sub-age
 (`agents/review-subagent.md`) and answers what it finds, and hands the pull request to
 `scripts/ship`, which the fleet view runs: no model waits for CI or merges.
 Then it reports itself `waiting` and **that session ends**: the fleet view keeps its buffer and
-starts a fresh one under the same name when there is another UX-agreed bead. They run on Sonnet,
-each with its own context.
+starts a fresh one under the same name when there is another UX-agreed bead. Each runs on the model `.cerebro/agents.conf` declares for it, with its own context.
 
 The replacement is the point. One bead fills a session with a plan, a diff, a review and three CI
 runs, and nothing can clear that from the inside — so instead of clearing it, the session is thrown

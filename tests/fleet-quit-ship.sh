@@ -128,11 +128,12 @@ wait_until "the Work pane to hold both beads" on_screen 'cb-first'
 wait_until "the Work pane to hold both beads" on_screen 'cb-second'
 
 press q
+# Each polled: a frame this size can arrive in more than one pty read.
 wait_until "the quit question" on_screen '2 beads waiting to merge'
-on_screen 'Quitting stops these merging until a view supervises again:' \
-  || fail "q: the question does not say what quitting stops$(evidence)"
-on_screen 'cb-first +Handed over first' || fail "q: the question does not name cb-first$(evidence)"
-on_screen 'cb-second +Handed over second' || fail "q: the question does not name cb-second$(evidence)"
+wait_until "the question's sentence" \
+  on_screen 'Quitting stops these merging until a view supervises again:'
+wait_until "cb-first named in the question" on_screen 'cb-first +Handed over first'
+wait_until "cb-second named in the question" on_screen 'cb-second +Handed over second'
 kill -0 "$view_pid" 2>/dev/null || fail "q: the view quit instead of asking$(evidence)"
 pass "q with two beads with ship asks first and names them"
 

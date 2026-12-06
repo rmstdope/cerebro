@@ -817,15 +817,93 @@ impl Bead {
     }
 }
 
-/// The two long fields `bd list --brief` does not carry. Everything else the pane draws comes
-/// from the `Bead` row the Work pane already holds, which is why the pane is never blank while
-/// this is in flight.
+/// What `bd show --json` says about a pinned bead beyond the row the Work pane already holds:
+/// the long texts, the dates and people, the relations and the comments. Everything the pane draws
+/// from the `Bead` row (title, status, labels…) stays there, which is why the pane is never blank
+/// while this is in flight.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct BeadDetailFields {
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
     pub design: Option<String>,
+    #[serde(default)]
+    pub acceptance_criteria: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub created_by: Option<String>,
+    #[serde(default)]
+    pub started_at: Option<String>,
+    #[serde(default)]
+    pub owner: Option<String>,
+    #[serde(default)]
+    pub closed_at: Option<String>,
+    #[serde(default)]
+    pub close_reason: Option<String>,
+    /// What this bead depends on: its parent (`parent-child`) and what blocks it (`blocks`).
+    #[serde(default)]
+    pub dependencies: Vec<BeadRelation>,
+    /// What depends on this bead: its children (`parent-child`) and what it blocks (`blocks`).
+    #[serde(default)]
+    pub dependents: Vec<BeadRelation>,
+    #[serde(default)]
+    pub comments: Vec<BeadComment>,
+}
+
+/// One related bead, as `bd show --json --brief-deps` and `--include-dependents` give it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct BeadRelation {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub priority: Option<i64>,
+    #[serde(default)]
+    pub issue_type: String,
+    #[serde(default)]
+    pub dependency_type: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct BeadComment {
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+impl BeadDetailFields {
+    fn related<'a>(list: &'a [BeadRelation], kind: &'a str) -> impl Iterator<Item = &'a BeadRelation> {
+        list.iter().filter(move |r| r.dependency_type == kind && r.issue_type != "event")
+    }
+
+    pub fn parent(&self) -> Vec<&BeadRelation> {
+        Self::related(&self.dependencies, "parent-child").collect()
+    }
+
+    pub fn blocked_by(&self) -> Vec<&BeadRelation> {
+        Self::related(&self.dependencies, "blocks").collect()
+    }
+
+    /// Children are `parent-child` dependents; an event is never one (as `epic-family.json`).
+    pub fn children(&self) -> Vec<&BeadRelation> {
+        Self::related(&self.dependents, "parent-child").collect()
+    }
+
+    /// What this bead blocks. A child that `bd` also lists under `blocks` is shown once, as a child.
+    pub fn blocks(&self) -> Vec<&BeadRelation> {
+        let children = self.children();
+        Self::related(&self.dependents, "blocks")
+            .filter(|r| !children.iter().any(|c| c.id == r.id))
+            .collect()
+    }
 }
 
 /// One complete `bd show` record. Its transparent JSON representation keeps the reader/service
@@ -3068,6 +3146,7 @@ mod tests {
             BeadDetailFields {
                 description: Some("d".into()),
                 design: Some("g".into()),
+                ..Default::default()
             }
         );
     }
@@ -3076,6 +3155,20 @@ mod tests {
     fn a_bead_detail_with_neither_field_parses() {
         let parsed = parse_bead_detail(br#"[{"id":"cb-1"}]"#).expect("omitted keys are None");
         assert_eq!(parsed, BeadDetailFields::default());
+    }
+
+    #[test]
+    fn a_bead_detail_carries_its_relations_comments_and_dates() {
+        let parsed = parse_bead_detail(
+            br#"[{"id":"cb-1","notes":"n","acceptance_criteria":"a","created_by":"X",
+                 "dependencies":[{"id":"p","title":"P","status":"open","priority":1,"issue_type":"epic","dependency_type":"parent-child"}],
+                 "comments":[{"author":"W","text":"t","created_at":"2026-12-02T10:31:00Z"}]}]"#,
+        )
+        .expect("parses");
+        assert_eq!(parsed.notes.as_deref(), Some("n"));
+        assert_eq!(parsed.acceptance_criteria.as_deref(), Some("a"));
+        assert_eq!(parsed.parent()[0].id, "p");
+        assert_eq!(parsed.comments[0].author, "W");
     }
 
     #[test]

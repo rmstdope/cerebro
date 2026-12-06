@@ -1492,6 +1492,14 @@ fn session_document(app: &App, width: usize) -> std::borrow::Cow<'_, [Line<'stat
                     app::BeadBodyLine::Fields(text) | app::BeadBodyLine::Dim(text) => {
                         Line::from(Span::styled(text, dim()))
                     }
+                    app::BeadBodyLine::Heading(text) => Line::from(Span::styled(
+                        text,
+                        Style::default().add_modifier(Modifier::BOLD),
+                    )),
+                    app::BeadBodyLine::Row { label, value, dim: value_dim } => Line::from(vec![
+                        Span::styled(label, dim()),
+                        if value_dim { Span::styled(value, dim()) } else { Span::raw(value) },
+                    ]),
                     app::BeadBodyLine::Blank => Line::from(Span::raw(String::new())),
                     app::BeadBodyLine::Body { text, heading: true } => Line::from(Span::styled(
                         text,

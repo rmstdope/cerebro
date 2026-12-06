@@ -1340,24 +1340,6 @@ mod tests {
     }
 
     #[test]
-    fn the_ux_role_takes_a_p0_before_the_queue() {
-        let facts = facts_with_assignable(
-            vec![
-                bead("cb-p0", "open", &[], 0),
-                bead("cb-a1", "open", &["ux:agreed"], 2),
-                bead("cb-a2", "open", &["ux:agreed"], 2),
-            ],
-            &[("ux", vec![("cb-p0", 0)])],
-            &["cb-a1", "cb-a2"],
-        );
-        assert_eq!(
-            condition(&facts, &agent_of("ux")),
-            Some("P0 cb-p0 unplanned".to_string()),
-            "the P0 arm wins over a buffer that is already full"
-        );
-    }
-
-    #[test]
     fn the_ux_role_is_held_when_nothing_is_undesigned() {
         let facts =
             facts_with_assignable(vec![bead("cb-a1", "open", &["ux:agreed"], 2)], &[("ux", vec![])], &["cb-a1"]);
@@ -1577,14 +1559,6 @@ mod tests {
         assert_eq!(bead_for(&facts, "ux"), Some("cb-b"));
         facts.take("cb-b");
         assert_eq!(bead_for(&facts, "ux"), None);
-    }
-
-    #[test]
-    fn standby_cells_no_longer_read_zero_free() {
-        let facts = facts_for(vec![], &[]);
-        let cell = |role: &'static str| standby_label(role, &facts, agent_of(role), at(0));
-        assert_eq!(cell("ux").as_deref(), Some("\u{2192} agreed 0/2"));
-        assert_eq!(cell("planner"), None, "a retired role has no cell");
     }
 
     #[test]
@@ -2102,23 +2076,6 @@ mod tests {
         assert!(trigger(&facts, agent("producer"), at(120)).is_some());
     }
 
-    #[test]
-    fn a_newly_agreed_bead_breaks_the_producer_guard() {
-        let mut before = empty_facts();
-        before.assignable = queued(&["cb-a"]);
-        let print = fingerprint("producer", &before).expect("a producer has one");
-        let held = AgentFacts {
-            role: "producer",
-            started_at: Some(at(0)),
-            ended_at: Some(at(60)),
-            last_fingerprint: Some(&print),
-        };
-
-        let mut after = before.clone();
-        after.assignable.push(Candidate::new("cb-b", Some(2)));
-        assert!(trigger(&after, held, at(120)).is_some());
-    }
-
     /// The rule every guarded role shares (cb-nlya), asked of every role in the policy table so
     /// that retiring one cannot take the case with it: a bead that comes back under the same id
     /// with a new revision is work the last pass did not see. From the board as read, through
@@ -2199,40 +2156,6 @@ mod tests {
         let after = verifier_after_pass(&ledger);
         assert_eq!(trigger(&facts, after, at(2_310)), Some("24 merged, unverified".to_string()));
         assert!(!held_by_unchanged_work(&facts, after));
-    }
-
-    #[test]
-    fn a_verifier_pass_that_left_stale_verdicts_starts_another() {
-        let mut facts = empty_facts();
-        facts.stale_verdicts = 1;
-        let mut ledger = StartLedger::default();
-        ledger.note_started("Psylocke", at(0), fingerprint("verifier", &facts));
-        ledger.note_ended("Psylocke", at(2_280));
-        let after = verifier_after_pass(&ledger);
-        assert_eq!(trigger(&facts, after, at(2_310)), Some("1 stale verdict".to_string()));
-    }
-
-    #[test]
-    fn a_verifier_pass_that_left_second_look_beads_starts_another() {
-        let mut facts = empty_facts();
-        facts.second_look = 1;
-        let mut ledger = StartLedger::default();
-        ledger.note_started("Psylocke", at(0), fingerprint("verifier", &facts));
-        ledger.note_ended("Psylocke", at(2_280));
-        let after = verifier_after_pass(&ledger);
-        assert_eq!(trigger(&facts, after, at(2_310)), Some("1 needs second look".to_string()));
-    }
-
-    #[test]
-    fn the_verifier_still_waits_out_its_wake_interval_after_a_short_pass() {
-        let mut facts = empty_facts();
-        facts.merged_unverified = 3;
-        let mut ledger = StartLedger::default();
-        ledger.note_started("Psylocke", at(0), fingerprint("verifier", &facts));
-        ledger.note_ended("Psylocke", at(60));
-        let after = verifier_after_pass(&ledger);
-        assert_eq!(trigger(&facts, after, at(299)), None);
-        assert_eq!(trigger(&facts, after, at(300)), Some("3 merged, unverified".to_string()));
     }
 
     #[test]

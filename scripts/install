@@ -15,6 +15,9 @@
 #   exit 1  a step refused; the reason is above it on stdout and summarised on stderr
 #   exit 2  usage
 #
+# `install --print-roster' prints the roster.conf a run with every default would write and exits 0:
+# no tool check, no question, no file written (project-definition shows it to the navigator).
+#
 # Under a narrowed PATH (tests/install.sh) the tools step runs with bash and dirname alone: a tool
 # is looked up with `command -v`, never run, so an absent `jq` cannot break the check for `jq`.
 set -euo pipefail
@@ -27,7 +30,12 @@ shopt -u patsub_replacement 2>/dev/null || true
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
-[[ $# -eq 0 ]] || { echo "usage: install" >&2; exit 2; }
+print_roster=0
+case "${1:-}" in
+  "")             [[ $# -eq 0 ]] ;;
+  --print-roster) [[ $# -eq 1 ]] && print_roster=1 ;;
+  *)              false ;;
+esac || { echo "usage: install [--print-roster]" >&2; exit 2; }
 
 # --- 1. the tools ----------------------------------------------------------------------------------
 #
@@ -346,6 +354,51 @@ report_missing() {
   done < <(fleet_roles "$rows")
 }
 
+# roster_lines <rows> <n_ux> <n_producer> <verifier y|n> <reviewer y|n> <feedback y|n> <ask|default>
+#   ->  sets roster_out: the NAME ROLE [word] lines. `ask' asks each role's start word, `default'
+#   takes default_start; the one place the rows are made, for the interview and --print-roster.
+roster_lines() {
+  local rows="$1" n_ux="$2" n_producer="$3" verifier="$4" reviewer="$5" feedback="$6" mode="$7"
+  local roles=() role count word start name
+  roster_out=""
+  while IFS= read -r role; do roles+=("$role"); done < <(fleet_roles "$rows")
+  for role in "${roles[@]}"; do
+    case "$role" in
+      ux)            count="$n_ux" ;;
+      producer)      count="$n_producer" ;;
+      verifier)      count=0; [[ "$verifier" == y ]] && count=1 ;;
+      reviewer)      count=0; [[ "$reviewer" == y ]] && count=1 ;;
+      user-feedback) count=0; [[ "$feedback" == y ]] && count=1 ;;
+      *)             count=1 ;;
+    esac
+    [[ "$count" -gt 0 ]] || continue
+    start="$(default_start "$role")"
+    word="$start"
+    if [[ "$mode" == ask ]]; then
+      ask_choice word "$role ($(names_for "$rows" "$role" "$count" | tr '\n' ' ' | sed 's/ $//'))" "$start" autostart standby manual || return 1
+    fi
+    [[ "$word" == manual ]] && word=""
+    while IFS= read -r name; do
+      if [[ -n "$word" ]]; then
+        roster_out+="$(printf '%-14s %-14s %s' "$name" "$role" "$word")"$'\n'
+      else
+        roster_out+="$(printf '%-14s %s' "$name" "$role")"$'\n'
+      fi
+    done < <(names_for "$rows" "$role" "$count")
+  done
+}
+
+# roster_file <lines>  ->  the whole roster.conf: its header, then the lines
+roster_file() {
+  echo "# The fleet THIS project runs, written by .cerebro/cerebro/scripts/install and edited by hand."
+  echo "# NAME  ROLE  [autostart|standby]: one agent per line, the interactive roles first, then the"
+  echo "# producers. Order is load-bearing - producers are taken in file order. \`autostart' is"
+  echo "# started as the fleet view opens; \`standby' is armed and started by its role's trigger; no"
+  echo "# third word means you start it with \`s'. The roles are the files in .cerebro/cerebro/agents/."
+  echo
+  printf '%s' "$1"
+}
+
 step_fleet() {
   local root conf rows
   root="$("$here/consumer-root")"
@@ -365,43 +418,14 @@ step_fleet() {
   ask_choice reviewer "A reviewer, for pull requests from outside the fleet (y/n)" n y n || return 1
   ask_choice feedback "A user-feedback agent, to own the GitHub issues (y/n)" n y n || return 1
 
-  local roles=() role count word start out="" name
-  while IFS= read -r role; do roles+=("$role"); done < <(fleet_roles "$rows")
-
   echo "  How the fleet view starts each role: autostart as it opens, standby to arm it for its"
   echo "  own trigger, or manual to start it yourself with 's'."
-  for role in "${roles[@]}"; do
-    case "$role" in
-      ux)            count="$n_ux" ;;
-      producer)      count="$n_producer" ;;
-      verifier)      count=0; [[ "$verifier" == y ]] && count=1 ;;
-      reviewer)      count=0; [[ "$reviewer" == y ]] && count=1 ;;
-      user-feedback) count=0; [[ "$feedback" == y ]] && count=1 ;;
-      *)             count=1 ;;
-    esac
-    [[ "$count" -gt 0 ]] || continue
-    start="$(default_start "$role")"
-    ask_choice word "$role ($(names_for "$rows" "$role" "$count" | tr '\n' ' ' | sed 's/ $//'))" "$start" autostart standby manual || return 1
-    [[ "$word" == manual ]] && word=""
-    while IFS= read -r name; do
-      if [[ -n "$word" ]]; then
-        out+="$(printf '%-14s %-14s %s' "$name" "$role" "$word")"$'\n'
-      else
-        out+="$(printf '%-14s %s' "$name" "$role")"$'\n'
-      fi
-    done < <(names_for "$rows" "$role" "$count")
-  done
+  local out
+  roster_lines "$rows" "$n_ux" "$n_producer" "$verifier" "$reviewer" "$feedback" ask || return 1
+  out="$roster_out"
 
   mkdir -p "$root/.cerebro"
-  {
-    echo "# The fleet THIS project runs, written by .cerebro/cerebro/scripts/install and edited by hand."
-    echo "# NAME  ROLE  [autostart|standby]: one agent per line, the interactive roles first, then the"
-    echo "# producers. Order is load-bearing - producers are taken in file order. \`autostart' is"
-    echo "# started as the fleet view opens; \`standby' is armed and started by its role's trigger; no"
-    echo "# third word means you start it with \`s'. The roles are the files in .cerebro/cerebro/agents/."
-    echo
-    printf '%s' "$out"
-  } > "$conf"
+  roster_file "$out" > "$conf"
   report wrote ".cerebro/roster.conf ($(printf '%s' "$out" | grep -c .) agents)"
 }
 
@@ -619,6 +643,15 @@ step_board() {
     echo "  bd init committed ${after:0:7} on ${branch:-a detached HEAD}: .beads/${committed:+ and }${committed% }"
   fi
 }
+
+# --print-roster: the roster.conf a run with every default would write, on stdout and nothing
+# else - no tool check, no question, no file. project-definition shows it to the navigator.
+if [[ $print_roster -eq 1 ]]; then
+  rows="$(builtin_rows)" || { echo "install: could not read the built-in fleet from scripts/roster" >&2; exit 1; }
+  roster_lines "$rows" 1 2 y n n default
+  roster_file "$roster_out"
+  exit 0
+fi
 
 step_tools
 step_links

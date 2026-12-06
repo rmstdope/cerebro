@@ -425,6 +425,19 @@ grep -Eq "^ +wrote +\.cerebro/roster\.conf \(7 agents\)" <<<"$linked_out" \
   || fail "fleet defaults: the retired bugfixer is never asked about (cb-ua6d.3): $linked_out"
 pass "the default fleet: Cerebro first, no separate bugfixer, the orchestrator autostarted, builders on standby"
 
+# `install --print-roster' prints the roster a default run would write, and writes nothing, asks
+# nothing and needs no tool on PATH: project-definition shows it instead of restating the table
+# (cb-5vgh).
+printed_in="$(new_consumer printed)"
+printed="$(PATH="$bare" "$bare/bash" "$printed_in/.cerebro/cerebro/scripts/install" --print-roster </dev/null)" \
+  || fail "print-roster: expected exit 0"
+[[ "$printed" == "$(cat "$linked/.cerebro/roster.conf")" ]] \
+  || fail "print-roster: expected the file a default run writes, got: $printed"
+[[ ! -e "$printed_in/.cerebro/roster.conf" ]] || fail "print-roster: a roster was written"
+grep -Eq '^(Xavier|Cyclops|Storm) +(ux|producer) +standby$' <<<"$printed" \
+  || fail "print-roster: builders and ux are not on standby: $printed"
+pass "install --print-roster prints the default roster a run would write, and writes nothing"
+
 # Every answer given: two ux, three producers, a verifier, no reviewer, a
 # user-feedback agent; then how each present role starts, in the order the roles are listed.
 fleet="$(new_consumer fleet)"

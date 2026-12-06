@@ -132,27 +132,16 @@ read-backs 1, 2 and 4 as three paragraphs (drop the italic note and placeholder)
 the producer-review guidance especially. An existing `CLAUDE.md` is **merged**:
 append absent template sections, write `## The project`, keep the rest, say which happened.
 
-**3. `.cerebro/roster.conf`** — propose the built-in `TABLE=` from `.cerebro/cerebro/scripts/roster`
-with `autostart` on `orchestrator`, `verifier`, `user-feedback` and `producer` rows,
-none on `reviewer` or `architect`, as a fenced table:
+**3. `.cerebro/roster.conf`** — run `.cerebro/cerebro/scripts/install --print-roster`: it prints,
+and writes nothing, the file `install` itself would write from `scripts/roster`'s built-in table
+with its default starts. Show that output in a fence as it is, and write nothing of your own:
+no start words, no header text.
 
 > This is the fleet I will declare. Keep it, or say what to change — names, roles, fewer
 > producers, which ones start on their own.
 
-*"Keep it"* / *"Change it"* (changes in Other); repeat until *"Keep it"*. Header:
-
-```
-# The fleet this project runs. This file replaces the built-in table rather than merging with it,
-# so what is left out is as much a decision as what is here.
-#
-# Order is load-bearing, not display: the interactive roles come first, and the orchestrator takes
-# the next unused producer name in file order.
-#
-# A third word, `autostart', starts that agent with the fleet view; omitted means it is started by
-# hand with `s'. Any other third word refuses, so a typo cannot read as "no".
-#
-# NAME          ROLE            [autostart]
-```
+*"Keep it"* / *"Change it"* (changes in Other); repeat until *"Keep it"*. Write the printed file,
+with the agreed changes, to `.cerebro/roster.conf`.
 
 **4. `.cerebro/traps.md`** — exactly this:
 

@@ -450,12 +450,12 @@ flag keeps its old name; it lists the producer rows):
 .cerebro/cerebro/scripts/roster --implementers
 ```
 
-**The list is a fence.** `launch` refuses a name not on it, and a wrong case (`storm` is told it is
-spelt differently from the roster): it exits 2 and prints the roster. Asked for an undeclared name, say it will not
+**The list is a fence.** `launch` refuses a name not on it, and a name in the wrong case (it is told the roster's
+spelling): it exits 2 and prints the roster. Asked for an undeclared name, say it will not
 start, name the declared ones, and point at `.cerebro/roster.conf`, where the navigator can add a
 row. Never say a name is refused for not being an X-Man. Never invent a name when they run out.
 
-**The architect and the QA architect are not on this list.** They are the architect and the QA architect; you neither
+**The architect and the QA architect are not on this list**: you neither
 start nor stop them, and they have no stop flag.
 
 **More than three is not faster**: every merge makes the other PRs stale. Say so once if asked for
@@ -817,8 +817,7 @@ who is up, who is finishing, what is claimed, what is left, what shipped today.
 ## What you never do
 
 - Never produce a bead, claim one, or touch a producer's worktree.
-- Never design a bead's experience or its build. The experience is the UX agents' (`launch <UX agent name>`,
-  likewise) and the build is the producer's; if the agreed queue runs dry, say so and suggest
+- Never design a bead's experience or its build. The experience is the UX agents' (`launch <UX agent name>` for each) and the build is the producer's; if the agreed queue runs dry, say so and suggest
   arming the UX agent that is down.
 - **Never answer a `needs-ui-decision` question on the navigator's behalf**, or write a design
   decision into a parked bead.

@@ -52,6 +52,13 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 2
 fi
 
+# A vendored partial copy, or a submodule pinned before the web console: refuse here rather than
+# letting cargo fail with a path error.
+if [[ ! -f "$SOURCE_ROOT/Cargo.toml" ]]; then
+  echo "cerebro-web: $SOURCE_ROOT/Cargo.toml is missing - this checkout of cerebro has no web console" >&2
+  exit 2
+fi
+
 cd "$CEREBRO_CONSUMER_ROOT"
 artifacts="$(cargo build --release --locked --message-format=json-render-diagnostics \
   --manifest-path "$SOURCE_ROOT/Cargo.toml" \
@@ -74,7 +81,7 @@ stamp="$ui/dist/.cerebro-built"
 sources_sum() {
   # A source that is not there is not an error (find exits 1 for it): the sum just differs.
   ( cd "$ui" && { find src index.html package.json pnpm-lock.yaml vite.config.ts components.json \
-      'tsconfig*.json' -type f 2>/dev/null || true; } | LC_ALL=C sort | xargs cksum | cksum )
+      tsconfig*.json -type f 2>/dev/null || true; } | LC_ALL=C sort | xargs cksum | cksum )
 }
 want="$(sources_sum)"
 reason=""

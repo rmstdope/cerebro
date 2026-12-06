@@ -106,6 +106,13 @@ grep -q '^PNPM:.*build$' "$record" || fail "changed: no build"
 [[ "$(grep '^PWD:' "$record" | sed 's/^PWD://')" == "$consumer" ]] || fail "subdir: binary cwd"
 pass "a changed page is rebuilt, from a subdirectory too"
 
+# --- a tsconfig change is a page change ---------------------------------------------------------------
+run_web "$consumer" "$launcher" >/dev/null 2>&1
+echo '{"changed":1}' > "$mount/web-console/ui/tsconfig.app.json"
+out="$(run_web "$consumer" "$launcher" 2>&1)"
+[[ "$out" == *"has changed since it was built"* ]] || fail "tsconfig change did not rebuild: $out"
+pass "a change to a tsconfig file rebuilds the page"
+
 # --- no pnpm: only matters when the page needs building --------------------------------------------
 echo "export const y = 1" >> "$mount/web-console/ui/src/main.tsx"
 nopnpm="$work_dir/nopnpm"; mkdir -p "$nopnpm"
@@ -150,7 +157,10 @@ bare="$work_dir/bare"; mkdir -p "$bare"
 ln -s "$(command -v bash)" "$bare/bash"; ln -s "$(command -v dirname)" "$bare/dirname"
 refused "no cargo" "cerebro-web: cargo is not on PATH - install Rust and Cargo" \
   env -C "$consumer" PATH="$bare" "$(command -v bash)" "$launcher"
-pass "arguments, no consumer and no cargo are each refused with the approved line"
+partial="$(consumer_new partial --link cerebro-web consumer-root)"
+refused "no workspace" "cerebro-web: $(cd "$partial/.cerebro/cerebro" && pwd -P)/Cargo.toml is missing - this checkout of cerebro has no web console" \
+  run_web "$partial" "$partial/.cerebro/cerebro/scripts/cerebro-web"
+pass "arguments, no consumer, no cargo and no workspace are each refused with the approved line"
 
 # --- a worktree keeps enclosing and shared roots apart --------------------------------------------
 wt="$work_dir/wt-checkout"

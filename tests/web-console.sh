@@ -175,7 +175,7 @@ for ((attempt = 0; attempt < 10; attempt++)); do
   kill -0 "$web_pid" 2>/dev/null && break
   wait "$web_pid" 2>/dev/null || true
   web_pid=""
-  grep -qi 'address already in use' "$web_err" \
+  grep -qi 'already in use' "$web_err" \
     || fail "cerebro-web exited on starting$(evidence)"
 done
 [ -n "$web_pid" ] || fail "cerebro-web found no port it could bind in 10 attempts$(evidence)"

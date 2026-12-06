@@ -81,7 +81,7 @@ async function serve(binary: string, root: string) {
     }
     child.kill("SIGKILL");
     await closed;
-    if (!/address already in use/i.test(errors)) throw new Error(`cerebro-web did not start: ${errors}`);
+    if (!/already in use/i.test(errors)) throw new Error(`cerebro-web did not start: ${errors}`);
   }
   throw new Error("cerebro-web found no port it could bind in 10 attempts");
 }

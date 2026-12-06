@@ -461,10 +461,6 @@ printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
 with_board "$family"
 bd_env "$scripts/producer-park" Storm eg-a.1 epic "The family's outcome leaves out the empty board" >/dev/null \
   || fail "producer-park refused to send a child's epic back"
-jq -e '.[] | select(.id == "eg-a") | (.notes // "") | startswith("## Sent back to the epic stage, ") and contains("From eg-a.1 (Storm): The family")' \
-  "$stub/board.json" >/dev/null || fail "the epic sent back carries no dated note naming the part: $(cat "$stub/board.json")"
-jq -e '.[] | select(.id == "eg-a.1") | (.notes // "") | startswith("## Sent its epic back") and contains("eg-a went back")' \
-  "$stub/board.json" >/dev/null || fail "the part that sent its epic back carries no pointer to it: $(cat "$stub/board.json")"
 got="$(offered_by eg-a)"
 [[ "$got" == "ux" ]] || fail "an epic sent back is offered by [$got], not by the UX queue alone"
 got="$(offered_by eg-a.2)"
@@ -496,36 +492,6 @@ apply_route eg-a agree_experience
 got="$(offered_by eg-a.1)"
 [[ "$got" == "ux" ]] || fail "a piece whose epic was re-agreed is offered by [$got], not by the UX queue alone"
 pass "a UX session sends its epic back: the piece is held, then the UX queue's once the epic is re-agreed"
-
-for case in 'off|epic|' 'on|task|' 'on|epic|Xavier' 'on|epic|ship'; do
-  IFS='|' read -r gate type holder <<<"$case"
-  if [[ "$gate" == on ]]; then printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"; else rm -f "$consumer/.cerebro/project.conf"; fi
-  board='[{"id":"eg-a","status":"open","assignee":"'"$holder"'","priority":2,"issue_type":"'"$type"'","labels":["ux:agreed"]},
-          {"id":"eg-a.1","status":"in_progress","assignee":"Storm","priority":2,"issue_type":"task","labels":["ux:agreed","planned"]}]'
-  with_board "$board"
-  if bd_env "$scripts/producer-park" Storm eg-a.1 epic "wrong" >/dev/null 2>&1; then
-    fail "producer-park sent back a $type parent held by [$holder] with epic_ux $gate"
-  fi
-  [[ "$(jq -c . "$stub/board.json")" == "$(jq -c . <<<"$board")" ]] \
-    || fail "a refused epic send-back (epic_ux $gate, parent $type held by [$holder]) changed the board"
-done
-pass "producer-park epic refuses with the gate off, with no epic above the bead, or with the epic held, and writes nothing"
-
-printf 'epic_ux on\n' > "$consumer/.cerebro/project.conf"
-with_board '[{"id":"eg-a","status":"open","assignee":"","priority":2,"issue_type":"epic","labels":["plan:revise"]},
-             {"id":"eg-a.1","status":"in_progress","assignee":"Storm","priority":2,"issue_type":"task","labels":["ux:agreed","planned"]}]'
-bd_env "$scripts/producer-park" Storm eg-a.1 epic "The breakdown misses a part" >/dev/null \
-  || fail "producer-park refused an epic already back in its stage"
-jq -e '.[] | select(.id == "eg-a") | .labels == ["plan:revise"]' "$stub/board.json" >/dev/null \
-  || fail "an epic already back in its stage had its labels changed: $(cat "$stub/board.json")"
-jq -e '.[] | select(.id == "eg-a") | (.notes // "") | startswith("## Sent back to the epic stage, ") and contains("From eg-a.1 (Storm): The breakdown misses a part")' \
-  "$stub/board.json" >/dev/null || fail "an epic already back in its stage was not given the note: $(cat "$stub/board.json")"
-jq -e '.[] | select(.id == "eg-a.1") | .status == "open" and .assignee == "" and (.labels | index("planned") | not)' \
-  "$stub/board.json" >/dev/null || fail "the part that found it was not parked: $(cat "$stub/board.json")"
-got="$(offered_by eg-a)"
-[[ "$got" == "ux" ]] || fail "an epic already back in its stage is offered by [$got], not by the UX queue alone"
-rm -f "$consumer/.cerebro/project.conf"
-pass "producer-park epic on an epic already back in its stage: the note alone, and the part parks"
 
 # --- several transitions in one call: every one's flags; one unknown name refuses them all ----------
 

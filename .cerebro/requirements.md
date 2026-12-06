@@ -103,7 +103,7 @@ BRD-11 A piece of work that finds its epic wrong sends the epic back to be agree
        Proven by: nothing yet
 BRD-12 Once the pieces of an agreed epic have merged, Psylocke judges the whole family
        against the epic's outcome with the navigator.
-       Proven by: nothing yet
+       Proven by: tests/verification-epic-family.sh
 
 ## Sessions and spend (SES)
 

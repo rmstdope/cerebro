@@ -195,6 +195,10 @@ interactive   working   yes  no   yes  5000   1800   yes  end
 interactive   working   yes  yes  no   5000   1800   yes  retire
 interactive   working   no   no   no   5000   1800   yes  none
 
+# Resumed, then nothing recorded, but no turn-end: not stuck, so the stale flag changes nothing.
+implementer   working   yes  no   no   5000   none   yes  none
+interactive   working   yes  no   no   5000   none   yes  none
+
 # A row that is not `working' is never stuck, whatever its turn-end says.
 interactive   asking    yes  no   no   100    9000   no   none
 interactive   waiting   yes  no   no   0      9000   no   none

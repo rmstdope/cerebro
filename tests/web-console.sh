@@ -159,7 +159,9 @@ for ((attempt = 0; attempt < 10; attempt++)); do
   port="$(free_port)"
   (
     cd "$consumer"
-    export CEREBRO_SHARED_ROOT="$shared" CEREBRO_WEB_ADDRESS="127.0.0.1:$port" PATH="$stubs:$PATH"
+    export CEREBRO_CONSUMER_ROOT="$root" CEREBRO_CONSUMER_SHARED_ROOT="$shared" \
+           CEREBRO_CONSUMER_MOUNT="$mount" CEREBRO_SCRIPTS="$consumer/.cerebro/cerebro/scripts" \
+           CEREBRO_WEB_ADDRESS="127.0.0.1:$port" PATH="$stubs:$PATH"
     exec "$web_binary"
   ) </dev/null >/dev/null 2>"$web_err" &
   web_pid=$!
@@ -173,7 +175,7 @@ for ((attempt = 0; attempt < 10; attempt++)); do
   kill -0 "$web_pid" 2>/dev/null && break
   wait "$web_pid" 2>/dev/null || true
   web_pid=""
-  grep -qi 'address already in use' "$web_err" \
+  grep -qi 'already in use' "$web_err" \
     || fail "cerebro-web exited on starting$(evidence)"
 done
 [ -n "$web_pid" ] || fail "cerebro-web found no port it could bind in 10 attempts$(evidence)"

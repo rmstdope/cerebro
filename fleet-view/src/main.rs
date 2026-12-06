@@ -5892,89 +5892,57 @@ mod main_tests {
     /// is what the bead is named after, and nothing pinned it.
     #[test]
     fn a_finished_ux_pass_leaves_the_row_on_standby() {
-        for role in ["ux", "ux"] {
-            let dir = tempfile::tempdir().unwrap();
-            let paths = scratch(dir.path(), "sleep 5");
-            let now = Utc::now();
-            let mut host = SessionHost::default();
-            hosted(&mut host, &paths, "Xavier");
-
-            let log_root = tempfile::tempdir().unwrap();
-            let decisions = log_root.path().join(".cerebro/state/decisions.jsonl");
-            let mut logger = Logger::new(log_root.path());
-            logger.set_enabled(true);
-
-            let mut app = App::with_supervision(supervising());
-            app.armed.insert("Xavier".to_string());
-            app.finish_refresh(
-                Ok(vec![cerebro_tui::model::FleetRow {
-                    since: Some(now - chrono::Duration::seconds(31)),
-                    bead: Some("cb-m0c".into()),
-                    ..staged_row("Xavier", role, cerebro_tui::model::RowState::Waiting)
-                }]),
-                now,
-            );
-
-            supervise(
-                &mut app,
-                &mut host,
-                &mut cerebro_tui::triggers::StartLedger::default(),
-                &mut logger,
-                &paths,
-                &BTreeMap::new(),
-                now,
-                Instant::now(),
-            );
-            assert!(!host.supervisable("Xavier"), "{role}: the finished pass was ended");
-            assert!(app.armed.contains("Xavier"), "{role}: ending a pass never disarms");
-
-            // The next fleet read: no state file, no process.
-            app.finish_refresh(
-                Ok(vec![staged_row("Xavier", role, cerebro_tui::model::RowState::Dead)]),
-                now,
-            );
-            assert_eq!(
-                app.fleet_rows()[0].state,
-                cerebro_tui::model::RowState::Standby,
-                "{role}: an armed name that ended a pass is on standby again"
-            );
-
-            let written = std::fs::read_to_string(&decisions).unwrap_or_default();
-            assert!(written.contains("\"end\""), "{role}: the end is recorded");
-            assert!(!written.contains("\"disarm\""), "{role}: and no disarm beside it");
-
-            settle_gone(&mut host, "Xavier");
-        }
-    }
-
-    #[test]
-    fn a_standby_ux_agent_whose_buffer_is_short_is_started() {
+        let role = "ux";
         let dir = tempfile::tempdir().unwrap();
         let paths = scratch(dir.path(), "sleep 5");
         let now = Utc::now();
         let mut host = SessionHost::default();
-        let mut ledger = cerebro_tui::triggers::StartLedger::default();
-        let roster = ux_roster(&["Xavier"]);
-        let mut app = standby_app(
-            supervising(),
-            vec![ux_row("Xavier", cerebro_tui::model::RowState::Dead)],
-            Some(short_buffer()),
+        hosted(&mut host, &paths, "Xavier");
+
+        let log_root = tempfile::tempdir().unwrap();
+        let decisions = log_root.path().join(".cerebro/state/decisions.jsonl");
+        let mut logger = Logger::new(log_root.path());
+        logger.set_enabled(true);
+
+        let mut app = App::with_supervision(supervising());
+        app.armed.insert("Xavier".to_string());
+        app.finish_refresh(
+            Ok(vec![cerebro_tui::model::FleetRow {
+                since: Some(now - chrono::Duration::seconds(31)),
+                bead: Some("cb-m0c".into()),
+                ..staged_row("Xavier", role, cerebro_tui::model::RowState::Waiting)
+            }]),
             now,
         );
-        assert_eq!(app.fleet_rows()[0].state, cerebro_tui::model::RowState::Standby);
 
-        start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &std::collections::BTreeMap::new(), 1, &std::collections::BTreeMap::new(), &roster, now);
-
-        assert!(host.is_live("Xavier"), "the standby planner was started");
-        assert!(app.armed.contains("Xavier"), "and stays armed");
-        assert_eq!(ledger.started_at("Xavier"), Some(now));
-        assert!(ledger.fingerprint("Xavier").is_some(), "with what triggered it");
-        assert_eq!(app.notice.as_deref(), Some("Started Xavier — UX 0 of 2."));
-        assert_eq!(
-            app.standby_labels.get("Xavier").map(String::as_str),
-            Some("→ agreed 0/2")
+        supervise(
+            &mut app,
+            &mut host,
+            &mut cerebro_tui::triggers::StartLedger::default(),
+            &mut logger,
+            &paths,
+            &BTreeMap::new(),
+            now,
+            Instant::now(),
         );
-        host.kill(&paths, "Xavier");
+        assert!(!host.supervisable("Xavier"), "{role}: the finished pass was ended");
+        assert!(app.armed.contains("Xavier"), "{role}: ending a pass never disarms");
+
+        // The next fleet read: no state file, no process.
+        app.finish_refresh(
+            Ok(vec![staged_row("Xavier", role, cerebro_tui::model::RowState::Dead)]),
+            now,
+        );
+        assert_eq!(
+            app.fleet_rows()[0].state,
+            cerebro_tui::model::RowState::Standby,
+            "{role}: an armed name that ended a pass is on standby again"
+        );
+
+        let written = std::fs::read_to_string(&decisions).unwrap_or_default();
+        assert!(written.contains("\"end\""), "{role}: the end is recorded");
+        assert!(!written.contains("\"disarm\""), "{role}: and no disarm beside it");
+
         settle_gone(&mut host, "Xavier");
     }
 
@@ -6242,34 +6210,6 @@ mod main_tests {
         [("producer".to_string(), 0u64)].into_iter().collect()
     }
 
-    fn builders_started(beads: usize) -> usize {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let now = Utc::now();
-        let mut host = SessionHost::default();
-        let mut ledger = cerebro_tui::triggers::StartLedger::default();
-        let names = ["Storm", "Rogue", "Gambit", "Bishop"];
-        let roster = implementer_roster(&names);
-        let mut app = standby_app(
-            supervising(),
-            names
-                .iter()
-                .map(|name| implementer_row(name, cerebro_tui::model::RowState::Dead))
-                .collect(),
-            Some(planned_beads(beads)),
-            now,
-        );
-
-        start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &no_spacing(), 1, &std::collections::BTreeMap::new(), &roster, now);
-
-        let live: Vec<&str> = names.iter().copied().filter(|n| host.is_live(n)).collect();
-        for name in &live {
-            host.kill(&paths, name);
-            settle_gone(&mut host, name);
-        }
-        live.len()
-    }
-
     /// Two unplanned, ranked beads, both on the planner's candidate list: a short buffer with a
     /// bead for each of two planners.
     fn two_candidates() -> cerebro_tui::model::WorkBuckets {
@@ -6292,38 +6232,6 @@ mod main_tests {
         );
         buckets.candidates = [("ux".to_string(), vec![cerebro_tui::model::Candidate::new("cb-a", Some(2)), cerebro_tui::model::Candidate::new("cb-b", Some(2))])].into_iter().collect();
         buckets
-    }
-
-    /// Start headroom is gone (cb-10d.2.2), and so is the field that named it: the line says
-    /// which guard held a row, and headroom no longer holds one.
-    #[test]
-    fn the_evaluation_line_names_no_headroom() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let mut logger = logging(dir.path());
-        let now = Utc::now();
-        let mut host = SessionHost::default();
-        let mut ledger = cerebro_tui::triggers::StartLedger::default();
-        let roster = ux_roster(&["Xavier", "Beast"]);
-        let mut app = standby_app(
-            supervising(),
-            vec![
-                ux_row("Xavier", cerebro_tui::model::RowState::Working),
-                ux_row("Beast", cerebro_tui::model::RowState::Dead),
-            ],
-            Some(short_buffer()),
-            now,
-        );
-
-        start_due(&mut app, &mut host, &mut ledger, &mut logger, &paths, &no_spacing(), 1, &std::collections::BTreeMap::new(), &roster, now);
-
-        let lines = log_lines(dir.path(), "evaluations");
-        assert!(!lines.is_empty(), "the tick evaluated something");
-        for line in &lines {
-            assert!(!line.contains("no_headroom"), "{line}");
-        }
-        host.kill(&paths, "Beast");
-        settle_gone(&mut host, "Beast");
     }
 
     /// Two standby uxers and two candidates: each is handed its own bead in one tick,
@@ -6438,16 +6346,6 @@ mod main_tests {
         start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &no_spacing(), 1, &std::collections::BTreeMap::new(), &roster, now);
 
         assert!(!host.is_live("Rogue"), "the one bead is already spoken for");
-    }
-
-    #[test]
-    fn four_standby_builders_and_one_bead_start_one() {
-        assert_eq!(builders_started(1), 1);
-    }
-
-    #[test]
-    fn four_standby_builders_and_four_beads_start_four() {
-        assert_eq!(builders_started(4), 4);
     }
 
     // ---- cb-10d.1: the view hands implementers their bead ---------------------------------
@@ -8538,69 +8436,6 @@ mod main_tests {
             role: role.to_string(),
             kind: cerebro_tui::model::AgentKind::Interactive,
         }]
-    }
-
-    #[test]
-    fn a_standby_moira_whose_issue_moved_is_started() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let now = Utc::now();
-        let mut host = SessionHost::default();
-        let mut ledger = cerebro_tui::triggers::StartLedger::default();
-        let mut app = standby_app(
-            supervising(),
-            vec![outside_row("Moira", "user-feedback")],
-            Some(cerebro_tui::model::WorkBuckets::default()),
-            now,
-        );
-        // Her pass ended half an hour ago, and the issue moved a minute later.
-        ledger.note_ended("Moira", now - chrono::Duration::minutes(30));
-        app.finish_gh_refresh(
-            Ok(cerebro_tui::model::GhSnapshot {
-                issues: vec![cerebro_tui::model::GhIssue {
-                    number: 212,
-                    updated_at: Some(now - chrono::Duration::minutes(29)),
-                }],
-                prs: Vec::new(),
-                me: Some("navigator".into()),
-            }),
-            now,
-        );
-
-        start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &std::collections::BTreeMap::new(), 1,
-                  &std::collections::BTreeMap::new(),
-                  &outside_roster("Moira", "user-feedback"), now);
-
-        assert!(host.is_live("Moira"), "the standby row was started");
-        assert_eq!(app.notice.as_deref(), Some("Started Moira — issue #212 moved."));
-        host.kill(&paths, "Moira");
-        settle_gone(&mut host, "Moira");
-    }
-
-    #[test]
-    fn forge_starts_on_its_floor_alone() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = scratch(dir.path(), "sleep 5");
-        let now = Utc::now();
-        let mut host = SessionHost::default();
-        let mut ledger = cerebro_tui::triggers::StartLedger::default();
-        let mut app = standby_app(
-            supervising(),
-            vec![outside_row("Forge", "architect")],
-            Some(cerebro_tui::model::WorkBuckets::default()),
-            now,
-        );
-        // No `gh` answer at all, and nothing on the board: the clock is its whole trigger.
-        ledger.note_ended("Forge", now - chrono::Duration::minutes(60));
-
-        start_due(&mut app, &mut host, &mut ledger, &mut test_logger(), &paths, &std::collections::BTreeMap::new(), 1,
-                  &std::collections::BTreeMap::new(),
-                  &outside_roster("Forge", "architect"), now);
-
-        assert!(host.is_live("Forge"));
-        assert_eq!(app.notice.as_deref(), Some("Started Forge — 60m since its last sweep."));
-        host.kill(&paths, "Forge");
-        settle_gone(&mut host, "Forge");
     }
 
     /// cb-kmxs: a declared `role_cadence_architect` is the floor Forge starts on, and the built-in

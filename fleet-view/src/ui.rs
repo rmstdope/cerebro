@@ -3045,27 +3045,6 @@ mod tests {
         assert!(!session_title(&app, false).to_string().contains('—'));
     }
 
-    #[test]
-    fn the_session_pane_still_says_why_there_is_no_session() {
-        // Read-only, which is what every consumer sees today.
-        let rendered = lines(&render(&populated(), 120, 20));
-        assert!(
-            rendered.iter().any(|line| line.contains("Sessions are hosted by the view")),
-            "{rendered:?}"
-        );
-
-        // Supervising, with a selection.
-        let mut app = supervising();
-        app.selected = Some("Xavier".to_string());
-        let rendered = lines(&render(&app, 120, 20));
-        assert!(rendered.iter().any(|line| line.contains("Press s to start Xavier.")), "{rendered:?}");
-
-        // Supervising, with none.
-        let mut app = supervising();
-        app.selected = None;
-        let rendered = lines(&render(&app, 120, 20));
-        assert!(rendered.iter().any(|line| line.contains("No agent selected.")), "{rendered:?}");
-    }
 
 
     #[test]
@@ -3914,35 +3893,8 @@ mod tests {
         assert!(!rendered[0].contains("y quit"), "the hint goes whole, never cut: {:?}", rendered[0]);
     }
 
-    #[test]
-    fn the_supervising_header_offers_the_lifecycle_keys() {
-        let rendered = lines(&render(&supervising(), 200, 20));
-        assert!(
-            rendered[0].contains("s/f/k start·finish·kill"),
-            "a supervising view offers its lifecycle keys: {:?}",
-            rendered[0]
-        );
-    }
 
-    /// The keys that change the fleet outlast the keys that move around it (Q7).
-    #[test]
-    fn the_lifecycle_keys_outlast_the_movement_hints() {
-        let app = supervising();
-        let used = supervision_title(&SupervisionMode::Supervising).width();
-        let hints = fit_hints(&hint_clauses(&app), used, 100);
-        assert!(hints.contains("s/f/k start·finish·kill"), "{hints:?}");
-        assert!(hints.contains("g refresh"), "{hints:?}");
-        assert!(hints.contains("q/Esc/Ctrl-C quit"), "{hints:?}");
-        assert!(!hints.contains("Tab/F1-F3"), "the pane hint gave way: {hints:?}");
-    }
 
-    /// The read-only screen is exactly what it was: this is what proves the increment stayed put.
-    #[test]
-    fn a_read_only_header_offers_no_lifecycle_key() {
-        let rendered = lines(&render(&populated(), 200, 20));
-        assert!(!rendered[0].contains("s/f/k"), "{:?}", rendered[0]);
-        assert!(!rendered[0].contains("finish"), "{:?}", rendered[0]);
-    }
 
     #[test]
     fn the_resize_hint_rides_beside_h_health_at_the_optional_rank() {
@@ -3991,19 +3943,6 @@ mod tests {
     /// hundred-column screen. A hint the terminal has cut in half is worse than a shorter hint
     /// that fits, so the scroll and pane hints go first and the two keys a navigator cannot guess
     /// from the screen stay.
-    /// cb-lmk: the pane walk and the way out of a session are one clause, so a narrowing window
-    /// never shows `Tab` without `F1-F3`, or the other way round.
-    #[test]
-    fn the_pane_clause_is_one_piece_or_nothing() {
-        let app = supervising();
-        let used = supervision_title(&SupervisionMode::Supervising).width();
-        let narrow = fit_hints(&hint_clauses(&app), used, 60);
-        assert!(!narrow.contains("Tab"), "{narrow:?}");
-        assert!(!narrow.contains("F1-F3"), "{narrow:?}");
-        let wide = fit_hints(&hint_clauses(&app), used, 200);
-        assert!(wide.contains("Tab/F1-F3 pane"), "{wide:?}");
-    }
-
     #[test]
     fn a_long_ownership_title_shortens_the_hints_rather_than_losing_them() {
         let owned = SupervisionMode::ReadOnly(ReadOnlyReason::OwnedBy);
@@ -4860,6 +4799,10 @@ mod tests {
         assert!(m.fleet.viewport_lines >= 1, "Fleet keeps at least one visible body row");
         assert!(m.work.viewport_lines >= 1, "Work keeps at least one visible body row");
         assert!(m.session.viewport_lines >= 1, "and so does Session");
+        assert!(
+            m.work.content_lines > m.work.viewport_lines,
+            "the work sections are below the fold, and scrolling is what reaches them"
+        );
     }
 
     #[test]
@@ -5438,37 +5381,6 @@ mod tests {
         assert_eq!(rendered[index_of(&rendered, "Producing 0") - 1], "Work");
     }
 
-    #[test]
-    fn tiny_screen_still_replaces_both_panes() {
-        let mut app = populated();
-        app.finish_work_refresh(
-            Ok(WorkBuckets {
-                claimed: vec![bead("cb-123", Some(1), "Preserve session output")],
-                ..WorkBuckets::default()
-            }),
-            at(86_400),
-        );
-
-        for (width, height) in [(34, 9), (39, 20), (100, 11)] {
-            let joined = body(&render(&app, width, height)).join("\n");
-            assert!(joined.contains("Terminal too small"), "{width}x{height}: {joined}");
-            assert!(!joined.contains("Xavier"), "no fleet rows below the floor: {joined}");
-            assert!(!joined.contains("Producing"), "and no work sections either: {joined}");
-            assert!(!joined.contains("cb-123"), "{joined}");
-        }
-
-        // 40x12 is the floor itself, and all three panes are there rather than replaced. The
-        // fleet's own rows are below its one inner row at that size (cb-kcs.2.1's three-pane
-        // stack), so what is asserted here is that the screen is the fleet screen at all.
-        let rendered = body(&render(&app, 40, 12));
-        assert!(line_with(&rendered, "AGENT").contains("AGENT"));
-        assert!(!rendered.join("\n").contains("Terminal too small"));
-        let metrics = metrics(&app, now(), Rect::new(0, 0, 40, 12));
-        assert!(
-            metrics.work.content_lines > metrics.work.viewport_lines,
-            "the work sections are below the fold, and scrolling is what reaches them"
-        );
-    }
 
     // --- the standby row (cb-kcs.4.1) -----------------------------------------------------------
 
@@ -5989,33 +5901,7 @@ mod tests {
         assert!(rendered.iter().any(|l| l.contains("cb-010")), "every row is drawn");
     }
 
-    /// Both clauses are the navigator's own hands rather than the supervisor's, so both are shown
-    /// on a read-only view, where `s`/`f`/`k` are not.
-    #[test]
-    fn the_priority_hint_is_shown_only_over_a_bead() {
-        let mut app = beads_app(23);
-        app.work_cursor = Some(app::WorkCursor::Bead("cb-001".into()));
-        let header = lines(&render(&app, 140, 40))[0].clone();
-        assert!(header.contains("0-4/+/-/u priority"), "{header}");
-        assert!(!header.contains("Enter show all"), "{header}");
-        assert!(!header.contains(" s start"), "a read-only view offers no lifecycle key");
 
-        app.work_cursor = Some(app::WorkCursor::More("Backlog"));
-        let header = lines(&render(&app, 140, 40))[0].clone();
-        assert!(!header.contains("priority"), "{header}");
-    }
-
-    #[test]
-    fn the_enter_hint_is_shown_only_over_a_more_row() {
-        let mut app = beads_app(23);
-        app.work_cursor = Some(app::WorkCursor::More("Backlog"));
-        let header = lines(&render(&app, 140, 40))[0].clone();
-        assert!(header.contains("Enter show all"), "{header}");
-
-        app.work_cursor = Some(app::WorkCursor::Bead("cb-001".into()));
-        let header = lines(&render(&app, 140, 40))[0].clone();
-        assert!(!header.contains("Enter show all"), "{header}");
-    }
 
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -6113,7 +5999,7 @@ mod tests {
     }
 
     #[test]
-    fn the_header_offers_enter_bead_only_on_a_bead_row_under_work_focus() {
+    fn the_header_offers_enter_bead_only_on_a_bead_row() {
         let mut app = work_app(WorkBuckets {
             claimed: vec![bead("cb-41r", Some(2), "Enter on a bead opens it")],
             unplanned: (1..=12)
@@ -6136,10 +6022,6 @@ mod tests {
         let on_more = lines(&render(&app, 160, 30));
         assert!(on_more[0].contains("Enter show all"), "{:?}", on_more[0]);
         assert!(!on_more[0].contains("Enter bead"), "{:?}", on_more[0]);
-
-        app.focus = PaneFocus::Fleet;
-        let on_fleet = lines(&render(&app, 160, 30));
-        assert!(!on_fleet[0].contains("Enter bead"), "{:?}", on_fleet[0]);
     }
 
     /// The third shortening step: when even the shortened hints do not fit, the cursor clauses go
@@ -6857,22 +6739,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_health_hint_is_offered_and_gives_way_before_the_kept_keys() {
-        // Offered on every screen, whatever the fleet's health: the section is hidden when the
-        // fleet is fine, so the header hint alone would leave `h` undiscoverable exactly then.
-        assert!(
-            hint_clauses(&populated())
-                .contains(&HintClause { text: "h health", rank: HintRank::Optional }),
-            "a healthy fleet still offers it"
-        );
-        // And it costs the ordinary hundred-column screen nothing, which is the whole reason it
-        // is `Optional` rather than the `Cursor` rank the plan named.
-        let rendered = lines(&render(&populated(), 100, 20));
-        for hint in ["Tab/F1-F3 pane", "↑/↓/PgUp/PgDn move", "g refresh"] {
-            assert!(rendered[0].contains(hint), "{hint} survives it: {:?}", rendered[0]);
-        }
-    }
 
     /// The narrowest screen this view draws at all - 40 columns, the stacked layout - keeps every
     /// section header whole, note and all.

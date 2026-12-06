@@ -78,6 +78,13 @@ set -e
 [[ -z "$out" ]] || fail "missing key, no default: expected nothing, got '$out'"
 pass "a missing key with no default prints nothing and exits 0"
 
+# --- the absence is SAID on stderr, naming the key: that is what makes a role ask the navigator ---
+err="$("$project_conf" nonexistent_key 2>&1 >/dev/null)"
+grep -q "nonexistent_key unset" <<<"$err" || fail "missing key: expected 'nonexistent_key unset' on stderr, got: $err"
+err="$("$project_conf" nonexistent_key fallback 2>&1 >/dev/null)"
+grep -q "nonexistent_key unset" <<<"$err" || fail "missing key, default: expected 'nonexistent_key unset' on stderr, got: $err"
+pass "a missing key is reported as unset on stderr, with or without a default"
+
 # --- the explanation goes to stderr, never stdout ---
 err="$("$project_conf" project_name 2>&1 >/dev/null)"
 [[ -n "$err" ]] || fail "explanation: expected something on stderr"

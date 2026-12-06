@@ -3045,8 +3045,6 @@ mod tests {
         assert!(!session_title(&app, false).to_string().contains('—'));
     }
 
-
-
     #[test]
     fn a_focused_live_session_replaces_the_header() {
         let mut app = supervising();
@@ -3893,9 +3891,6 @@ mod tests {
         assert!(!rendered[0].contains("y quit"), "the hint goes whole, never cut: {:?}", rendered[0]);
     }
 
-
-
-
     #[test]
     fn the_resize_hint_rides_beside_h_health_at_the_optional_rank() {
         let rendered = lines(&render(&populated(), 160, 20));
@@ -3919,7 +3914,7 @@ mod tests {
         }
 
         // A supervising sibling at the same width. It does NOT keep every hint - the lifecycle
-        // keys cost more than the shorter title saves, and `the_lifecycle_keys_outlast_the_movement_hints`
+        // keys cost more than the shorter title saves, and `a_long_ownership_title_shortens_the_hints_rather_than_losing_them`
         // is where that trade is asserted. What matters here is that the two keys a navigator
         // cannot guess from the screen survive it.
         let supervising = lines(&render(&supervising(), 100, 20));
@@ -5894,8 +5889,6 @@ mod tests {
         assert!(rendered.iter().any(|l| l.contains("all 10 shown — Enter")), "{rendered:#?}");
         assert!(rendered.iter().any(|l| l.contains("cb-010")), "every row is drawn");
     }
-
-
 
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 

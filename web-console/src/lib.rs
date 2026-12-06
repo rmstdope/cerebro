@@ -82,6 +82,8 @@ struct SnapshotCache {
     fleet: Slot<Vec<Agent>>,
     work: Slot<WorkBuckets>,
     health: Slot<FleetHealth>,
+    /// The rows the last good fleet read showed, for `compose_fleet` to hold a closing row to.
+    previous: std::sync::Mutex<Vec<FleetRow>>,
 }
 
 /// One endpoint's reads, one at a time. The lock is held for the length of a read, so whoever
@@ -246,23 +248,18 @@ impl SnapshotState {
         snapshot(&self.snapshots.fleet, fresh, after, move || {
             let rows = read_fleet(&reader.reader_paths, &reader.programs, reader.commands.as_ref())?;
             let published = read_publication(&standby_path(&reader.reader_paths))?.unwrap_or_default();
-            let rows = cerebro_tui::model::apply_starting(rows, &published.handed);
-            let rows = cerebro_tui::model::apply_standby(rows, &published.names, &Default::default());
+            // What the page held last time, which a closing row is held to as the view's pane does.
+            let mut previous = reader.snapshots.previous.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let rows = cerebro_tui::model::compose_fleet(rows, &published.facts(&previous));
+            *previous = rows.clone();
             Ok(rows
                 .into_iter()
-                .map(|mut row| {
-                    // The TUI draws a starting or `up` row's bead from what it handed, until the
-                    // state file names one.
-                    if matches!(row.state, cerebro_tui::model::RowState::Starting | cerebro_tui::model::RowState::Up) && row.bead.is_none() {
-                        row.bead = published.handed.get(&row.name).cloned();
-                    }
-                    row
-                })
                 .map(|row| {
                     let finishing = cerebro_tui::lifecycle::stop_flag_set(&reader.reader_paths, &row.name);
                     let offers =
                         cerebro_tui::lifecycle::offers(&row, published.hosted.contains(&row.name), finishing);
-                    Agent { finishing, offers, row }
+                    let bead = cerebro_tui::model::bead_to_draw(&row, published.handed.get(&row.name).map(String::as_str));
+                    Agent { finishing, offers, bead, row }
                 })
                 .collect())
         })
@@ -530,15 +527,29 @@ fn write_input(dir: &std::path::Path, name: &str, bytes: &[u8]) -> StatusCode {
 }
 
 /// An agent as the console shows it: the fleet view's row, and whether its stop flag is set.
-#[derive(Clone, Serialize)]
+#[derive(Clone)]
 pub struct Agent {
-    #[serde(flatten)]
     row: FleetRow,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    /// The bead the page draws (`model::bead_to_draw`), which replaces the row's own in the JSON.
+    bead: Option<String>,
     finishing: bool,
     /// What the fleet view's `s`, `f` and `k` would carry out on this row, in that order: the
     /// page's buttons, decided by `lifecycle::offers` and never on the page.
     offers: Vec<cerebro_tui::control::Action>,
+}
+
+impl Serialize for Agent {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::Error;
+        let mut value = serde_json::to_value(&self.row).map_err(S::Error::custom)?;
+        let fields = value.as_object_mut().ok_or_else(|| S::Error::custom("a row is an object"))?;
+        fields.insert("bead".into(), serde_json::json!(self.bead));
+        if self.finishing {
+            fields.insert("finishing".into(), serde_json::json!(true));
+        }
+        fields.insert("offers".into(), serde_json::to_value(&self.offers).map_err(S::Error::custom)?);
+        value.serialize(serializer)
+    }
 }
 
 fn standby_path(paths: &ReaderPaths) -> std::path::PathBuf {

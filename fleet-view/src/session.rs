@@ -588,7 +588,25 @@ pub struct PublishedStandby {
     /// the lifecycle decisions read, so a reader outside this process asks them the same question.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub hosted: std::collections::BTreeSet<String>,
+    /// The names whose session this view is closing, so a reader holds those rows to their last
+    /// word as the view does (`model::hold_closing_rows`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub closing: std::collections::BTreeSet<String>,
     pub updated_at: DateTime<Utc>,
+}
+
+impl PublishedStandby {
+    /// What a reader outside the view composes its rows from, as `App::finish_refresh` does: this
+    /// publication's names are already net of the parked, so none are parked here.
+    pub fn facts<'a>(&self, previous: &'a [crate::model::FleetRow]) -> crate::model::FleetFacts<'a> {
+        crate::model::FleetFacts {
+            previous,
+            closing: self.closing.clone(),
+            starting: self.handed.clone(),
+            armed: self.names.clone(),
+            parked: Default::default(),
+        }
+    }
 }
 
 /// Writes `PublishedStandby` when the names change and every `SCREEN_REFRESH` regardless, so a
@@ -605,6 +623,7 @@ impl StandbyPublisher {
                 || last.control != publication.control
                 || last.handed != publication.handed
                 || last.hosted != publication.hosted
+                || last.closing != publication.closing
                 || now.saturating_duration_since(*when) >= SCREEN_REFRESH
         });
         if !due {
@@ -1441,6 +1460,39 @@ mod tests {
         let old: PublishedStandby =
             serde_json::from_str(r#"{"names":["Storm"],"updated_at":"2026-01-01T00:00:00Z"}"#).unwrap();
         assert!(old.hosted.is_empty(), "an older view's file hosts nothing");
+        assert!(old.closing.is_empty(), "and closes nothing");
+
+        let closing = ["Moira".to_string()].into_iter().collect();
+        publisher.publish(&path, PublishedStandby { closing, updated_at: at(2), ..read }, start + Duration::from_secs(2));
+        let read = standby_at(&path).unwrap();
+        assert_eq!(read.updated_at, at(2), "a change in what the view closes publishes at once");
+        assert!(read.closing.contains("Moira"));
+    }
+
+    /// cb-n6ht: a reader composing from the publication holds a closing row as the view does.
+    #[test]
+    fn a_publication_composes_rows_as_the_view_does() {
+        use crate::model::{compose_fleet, AgentKind, FleetRow, RowState};
+        let row = |state| FleetRow {
+            name: "Storm".into(),
+            role: "producer".into(),
+            kind: AgentKind::Interactive,
+            state,
+            phase: None,
+            bead: Some("cb-1".into()),
+            since: None,
+            phase_since: None,
+            pid: None,
+            turn_ended: None,
+            sessions: 0,
+            diagnostic: None,
+        };
+        let published = PublishedStandby { closing: ["Storm".to_string()].into_iter().collect(), ..Default::default() };
+        let previous = vec![row(RowState::Waiting)];
+        let rows = compose_fleet(vec![row(RowState::Up)], &published.facts(&previous));
+        assert_eq!(rows[0].state, RowState::Waiting);
+        let open = compose_fleet(vec![row(RowState::Up)], &PublishedStandby::default().facts(&previous));
+        assert_eq!(open[0].state, RowState::Up, "nothing closing, nothing held");
     }
 
     fn key(code: KeyCode) -> KeyEvent {

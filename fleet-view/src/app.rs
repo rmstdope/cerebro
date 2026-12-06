@@ -3797,16 +3797,14 @@ impl App {
         let closing = self.closing.clone();
         let starting = self.starting_beads();
         let previous = self.fleet_rows().to_vec();
-        let result = result.map(|rows| {
-            model::apply_standby(
-                model::apply_starting(
-                    model::hold_closing_rows(rows, &previous, &closing),
-                    &starting,
-                ),
-                &self.armed,
-                &parked,
-            )
-        });
+        let facts = model::FleetFacts {
+            previous: &previous,
+            closing,
+            starting,
+            armed: self.armed.clone(),
+            parked,
+        };
+        let result = result.map(|rows| model::compose_fleet(rows, &facts));
         self.fleet.finish(result, at);
         if succeeded {
             self.clear_completed_copy_from(PaneFocus::Fleet);

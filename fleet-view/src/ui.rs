@@ -2255,7 +2255,7 @@ fn bead_cell<'a>(
         Some(exit) => BeadCell::Verdict(crate::lifecycle::verdict(exit)),
         // An `up` row shows the bead the view handed it until its state file names one.
         None => BeadCell::Bead(
-            row.bead.clone().or_else(|| handed.map(str::to_string)).unwrap_or_default(),
+            crate::model::bead_to_draw(row, handed).unwrap_or_default(),
         ),
     }
 }

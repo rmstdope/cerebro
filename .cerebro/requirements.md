@@ -61,7 +61,7 @@ FLV-13 The navigator sets how often each clock role (Moira, Cypher, Forge, Sage)
        Proven by: tests/fleet-role-triggers.sh
 FLV-14 When the navigator quits the fleet view while beads are with ship, the view asks
        first and names them, since quitting stops their merging.
-       Proven by: nothing yet
+       Proven by: tests/fleet-quit-ship.sh
 
 ## The board (BRD)
 

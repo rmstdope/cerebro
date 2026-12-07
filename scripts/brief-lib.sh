@@ -8,25 +8,23 @@
 # (status 124). A brief runs inside `launch', before the session's pane shows anything, so a hung
 # remote has to read as a failed command rather than a blank row. Each brief names its own bound:
 # CEREBRO_UX_BRIEF_PULL_SECONDS (`ux-brief') and CEREBRO_BRIEF_PULL_SECONDS (`producer-brief').
-# The bound may be fractional (a test asks for 0.3), and the child is looked at every 10 ms, so a read
-# that answers at once costs about that, not a fifth of a second.
+# The bound may be fractional (a test asks for 0.3). A watchdog kills the child at the bound and
+# `wait' returns the moment the child ends on its own, so a read that answers at once costs nothing
+# and the bound is wall-clock, however loaded the machine is.
 brief_bounded() {
-  local secs="$1" child ticks=0 limit
-  limit="$(awk -v s="$secs" 'BEGIN { printf "%d", s * 100 }')"
-
+  local secs="$1" child dog status=0
   shift
   "$@" >/dev/null 2>&1 &
   child=$!
-  while kill -0 "$child" 2>/dev/null; do
-    if [[ $ticks -ge $limit ]]; then
-      kill "$child" 2>/dev/null || true
-      wait "$child" 2>/dev/null || true
-      return 124
-    fi
-    sleep 0.01
-    ticks=$((ticks + 1))
-  done
-  wait "$child"
+  { sleep "$secs"; kill "$child" 2>/dev/null; } >/dev/null 2>&1 &
+  dog=$!
+  wait "$child" 2>/dev/null || status=$?
+  pkill -P "$dog" 2>/dev/null || true
+  kill "$dog" 2>/dev/null || true
+  wait "$dog" 2>/dev/null || true
+  # Killed by the watchdog (TERM, or KILL) reads as the bound running out.
+  if [[ $status -eq 143 || $status -eq 137 ]]; then return 124; fi
+  return "$status"
 }
 
 # brief_bead <root> <id>: the bead's JSON object. 1 when `bd show' fails (its own stderr passed

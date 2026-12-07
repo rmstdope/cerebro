@@ -8,18 +8,22 @@
 # (status 124). A brief runs inside `launch', before the session's pane shows anything, so a hung
 # remote has to read as a failed command rather than a blank row. Each brief names its own bound:
 # CEREBRO_UX_BRIEF_PULL_SECONDS (`ux-brief') and CEREBRO_BRIEF_PULL_SECONDS (`producer-brief').
+# The bound may be fractional (a test asks for 0.3), and the child is looked at every 10 ms, so a read
+# that answers at once costs about that, not a fifth of a second.
 brief_bounded() {
-  local secs="$1" child ticks=0
+  local secs="$1" child ticks=0 limit
+  limit="$(awk -v s="$secs" 'BEGIN { printf "%d", s * 100 }')"
+
   shift
   "$@" >/dev/null 2>&1 &
   child=$!
   while kill -0 "$child" 2>/dev/null; do
-    if [[ $ticks -ge $((secs * 5)) ]]; then
+    if [[ $ticks -ge $limit ]]; then
       kill "$child" 2>/dev/null || true
       wait "$child" 2>/dev/null || true
       return 124
     fi
-    sleep 0.2
+    sleep 0.01
     ticks=$((ticks + 1))
   done
   wait "$child"

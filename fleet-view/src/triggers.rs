@@ -819,7 +819,12 @@ pub fn hands_a_bead(role: &str) -> bool {
 /// The first candidate a planning role may be given: not P4 and not unranked (`priority` `None`)
 /// - a P4 is a bead nobody has ranked, which is Cerebro's to rank and not a planner's to plan.
 pub fn first_candidate(candidates: &[Candidate]) -> Option<&Candidate> {
-    candidates.iter().find(|c| !matches!(c.priority, Some(4) | None))
+    candidates.iter().find(|c| plannable(c))
+}
+
+/// Whether a planning role may be given CANDIDATE: ranked, and not P4.
+fn plannable(candidate: &Candidate) -> bool {
+    !matches!(candidate.priority, Some(4) | None)
 }
 
 /// The bead the next start of ROLE is given, out of what is not SPOKEN for: a producer's first
@@ -843,7 +848,7 @@ pub fn pick_bead<'a>(
         .get(role)?
         .iter()
         .filter(free)
-        .find(|c| !matches!(c.priority, Some(4) | None))
+        .find(|c| plannable(c))
         .map(|c| c.id.as_str())
 }
 
@@ -1209,6 +1214,27 @@ impl StartLedger {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pick_bead_skips_what_is_spoken_for_for_a_producer_and_a_planner() {
+        let list = |ids: &[(&str, Option<u8>)]| -> Vec<Candidate> {
+            ids.iter().map(|(id, p)| Candidate::new(*id, *p)).collect()
+        };
+        let assignable = list(&[("cb-a", Some(1)), ("cb-b", Some(2))]);
+        let planning: BTreeMap<String, Vec<Candidate>> = [(
+            "ux".to_string(),
+            list(&[("cb-unranked", None), ("cb-p4", Some(4)), ("cb-u1", Some(1)), ("cb-u2", Some(2))]),
+        )]
+        .into_iter()
+        .collect();
+        let none = std::collections::BTreeSet::new();
+        assert_eq!(pick_bead("producer", &assignable, &planning, &none), Some("cb-a"));
+        assert_eq!(pick_bead("ux", &assignable, &planning, &none), Some("cb-u1"));
+        let spoken = ["cb-a", "cb-u1"].map(String::from).into_iter().collect();
+        assert_eq!(pick_bead("producer", &assignable, &planning, &spoken), Some("cb-b"));
+        assert_eq!(pick_bead("ux", &assignable, &planning, &spoken), Some("cb-u2"));
+        assert_eq!(pick_bead("qa", &assignable, &planning, &none), None);
+    }
+
     use super::*;
     use crate::model::{partition_beads, partition_beads_gated, AgentKind, Bead, Candidate, RosterEntry};
     use std::collections::BTreeSet;

@@ -1515,7 +1515,7 @@ fn start_given(
 
 /// The bead a start made by hand or by declaration is given: for an implementer the first of the
 /// work pane's `assignable` not spoken for (cb-10d.1), for a planning role its first ranked
-/// candidate not spoken for (`triggers::first_candidate`, the trigger's own rule, so `s` and the
+/// candidate not spoken for (`triggers::pick_bead`, the trigger's own rule, so `s` and the
 /// trigger cannot disagree about a P4 - cb-10d.2.2), or `None` - which launches with no bead, and
 /// the agent says there is nothing and ends its pass.
 fn bead_for_start(app: &App, role: &str) -> Option<String> {

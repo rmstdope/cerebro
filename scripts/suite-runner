@@ -293,6 +293,21 @@ for t in "$dir"/*.sh; do
   esac
 done
 
+# --shard K/N: every Nth suite of that order, from the Kth. Taken before the measured order below, which
+# comes from a cache two runners may not share: the partition must not depend on it.
+if [[ -n "$shard" ]]; then
+  shard_k="${shard%/*}"; shard_n="${shard#*/}"
+  kept=""; idx=0
+  while IFS= read -r t; do
+    [[ -n "$t" ]] || continue
+    if [[ $((idx % shard_n)) -eq $((shard_k - 1)) ]]; then kept="$kept"$'\n'"$t"; fi
+    idx=$((idx+1))
+  done <<<"$paths"
+  paths="$kept"
+  # An empty shard is a usage error, never a silently empty run that reads as green.
+  [[ -n "$paths" ]] || { echo "suite-runner: --shard $shard keeps no suite under $dir" >&2; exit 2; }
+fi
+
 # Measured order (cb-u5bk). A hand-kept list drifts: cb-zc2n refreshed it and a week later two suites
 # had outgrown it. `<log dir>/timings' (one `<suite>\t<seconds>' per line) is what each passing suite
 # last took, written at the end of every run below, and when it exists it decides the order: suites
@@ -308,20 +323,6 @@ if [[ -s "$timings" ]]; then
   ' "$timings" - 2>/dev/null || true)"
   ordered="$(printf '%s\n' "$decorated" | sed '/^$/d' | sort -t$'\t' -k1,1nr -k2,2n | cut -f3-)"
   [[ -z "$ordered" ]] || paths=$'\n'"$ordered"
-fi
-
-# --shard K/N: every Nth suite of that order, from the Kth.
-if [[ -n "$shard" ]]; then
-  shard_k="${shard%/*}"; shard_n="${shard#*/}"
-  kept=""; idx=0
-  while IFS= read -r t; do
-    [[ -n "$t" ]] || continue
-    if [[ $((idx % shard_n)) -eq $((shard_k - 1)) ]]; then kept="$kept"$'\n'"$t"; fi
-    idx=$((idx+1))
-  done <<<"$paths"
-  paths="$kept"
-  # An empty shard is a usage error, never a silently empty run that reads as green.
-  [[ -n "$paths" ]] || { echo "suite-runner: --shard $shard keeps no suite under $dir" >&2; exit 2; }
 fi
 
 # --only: keep the listed suites, in the order they are already in; one that is no suite here is a

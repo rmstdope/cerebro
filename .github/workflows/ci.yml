@@ -78,8 +78,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .cerebro/state/suite-logs/timings
-          key: suite-timings-${{ github.run_id }}
-          restore-keys: suite-timings-
+          key: suite-timings-${{ strategy.job-index }}-${{ github.run_id }}
+          restore-keys: suite-timings-${{ strategy.job-index }}-
 
       # The same script tests/gate runs, so the two loops cannot drift (cb-8cn). It emits the
       # ::group::/::error annotations this step used to write inline, because GitHub sets

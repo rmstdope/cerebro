@@ -82,14 +82,21 @@
 # killed one as 255, plus a `(protected-writes)' line with status 1 when a suite wrote to the
 # fleet's live logs: it is what `scripts/gate-record' (cb-h14b) turns into the gate's record.
 #
-#     scripts/suite-runner [--jobs N] [--log-dir DIR] [--only PATH]... [--results FILE] <dir>
+# `--shard K/N` (cb-0fpi) keeps every Nth suite of the start order below, starting at the Kth
+# (1-based): CI runs the suites on two runners side by side, `--shard 1/2' and `--shard 2/2', and
+# every suite lands in exactly one shard without being listed anywhere. Dealing the slow-suites
+# list out first spreads the longest suites across the shards. Without it, everything runs, which
+# is what `tests/gate' does. The shard is chosen before `--only'.
+#
+#     scripts/suite-runner [--jobs N] [--log-dir DIR] [--only PATH]... [--shard K/N] [--results FILE] <dir>
 
 # NOT `set -e': a failing suite is an answer, and every suite must still run after one fails.
 set -uo pipefail
 
-usage="usage: suite-runner [--jobs N] [--log-dir DIR] [--only PATH]... [--results FILE] <dir>"
+usage="usage: suite-runner [--jobs N] [--log-dir DIR] [--only PATH]... [--shard K/N] [--results FILE] <dir>"
 only=""
 results=""
+shard=""
 
 jobs=""
 log_dir=""
@@ -107,6 +114,11 @@ while [[ $# -gt 0 ]]; do
     --only)
       [[ -n "${2:-}" ]] || { echo "$usage" >&2; exit 2; }
       only="$only"$'\n'"$2"
+      shift 2 ;;
+    --shard)
+      shard="${2:-}"
+      [[ "$shard" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ && "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ]] \
+        || { echo "$usage" >&2; exit 2; }
       shift 2 ;;
     --results)
       results="${2:-}"
@@ -296,6 +308,18 @@ if [[ -s "$timings" ]]; then
   ' "$timings" - 2>/dev/null || true)"
   ordered="$(printf '%s\n' "$decorated" | sed '/^$/d' | sort -t$'\t' -k1,1nr -k2,2n | cut -f3-)"
   [[ -z "$ordered" ]] || paths=$'\n'"$ordered"
+fi
+
+# --shard K/N: every Nth suite of that order, from the Kth.
+if [[ -n "$shard" ]]; then
+  shard_k="${shard%/*}"; shard_n="${shard#*/}"
+  kept=""; idx=0
+  while IFS= read -r t; do
+    [[ -n "$t" ]] || continue
+    if [[ $((idx % shard_n)) -eq $((shard_k - 1)) ]]; then kept="$kept"$'\n'"$t"; fi
+    idx=$((idx+1))
+  done <<<"$paths"
+  paths="$kept"
 fi
 
 # --only: keep the listed suites, in the order they are already in; one that is no suite here is a

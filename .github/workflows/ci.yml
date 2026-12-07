@@ -44,11 +44,18 @@ jobs:
           # pipe, and ci-changed's is deliberately not read. Do not append anything after it.
           bash scripts/ci-changed "$EVENT" "$BEFORE" | bash scripts/ci-needed >> "$GITHUB_OUTPUT"
 
-  bash-tests:
-    name: Bash suites (ubuntu-latest)
+  bash-shards:
+    name: Bash suites shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
+    # Two runners, each taking every second suite (cb-0fpi): the 95 suites were ~645s of work on
+    # four processors, which no start order shortens. suite-runner deals the suites out itself, so
+    # a new suite runs without being listed here. tests/gate runs them all, unsharded.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@v4
 
@@ -77,8 +84,25 @@ jobs:
       # The same script tests/gate runs, so the two loops cannot drift (cb-8cn). It emits the
       # ::group::/::error annotations this step used to write inline, because GitHub sets
       # GITHUB_ACTIONS on every job.
-      - name: Run every tests/*.sh
-        run: bash scripts/suite-runner tests
+      - name: Run this shard of tests/*.sh
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: bash scripts/suite-runner --shard "$SHARD" tests
+
+  # The required status check is named `Bash suites (ubuntu-latest)' in the branch protection, so
+  # that name stays on one job: green when both shards are, skipped exactly when they are.
+  bash-tests:
+    name: Bash suites (ubuntu-latest)
+    runs-on: ubuntu-latest
+    needs: [changes, bash-shards]
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.bash-shards.result }}
+        run: |
+          echo "bash-shards: $RESULT"
+          [ "$RESULT" = success ]
 
   rust-tests:
     name: Rust tests

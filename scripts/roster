@@ -123,11 +123,6 @@ policy_of() {
       [[ "$role" == "$want" ]] && { printf '%s' "$policy"; return 0; }
     done < "$here/../role-policies.tsv"
   fi
-  # Linked-script fixtures from before the shared declaration retain this
-  # compatibility fallback. Real checkouts always read the table above.
-  case "$want" in
-    ux|producer) printf '%s' "$want"; return 0 ;;
-  esac
   return 1
 }
 

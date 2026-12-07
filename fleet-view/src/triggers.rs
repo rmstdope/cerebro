@@ -822,13 +822,34 @@ pub fn first_candidate(candidates: &[Candidate]) -> Option<&Candidate> {
     candidates.iter().find(|c| !matches!(c.priority, Some(4) | None))
 }
 
-/// The bead the next start of ROLE is given: a producer's first assignable bead, a planning
-/// role's `first_candidate`, and `None` for any other role.
-pub fn bead_for<'a>(facts: &'a TriggerFacts, role: &str) -> Option<&'a str> {
-    if RolePolicy::for_role(role) == RolePolicy::Producer {
-        return next_bead(facts);
+/// The bead the next start of ROLE is given, out of what is not SPOKEN for: a producer's first
+/// assignable bead, a planning role's `first_candidate`, and `None` for any other role. The one
+/// rule both the trigger (`bead_for`) and the `s` key (`main::bead_for_start`) ask.
+pub fn pick_bead<'a>(
+    role: &str,
+    assignable: &'a [Candidate],
+    planning: &'a BTreeMap<String, Vec<Candidate>>,
+    spoken: &std::collections::BTreeSet<String>,
+) -> Option<&'a str> {
+    let free = |candidate: &&Candidate| !spoken.contains(&candidate.id);
+    let policy = RolePolicy::for_role(role);
+    if policy == RolePolicy::Producer {
+        return assignable.iter().find(free).map(|c| c.id.as_str());
     }
-    first_candidate(facts.planning_candidates.get(role)?).map(|c| c.id.as_str())
+    if !policy.is_planning() {
+        return None;
+    }
+    planning
+        .get(role)?
+        .iter()
+        .filter(free)
+        .find(|c| !matches!(c.priority, Some(4) | None))
+        .map(|c| c.id.as_str())
+}
+
+/// The bead the next start of ROLE is given, from the facts the trigger judged.
+pub fn bead_for<'a>(facts: &'a TriggerFacts, role: &str) -> Option<&'a str> {
+    pick_bead(role, &facts.assignable, &facts.planning_candidates, &Default::default())
 }
 
 impl TriggerFacts {
@@ -2099,10 +2120,7 @@ mod tests {
             TriggerFacts::derive(&buckets, &roster, &BTreeSet::new(), |_| false, GhAnswer::Unanswered, 1)
         };
         let (found, returned) = (board(0), board(30));
-        let roles = include_str!("../../role-policies.tsv")
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .filter_map(|line| line.split_once('\t').map(|(role, _)| role));
+        let roles = crate::model::RolePolicy::declared_roles();
 
         let mut guarded = Vec::new();
         for role in roles {

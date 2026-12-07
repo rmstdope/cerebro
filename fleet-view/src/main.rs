@@ -399,10 +399,11 @@ fn start(paths: ReaderPaths) -> Result<(), Fatal> {
     // The project's declarations, read once and here, whether or not this view may act yet: they
     // are facts about the checkout, and a view that takes charge on a later tick needs them as
     // much as one that took it on the first (cb-eguq).
+    let (cadence_roles, spaced_roles) = cadence_and_spaced_roles();
     let (spacing, mut complaints) =
-        readers::read_role_spacing(&paths, &SPACED_ROLES, commands.as_ref());
+        readers::read_role_spacing(&paths, &spaced_roles, commands.as_ref());
     let (cadences, cadence_complaints) =
-        readers::read_role_cadence(&paths, &CADENCE_ROLES, commands.as_ref());
+        readers::read_role_cadence(&paths, &cadence_roles, commands.as_ref());
     complaints.extend(cadence_complaints);
     let (ux_multiple, multiple_complaint) = readers::read_ux_multiple(&paths, commands.as_ref());
     // Onto the same vector, so a bad declaration reaches the header by the path the spacing
@@ -1518,22 +1519,9 @@ fn start_given(
 /// trigger cannot disagree about a P4 - cb-10d.2.2), or `None` - which launches with no bead, and
 /// the agent says there is nothing and ends its pass.
 fn bead_for_start(app: &App, role: &str) -> Option<String> {
-    if !triggers::hands_a_bead(role) {
-        return None;
-    }
     let buckets = app.work.content.value()?;
-    let spoken = app.spoken_for();
-    if role == "producer" {
-        return buckets.assignable.iter().find(|b| !spoken.contains(&b.id)).map(|b| b.id.clone());
-    }
-    let free: Vec<cerebro_tui::model::Candidate> = buckets
-        .candidates
-        .get(role)?
-        .iter()
-        .filter(|candidate| !spoken.contains(&candidate.id))
-        .cloned()
-        .collect();
-    triggers::first_candidate(&free).map(|candidate| candidate.id.clone())
+    triggers::pick_bead(role, &buckets.assignable, &buckets.candidates, &app.spoken_for())
+        .map(str::to_string)
 }
 
 fn log_disarm(logger: &mut Logger, app: &App, name: &str, by: &str, now: DateTime<Utc>) {
@@ -1760,12 +1748,14 @@ fn arm_and_autostart(
     startup_notice(&started, &standby, &complaints)
 }
 
-/// The roles a cadence is asked about, once, at startup: the four with a built-in one
-/// (`triggers::cadence`), since a declaration for any other is never used (cb-kmxs).
-const CADENCE_ROLES: [&str; 4] = ["user-feedback", "reviewer", "architect", "qa"];
-
-/// The roles a spacing is asked about, once, at startup.
-const SPACED_ROLES: [&str; 4] = ["producer", "verifier", "orchestrator", "ux"];
+/// The roles a cadence is asked about, once, at startup: those the role table declares that have
+/// a built-in one (`triggers::cadence`), since a declaration for any other is never used
+/// (cb-kmxs); and the roles a spacing is asked about are the rest of the table.
+fn cadence_and_spaced_roles() -> (Vec<&'static str>, Vec<&'static str>) {
+    cerebro_tui::model::RolePolicy::declared_roles()
+        .into_iter()
+        .partition(|role| triggers::cadence(role).is_some())
+}
 
 /// The startup line, naming both halves of the roster's declaration - because the declaration did
 /// both and only one of them is otherwise audible. An empty half drops its clause along with the
@@ -3065,14 +3055,14 @@ mod main_tests {
         assert!(output.contains("YWxwaGEKYmV0YQ=="), "payload is base64 encoded: {output:?}");
     }
 
-    /// Every board-backed role is asked what spacing the project declares for it, or the two
-    /// cb-lz5 roles silently fall back to no spacing at all while their peers have one.
+    /// Every declared role is asked about exactly one of cadence and spacing.
     #[test]
-    fn spaced_roles_covers_every_board_backed_role() {
-        for role in ["producer", "verifier", "orchestrator", "ux"] {
-            assert!(SPACED_ROLES.contains(&role), "{role} is asked about spacing");
-        }
+    fn every_declared_role_is_asked_about_cadence_or_spacing() {
+        let (cadence, spaced) = cadence_and_spaced_roles();
+        assert_eq!(cadence.len() + spaced.len(), cerebro_tui::model::RolePolicy::declared_roles().len());
+        assert!(cadence.contains(&"qa") && spaced.contains(&"producer") && spaced.contains(&"ux"));
     }
+
     use cerebro_tui::probe;
     use std::cell::RefCell;
     use std::rc::Rc;

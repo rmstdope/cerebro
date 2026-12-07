@@ -41,7 +41,7 @@ is the one place the route is written. Two rules hold it together, and both are 
 
 ## Who is in the fleet
 
-Eight roles. Seven are interactive sessions started for a trigger and ended after their pass; the
+Eight roles, as the table below lists them. Seven are interactive sessions started for a trigger and ended after their pass; the
 eighth is the builder, the producer, started with one bead claimed for it. Your project's roster
 declares as many producers as it wants, and they share one builders' queue: the next free producer
 takes the most urgent ranked bead, a bug or UX-agreed work (cb-ua6d.3). The `bugfixer` role is

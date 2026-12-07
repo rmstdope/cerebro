@@ -196,6 +196,8 @@ copy_cerebro_into() {
   for d in scripts agents skills hooks templates; do
     [ -d "$repo_root/$d" ] && cp -R "$repo_root/$d" "$dest/"
   done
+  # `scripts/roster` reads the role table beside its scripts directory.
+  cp "$repo_root/role-policies.tsv" "$dest/"
   return 0
 }
 

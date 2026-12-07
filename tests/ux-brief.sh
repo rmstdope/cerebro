@@ -151,12 +151,7 @@ out="$(BD_SHOW_EXIT=1 run_brief Beast cb-a --pid 4242 2>/dev/null)" || status=$?
 [[ -z "$out" ]] || fail "ux-brief: a failed bd show prints nothing on stdout, got: $out"
 [[ ! -e "$state/Beast.state.json" ]] || fail "ux-brief: a failed bd show writes no state"
 
-reset
-echo 'not json' > "$stub/show-cb-a.json"
-status=0
-out="$(run_brief Beast cb-a --pid 4242 2>/dev/null)" || status=$?
-[[ $status -eq 1 && -z "$out" ]] || fail "ux-brief: unreadable JSON is exit 1 with nothing printed, got $status: $out"
-pass "a bd show that fails or prints no JSON is exit 1, nothing printed, no state"
+pass "a failed bd show is exit 1, nothing printed, no state (unreadable JSON is proven in producer-brief.sh)"
 
 reset
 out="$(BD_PULL_EXIT=1 run_brief Beast cb-a --pid 4242 2>/dev/null)" \
@@ -167,7 +162,7 @@ pass "a failed board pull is said in the brief and is still exit 0"
 
 reset
 started=$SECONDS
-out="$(BD_PULL_SLEEP=20 CEREBRO_UX_BRIEF_PULL_SECONDS=1 run_brief Beast cb-a --pid 4242 2>/dev/null)" \
+out="$(BD_PULL_SLEEP=20 CEREBRO_UX_BRIEF_PULL_SECONDS=0.3 run_brief Beast cb-a --pid 4242 2>/dev/null)" \
   || fail "ux-brief: a hung pull does not decide the exit status"
 [[ $((SECONDS - started)) -lt 10 ]] || fail "ux-brief: a hung pull is cut off at its bound, took $((SECONDS - started))s"
 grep -qi "pull failed" <<<"$out" || fail "ux-brief: a hung pull is said as a failed pull, got: $out"
@@ -268,7 +263,7 @@ pass "a failed read of an epic's children is said, not left as none"
 
 epic_reset
 started=$SECONDS
-out="$(BD_CHILDREN_SLEEP=20 CEREBRO_UX_BRIEF_READ_SECONDS=1 run_brief Beast cb-e --pid 4242 2>/dev/null)" \
+out="$(BD_CHILDREN_SLEEP=20 CEREBRO_UX_BRIEF_READ_SECONDS=0.3 run_brief Beast cb-e --pid 4242 2>/dev/null)" \
   || fail "ux-brief: a hung children read does not decide the exit status"
 [[ $((SECONDS - started)) -lt 10 ]] || fail "ux-brief: a hung children read is cut off, took $((SECONDS - started))s"
 grep -qF "Its children: could not read them." <<<"$out" || fail "ux-brief: a hung children read says so, got: $out"

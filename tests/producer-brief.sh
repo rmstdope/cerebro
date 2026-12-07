@@ -198,7 +198,7 @@ has "The git fetch failed" "a failed fetch"
 pass "a failed pull or fetch is said in the brief and is still exit 0"
 
 reset
-out="$(BD_PULL_SLEEP=60 CEREBRO_BRIEF_PULL_SECONDS=1 run_brief Rogue cb-a 2>/dev/null)" \
+out="$(BD_PULL_SLEEP=60 CEREBRO_BRIEF_PULL_SECONDS=0.3 run_brief Rogue cb-a 2>/dev/null)" \
   || fail "producer-brief: a hung pull does not decide the status"
 has "The board pull failed" "a hung pull"
 [[ ! -e "$stub/pull-finished" ]] || fail "producer-brief: a hung pull is cut off, not waited out"

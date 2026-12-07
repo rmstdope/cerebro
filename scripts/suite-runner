@@ -290,15 +290,10 @@ done
 # unreadable or half-written timings file is no timings at all, never a failure.
 timings="$log_dir/timings"
 if [[ -s "$timings" ]]; then
-  decorated=""
-  idx=0
-  while IFS= read -r t; do
-    [[ -n "$t" ]] || continue
-    secs="$(awk -F'\t' -v s="${t##*/}" '$1 == s && $2 ~ /^[0-9]+$/ { v = $2 } END { if (v != "") print v }' "$timings" 2>/dev/null || true)"
-    [[ -n "$secs" ]] || secs=999999
-    decorated="$decorated"$'\n'"$secs"$'\t'"$idx"$'\t'"$t"
-    idx=$((idx+1))
-  done <<<"$paths"
+  decorated="$(printf '%s\n' "$paths" | sed '/^$/d' | awk -F'\t' '
+    NR == FNR { if ($2 ~ /^[0-9]+$/) secs[$1] = $2; next }
+    { n = $0; sub(/.*\//, "", n); printf "%s\t%d\t%s\n", (n in secs) ? secs[n] : 999999, FNR, $0 }
+  ' "$timings" - 2>/dev/null || true)"
   ordered="$(printf '%s\n' "$decorated" | sed '/^$/d' | sort -t$'\t' -k1,1nr -k2,2n | cut -f3-)"
   [[ -z "$ordered" ]] || paths=$'\n'"$ordered"
 fi

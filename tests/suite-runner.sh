@@ -898,11 +898,13 @@ printf 'c-mid.sh\t5\nd-long.sh\t30\na-quick.sh\t1\ne-unknown.sh\t2\n' >"$tl/timi
 run --jobs 1 --log-dir "$tl" --only "$work_dir/timed/c-mid.sh" --only "$work_dir/timed/a-quick.sh" "$work_dir/timed"
 [[ $status -eq 1 ]] || fail "timings: failing suite expected exit 1, got $status"
 grep -qx $'c-mid.sh\t5' "$tl/timings" || fail "timings: a failed suite lost its entry"
+! grep -qx $'a-quick.sh\t1' "$tl/timings" || [[ "$(grep -c '^a-quick.sh' "$tl/timings")" == 1 ]] || fail "timings: a passing suite kept two entries"
 grep -qx $'d-long.sh\t30' "$tl/timings" || fail "timings: a suite --only did not run lost its entry"
 
-printf 'garbage\n\t\nc-mid.sh\tx\n' >"$tl/timings"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$work_dir/timed/c-mid.sh"
+printf 'garbage\n\t\nc-mid.sh\tx\nd-long.sh\t30\n' >"$tl/timings"
 run --jobs 1 --log-dir "$tl" "$work_dir/timed"
-[[ "$(started | tr '\n' ' ')" == "a-quick.sh c-mid.sh d-long.sh e-unknown.sh " ]] || fail "garbage timings: not name order
+[[ "$(started | tr '\n' ' ')" == "a-quick.sh c-mid.sh e-unknown.sh d-long.sh " ]] || fail "garbage timings: not name order
 $both"
 pass "timings are recorded per passing suite and order the next run, unknown suites first"
 

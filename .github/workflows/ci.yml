@@ -101,6 +101,8 @@ jobs:
   web-console:
     name: Web console UI
     runs-on: ubuntu-latest
+    # Normal is under two minutes; a stalled download once held this job for 17 (cb-dgcg).
+    timeout-minutes: 15
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     steps:
@@ -120,6 +122,13 @@ jobs:
       # The browser suite starts cerebro-web, so this job builds the Rust workspace's service too.
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+
+      # The headless shell tests/web-console-ui installs, kept between runs: the lockfile pins
+      # Playwright, so an unchanged lockfile downloads no browser (cb-dgcg).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web-console/ui/pnpm-lock.yaml') }}
 
       # The same script tests/gate runs (cb-yq4c): install from the lockfile, tsc -b, the
       # Playwright suite against cerebro-web and Vite on a port block smoke-port reserves.

@@ -34,8 +34,11 @@ pnpm exec tsc -b
 
 echo "-- browser"
 if [[ -n "${CI:-}" ]]; then
-  # A fresh runner has neither the browser nor the libraries it links against.
-  pnpm exec playwright install --with-deps chromium
+  # Only the headless shell: every launcher here runs headless, so the full Chrome for Testing
+  # (187 MiB) is never started. No --with-deps: the runner image already carries the libraries, and
+  # apt on that path stalled for up to 17 minutes (cb-dgcg). Bounded so a slow mirror cannot hold
+  # the job; a no-op when the workflow's cache restored the browser.
+  timeout 300 pnpm exec playwright install --only-shell chromium
 else
   pnpm exec playwright install chromium
 fi

@@ -16,13 +16,14 @@ brief_bounded() {
   shift
   "$@" >/dev/null 2>&1 &
   child=$!
-  { sleep "$secs"; kill "$child" 2>/dev/null; } >/dev/null 2>&1 &
+  # `&&', so a watchdog whose sleep was killed below never signals a pid the child has released.
+  { sleep "$secs" && kill "$child" 2>/dev/null; } >/dev/null 2>&1 &
   dog=$!
   wait "$child" 2>/dev/null || status=$?
   pkill -P "$dog" 2>/dev/null || true
   kill "$dog" 2>/dev/null || true
   wait "$dog" 2>/dev/null || true
-  # Killed by the watchdog (TERM, or KILL) reads as the bound running out.
+  # Killed by the watchdog (TERM) reads as the bound running out.
   if [[ $status -eq 143 || $status -eq 137 ]]; then return 124; fi
   return "$status"
 }

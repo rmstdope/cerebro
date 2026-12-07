@@ -3,7 +3,7 @@
 # Runs every bash suite under one directory, naming each one on stdout BEFORE it starts, several at
 # a time.
 #
-# This is the project's one bash-suite loop: `tests/gate' calls it and so does the `bash-tests' job
+# This is the project's one bash-suite loop: `tests/gate' calls it and so does the `bash-shards' job
 # in .github/workflows/ci.yml, which used to carry a second copy of the same `for t in tests/*.sh'
 # - and the copy an implementer actually watches was the mute one. Two retrospectives paid for that
 # silence: docs/retrospectives/cb-dul.md (a gate run stalled 19 minutes inside one suite and the
@@ -320,6 +320,8 @@ if [[ -n "$shard" ]]; then
     idx=$((idx+1))
   done <<<"$paths"
   paths="$kept"
+  # An empty shard is a usage error, never a silently empty run that reads as green.
+  [[ -n "$paths" ]] || { echo "suite-runner: --shard $shard keeps no suite under $dir" >&2; exit 2; }
 fi
 
 # --only: keep the listed suites, in the order they are already in; one that is no suite here is a

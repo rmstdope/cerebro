@@ -965,6 +965,8 @@ for bad in 0/2 3/2 1/0 x 1/ /2 1-2; do
   run --shard "$bad" "$work_dir/shard"
   [[ $status -eq 2 ]] || fail "--shard $bad: expected exit 2, got $status"
 done
+run --shard 7/7 "$work_dir/shard"
+[[ $status -eq 2 ]] || fail "--shard 7/7 over six suites: an empty shard must exit 2, got $status"
 pass "--shard K/N runs every Nth suite of the start order, and every suite lands in exactly one shard"
 
 default_runs_after="$(ls "$default_log_root" 2>/dev/null || true)"

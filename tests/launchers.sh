@@ -134,8 +134,10 @@ launch_split() {  # launch_split <scripts dir> <launch args...>
 # table, so they have to hold the shipped table.
 builtin_dir="$(mktemp -d)"
 cleanup_add "$builtin_dir"
-cp "$repo_root/scripts/roster" "$repo_root/scripts/root-hints.sh" "$builtin_dir/"
-roster_out="$("$builtin_dir/roster")"
+mkdir "$builtin_dir/scripts"
+cp "$repo_root/role-policies.tsv" "$builtin_dir/"
+cp "$repo_root/scripts/roster" "$repo_root/scripts/root-hints.sh" "$builtin_dir/scripts/"
+roster_out="$("$builtin_dir/scripts/roster")"
 row_count="$(printf '%s\n' "$roster_out" | grep -c .)"
 [[ $row_count -ge 2 ]] || fail "roster: expected at least 2 rows, got $row_count"
 pass "roster prints at least 2 rows"
@@ -163,7 +165,7 @@ last_kind="$(printf '%s\n' "$roster_out" | tail -1 | awk -F'\t' '{print $3}')"
 [[ "$last_kind" == "implementer" ]] || fail "roster: last row is not a producer"
 pass "roster: interactive agents first, producers last"
 
-implementers_out="$("$builtin_dir/roster" --implementers)"
+implementers_out="$("$builtin_dir/scripts/roster" --implementers)"
 expected_implementers="$(printf '%s\n' "$roster_out" | awk -F'\t' '$3 == "implementer" {print $1}')"
 [[ "$implementers_out" == "$expected_implementers" ]] \
   || fail "roster --implementers: does not match the implementer-kind rows"
@@ -176,44 +178,44 @@ done <<<"$roster_out"
 pass "roster --implementers matches the implementer rows and excludes interactive names"
 
 # --role exists for the one question a role with more than one agent raises: which of them is it?
-role_out="$("$builtin_dir/roster" --role ux)"
+role_out="$("$builtin_dir/scripts/roster" --role ux)"
 expected_ux="$(printf '%s\n' "$roster_out" | awk -F'\t' '$2 == "ux" {print $1}')"
 [[ "$role_out" == "$expected_ux" ]] \
   || fail "roster --role ux: got '$role_out', expected '$expected_ux'"
 [[ -n "$role_out" ]] || fail "roster --role ux: no ux agent on the roster"
 pass "roster --role ux lists the role holders in file order"
 
-[[ -z "$("$builtin_dir/roster" --role nobody)" ]] \
+[[ -z "$("$builtin_dir/scripts/roster" --role nobody)" ]] \
   || fail "roster --role nobody: expected no output"
 pass "roster --role of an unheld role prints nothing"
 
 set +e
-"$builtin_dir/roster" --role >/dev/null 2>&1
+"$builtin_dir/scripts/roster" --role >/dev/null 2>&1
 status=$?
 set -e
 [[ $status -eq 2 ]] || fail "roster --role with no role: expected exit 2, got $status"
 pass "roster --role with no role exits 2"
 
 first_name="$(awk -F'\t' 'NR==1 { print $1; exit }' <<<"$roster_out")"
-entry_out="$("$builtin_dir/roster" --entry "$first_name")"
+entry_out="$("$builtin_dir/scripts/roster" --entry "$first_name")"
 [[ "$entry_out" == "${roster_out%%$'\n'*}" ]] \
   || fail "roster --entry $first_name: does not match its row"
 pass "roster --entry returns the matching row"
 
 set +e
-policy_out="$("$builtin_dir/roster" --policy producer)"
+policy_out="$("$builtin_dir/scripts/roster" --policy producer)"
 [[ "$policy_out" == "producer" ]] \
   || fail "roster --policy producer: got '$policy_out', expected producer"
 pass "roster --policy returns the declared routing policy"
 
-out="$("$builtin_dir/roster" --policy consumer-only-role 2>&1)"
+out="$("$builtin_dir/scripts/roster" --policy consumer-only-role 2>&1)"
 status=$?
 [[ $status -eq 2 ]] || fail "roster --policy consumer-only-role: expected exit 2, got $status"
 grep -q "no routing policy" <<<"$out" \
   || fail "roster --policy consumer-only-role: expected a policy refusal, got: $out"
 pass "roster refuses an undeclared routing policy"
 
-out="$("$builtin_dir/roster" --entry Nobody 2>&1)"
+out="$("$builtin_dir/scripts/roster" --entry Nobody 2>&1)"
 status=$?
 set -e
 [[ $status -eq 2 ]] || fail "roster --entry Nobody: expected exit 2, got $status"
@@ -221,7 +223,7 @@ grep -q "not on the roster" <<<"$out" || fail "roster --entry Nobody: wrong mess
 pass "roster --entry Nobody exits 2 naming it not on the roster"
 
 set +e
-"$builtin_dir/roster" --bogus >/dev/null 2>&1
+"$builtin_dir/scripts/roster" --bogus >/dev/null 2>&1
 status=$?
 set -e
 [[ $status -eq 2 ]] || fail "roster --bogus: expected exit 2, got $status"
@@ -262,7 +264,7 @@ fi
 # what stops it becoming untrue.
 for mode_args in "" "--entry Xavier" "--implementers" "--role ux"; do
   set +e
-  err="$("$builtin_dir/roster" $mode_args 2>&1 >/dev/null)"
+  err="$("$builtin_dir/scripts/roster" $mode_args 2>&1 >/dev/null)"
   status=$?
   set -e
   [[ $status -eq 0 ]] \
@@ -411,7 +413,7 @@ pass "roster: the other modes read a row that carries the word"
 
 # The built-in table declares no autostart: a consumer that has not adopted the column sees nothing.
 set +e
-out="$("$builtin_dir/roster" --autostart)"
+out="$("$builtin_dir/scripts/roster" --autostart)"
 status=$?
 set -e
 [[ $status -eq 0 ]] || fail "built-in roster --autostart: expected exit 0, got $status"
@@ -419,7 +421,7 @@ set -e
 pass "roster --autostart is silent, and exits 0, when no row declares it"
 
 set +e
-out="$("$builtin_dir/roster" --standby)"
+out="$("$builtin_dir/scripts/roster" --standby)"
 status=$?
 set -e
 [[ $status -eq 0 ]] || fail "built-in roster --standby: expected exit 0, got $status"
@@ -427,10 +429,10 @@ set -e
 pass "roster --standby is silent, and exits 0, when no row declares it"
 
 # The QA architect (cb-0n1n) is in the built-in fleet: one name, an interactive role.
-[[ "$("$builtin_dir/roster" --role qa)" == "Sage" ]] \
-  || fail "built-in roster --role qa: expected Sage, got: $("$builtin_dir/roster" --role qa 2>&1)"
-[[ "$("$builtin_dir/roster" --entry Sage)" == "$(printf 'Sage\tqa\tinteractive')" ]] \
-  || fail "built-in roster --entry Sage: got: $("$builtin_dir/roster" --entry Sage 2>&1)"
+[[ "$("$builtin_dir/scripts/roster" --role qa)" == "Sage" ]] \
+  || fail "built-in roster --role qa: expected Sage, got: $("$builtin_dir/scripts/roster" --role qa 2>&1)"
+[[ "$("$builtin_dir/scripts/roster" --entry Sage)" == "$(printf 'Sage\tqa\tinteractive')" ]] \
+  || fail "built-in roster --entry Sage: got: $("$builtin_dir/scripts/roster" --entry Sage 2>&1)"
 pass "the built-in fleet carries Sage, the qa role, as an interactive row"
 
 # A third word that is not `autostart` refuses - and the refusal is the parser's, so every mode
@@ -1099,9 +1101,9 @@ grep -q '^ARG:--agent$' <<<"$out" \
 pass "launch Forge refuses when the submodule never brought its agent file in"
 
 # --- the reviewer role: on the roster, with phases agent-state accepts ---
-reviewer_name="$("$builtin_dir/roster" --role reviewer | sed -n 1p)"
+reviewer_name="$("$builtin_dir/scripts/roster" --role reviewer | sed -n 1p)"
 [[ -n "$reviewer_name" ]] || fail "roster --role reviewer: the roster names no reviewer"
-entry_out="$("$builtin_dir/roster" --entry "$reviewer_name")"
+entry_out="$("$builtin_dir/scripts/roster" --entry "$reviewer_name")"
 IFS=$'\t' read -r entry_name entry_role entry_kind <<<"$entry_out"
 [[ "$entry_name" == "$reviewer_name" ]] \
   || fail "roster --entry $reviewer_name: first field is $entry_name"

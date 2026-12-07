@@ -41,7 +41,7 @@ is the one place the route is written. Two rules hold it together, and both are 
 
 ## Who is in the fleet
 
-Eight roles. Seven are interactive sessions started for a trigger and ended after their pass; the
+Eight roles, as the table below lists them. Seven are interactive sessions started for a trigger and ended after their pass; the
 eighth is the builder, the producer, started with one bead claimed for it. Your project's roster
 declares as many producers as it wants, and they share one builders' queue: the next free producer
 takes the most urgent ranked bead, a bug or UX-agreed work (cb-ua6d.3). The `bugfixer` role is
@@ -114,7 +114,7 @@ disarm it, and none of that is written to any
 file. `cerebro-wake-intervals` is the floor between two starts of one role, changeable while the
 fleet runs — **the UX role has none**: a short buffer is the fleet already idle, so it starts on
 the next five-second tick. That buffer is what a producer could be handed next, the same list
-`assignable-beads` prints: ranked, unblocked, `ux:agreed` or `ux:none`, a returned plan included.
+`assignable-beads` prints, a returned plan included.
 Filing invisible work fills it as surely as agreeing an experience does, once the bead is ranked;
 an unranked `ux:none` bead sits under Ready to produce but counts for nothing until Cerebro ranks
 it. What keeps that from looping over a trigger no pass can clear is two

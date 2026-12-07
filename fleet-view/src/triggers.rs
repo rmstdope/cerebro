@@ -819,16 +819,42 @@ pub fn hands_a_bead(role: &str) -> bool {
 /// The first candidate a planning role may be given: not P4 and not unranked (`priority` `None`)
 /// - a P4 is a bead nobody has ranked, which is Cerebro's to rank and not a planner's to plan.
 pub fn first_candidate(candidates: &[Candidate]) -> Option<&Candidate> {
-    candidates.iter().find(|c| !matches!(c.priority, Some(4) | None))
+    candidates.iter().find(|c| plannable(c))
 }
 
-/// The bead the next start of ROLE is given: a producer's first assignable bead, a planning
-/// role's `first_candidate`, and `None` for any other role.
-pub fn bead_for<'a>(facts: &'a TriggerFacts, role: &str) -> Option<&'a str> {
-    if RolePolicy::for_role(role) == RolePolicy::Producer {
-        return next_bead(facts);
+/// Whether a planning role may be given CANDIDATE: ranked, and not P4.
+fn plannable(candidate: &Candidate) -> bool {
+    !matches!(candidate.priority, Some(4) | None)
+}
+
+/// The bead the next start of ROLE is given, out of what is not SPOKEN for: a producer's first
+/// assignable bead, a planning role's `first_candidate`, and `None` for any other role. The one
+/// rule both the trigger (`bead_for`) and the `s` key (`main::bead_for_start`) ask.
+pub fn pick_bead<'a>(
+    role: &str,
+    assignable: &'a [Candidate],
+    planning: &'a BTreeMap<String, Vec<Candidate>>,
+    spoken: &std::collections::BTreeSet<String>,
+) -> Option<&'a str> {
+    let free = |candidate: &&Candidate| !spoken.contains(&candidate.id);
+    let policy = RolePolicy::for_role(role);
+    if policy == RolePolicy::Producer {
+        return assignable.iter().find(free).map(|c| c.id.as_str());
     }
-    first_candidate(facts.planning_candidates.get(role)?).map(|c| c.id.as_str())
+    if !policy.is_planning() {
+        return None;
+    }
+    planning
+        .get(role)?
+        .iter()
+        .filter(free)
+        .find(|c| plannable(c))
+        .map(|c| c.id.as_str())
+}
+
+/// The bead the next start of ROLE is given, from the facts the trigger judged.
+pub fn bead_for<'a>(facts: &'a TriggerFacts, role: &str) -> Option<&'a str> {
+    pick_bead(role, &facts.assignable, &facts.planning_candidates, &Default::default())
 }
 
 impl TriggerFacts {
@@ -1188,6 +1214,27 @@ impl StartLedger {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pick_bead_skips_what_is_spoken_for_for_a_producer_and_a_planner() {
+        let list = |ids: &[(&str, Option<u8>)]| -> Vec<Candidate> {
+            ids.iter().map(|(id, p)| Candidate::new(*id, *p)).collect()
+        };
+        let assignable = list(&[("cb-a", Some(1)), ("cb-b", Some(2))]);
+        let planning: BTreeMap<String, Vec<Candidate>> = [(
+            "ux".to_string(),
+            list(&[("cb-unranked", None), ("cb-p4", Some(4)), ("cb-u1", Some(1)), ("cb-u2", Some(2))]),
+        )]
+        .into_iter()
+        .collect();
+        let none = std::collections::BTreeSet::new();
+        assert_eq!(pick_bead("producer", &assignable, &planning, &none), Some("cb-a"));
+        assert_eq!(pick_bead("ux", &assignable, &planning, &none), Some("cb-u1"));
+        let spoken = ["cb-a", "cb-u1"].map(String::from).into_iter().collect();
+        assert_eq!(pick_bead("producer", &assignable, &planning, &spoken), Some("cb-b"));
+        assert_eq!(pick_bead("ux", &assignable, &planning, &spoken), Some("cb-u2"));
+        assert_eq!(pick_bead("qa", &assignable, &planning, &none), None);
+    }
+
     use super::*;
     use crate::model::{partition_beads, partition_beads_gated, AgentKind, Bead, Candidate, RosterEntry};
     use std::collections::BTreeSet;
@@ -2099,10 +2146,7 @@ mod tests {
             TriggerFacts::derive(&buckets, &roster, &BTreeSet::new(), |_| false, GhAnswer::Unanswered, 1)
         };
         let (found, returned) = (board(0), board(30));
-        let roles = include_str!("../../role-policies.tsv")
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .filter_map(|line| line.split_once('\t').map(|(role, _)| role));
+        let roles = crate::model::RolePolicy::declared_roles();
 
         let mut guarded = Vec::new();
         for role in roles {

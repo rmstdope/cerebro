@@ -137,3 +137,18 @@ for s in $seen; do
     ln -sf "$repo_root/scripts/$s" "$dest/$s"
   fi
 done
+
+# `roster' reads the role table beside its scripts directory (`<dest>/../role-policies.tsv'), so a
+# fixture that places it places the table too, rather than the script keeping a fallback for one.
+case " $seen " in
+  *" roster "*)
+    table="$dest/../role-policies.tsv"
+    if [ ! -e "$table" ]; then
+      if [ "$mode" = copy ]; then
+        cp "$repo_root/role-policies.tsv" "$table"
+      else
+        ln -sf "$repo_root/role-policies.tsv" "$table"
+      fi
+    fi
+    ;;
+esac

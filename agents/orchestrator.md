@@ -393,7 +393,7 @@ being produced"*.
 
 Each session takes **one** bead; when it is merged and closed the producer writes `waiting`, and
 the fleet view ends the session and starts a fresh one under that name when there is another bead a
-producer may be given (`ux:agreed` or `ux:none`, unclaimed).
+producer may be given (what `scripts/assignable-beads` lists).
 
 **You can message a producer (`SendMessage`), but rarely should**: it costs it a turn. Only for
 something it needs and cannot find out — main moving under it, a release cut, its ports taken. Never

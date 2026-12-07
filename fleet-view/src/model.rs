@@ -40,15 +40,21 @@ pub enum RolePolicy {
 }
 
 impl RolePolicy {
+    /// Every `(role, policy word)` row of the table, in file order.
+    fn rows() -> impl Iterator<Item = (&'static str, &'static str)> {
+        include_str!("../../role-policies.tsv").lines().filter_map(|line| {
+            let line = line.trim();
+            (!line.is_empty() && !line.starts_with('#')).then(|| line.split_once('\t')).flatten()
+        })
+    }
+
+    /// The roles the table declares: the one list the view asks per-role questions of.
+    pub fn declared_roles() -> Vec<&'static str> {
+        Self::rows().map(|(role, _)| role).collect()
+    }
+
     pub fn for_role(role: &str) -> Self {
-        include_str!("../../role-policies.tsv")
-            .lines()
-            .filter_map(|line| {
-                let line = line.trim();
-                (!line.is_empty() && !line.starts_with('#'))
-                    .then(|| line.split_once('\t'))
-                    .flatten()
-            })
+        Self::rows()
             .find_map(|(name, policy)| (name == role).then_some(policy))
             .map_or(Self::None, |policy| match policy {
                 "ux" => Self::Ux,
@@ -2631,6 +2637,9 @@ mod tests {
 
     #[test]
     fn declared_role_policies_are_the_routing_boundary() {
+        let roles = RolePolicy::declared_roles();
+        assert!(roles.contains(&"producer") && roles.contains(&"ux") && roles.contains(&"qa"));
+        assert!(!roles.contains(&"bugfixer"));
         assert_eq!(RolePolicy::for_role("producer"), RolePolicy::Producer);
         assert_eq!(RolePolicy::for_role("implementer"), RolePolicy::None);
         assert_eq!(RolePolicy::for_role("bugfixer"), RolePolicy::None, "retired: refused by roster");

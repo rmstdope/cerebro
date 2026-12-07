@@ -947,6 +947,28 @@ run --only "$work_dir/rerun/nope.sh" "$work_dir/rerun"
 [[ $status -eq 2 ]] || fail "--only a path that is no suite: expected exit 2, got $status"
 pass "--only reruns just the named suites and --results says what each one returned"
 
+# --- --shard K/N (cb-0fpi): CI runs the suites on N runners, each taking every Nth of the ordered list ---
+
+mkdir -p "$work_dir/shard"
+for n in a b c d e; do printf 'exit 0\n' >"$work_dir/shard/$n.sh"; done
+printf 'c.sh\n' >"$work_dir/shard/slow-suites"       # c starts first: order is c a b d e
+ran_in() { run --jobs 1 --shard "$1" "$work_dir/shard"; grep -E '^ok ' <<<"$out" | sed -E 's# \(.*##; s#.*/##' | sort | tr '\n' ' '; }
+s1="$(ran_in 1/2)"; s2="$(ran_in 2/2)"
+[[ "$s1" == "b.sh c.sh e.sh " ]] || fail "--shard 1/2 ran: $s1"
+[[ "$s2" == "a.sh d.sh " ]] || fail "--shard 2/2 ran: $s2"
+[[ "$(ran_in 1/1)" == "a.sh b.sh c.sh d.sh e.sh " ]] || fail "--shard 1/1 is not everything"
+# A suite added without being listed anywhere lands in exactly one shard.
+printf 'exit 0\n' >"$work_dir/shard/f.sh"
+[[ "$(ran_in 1/2)$(ran_in 2/2)" == *f.sh*  ]] || fail "a new suite ran in no shard"
+[[ "$(ran_in 1/2)" != *f.sh* || "$(ran_in 2/2)" != *f.sh* ]] || fail "a new suite ran in both shards"
+for bad in 0/2 3/2 1/0 x 1/ /2 1-2; do
+  run --shard "$bad" "$work_dir/shard"
+  [[ $status -eq 2 ]] || fail "--shard $bad: expected exit 2, got $status"
+done
+run --shard 7/7 "$work_dir/shard"
+[[ $status -eq 2 ]] || fail "--shard 7/7 over six suites: an empty shard must exit 2, got $status"
+pass "--shard K/N runs every Nth suite of the start order, and every suite lands in exactly one shard"
+
 default_runs_after="$(ls "$default_log_root" 2>/dev/null || true)"
 [[ "$default_runs_after" == "$default_runs_before" ]] || fail "a call in this suite wrote to the default log root at $default_log_root.
 Every call must carry --log-dir under \$work_dir; go through \`run', which supplies one.

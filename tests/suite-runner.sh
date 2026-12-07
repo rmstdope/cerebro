@@ -95,6 +95,9 @@ run() {
   local -a args=()
   if [[ -z "$has_log_dir" ]]; then
     args+=(--log-dir "$work_dir/logdir")
+    # The shared default log dir would carry one case's timings into the next case's start order
+    # (cb-u5bk); the cases that test timings bring a --log-dir of their own.
+    rm -f "$work_dir/logdir/timings"
   fi
   args+=("$@")
 
@@ -468,7 +471,7 @@ run --log-dir "$work_dir/logs" "$work_dir/suites"
 [[ $status -eq 1 ]] || fail "a run over a, b, c: expected exit 1, got $status
 $both"
 
-runs="$(ls "$work_dir/logs")"
+runs="$(ls "$work_dir/logs" | grep -v "^timings$")"
 [[ "$(wc -l <<<"$runs" | tr -d ' ')" == 1 ]] || fail "expected exactly one run directory, got:
 $runs"
 [[ "$runs" =~ ^[0-9]{8}-[0-9]{6}-[0-9]+$ ]] || fail "the run directory is named '$runs', not <YYYYmmdd>-<HHMMSS>-<pid>"
@@ -514,12 +517,12 @@ while [[ $i -lt 5 ]]; do
   run --log-dir "$work_dir/retain" "$work_dir/green"
   [[ $status -eq 0 ]] || fail "retention run $i: expected exit 0, got $status
 $both"
-  newest="$(ls "$work_dir/retain" | tail -n 1)"
+  newest="$(ls "$work_dir/retain" | grep -v "^timings$" | tail -n 1)"
   created="$created"$'\n'"$newest"
   i=$((i+1))
 done
 
-left="$(ls "$work_dir/retain")"
+left="$(ls "$work_dir/retain" | grep -v "^timings$")"
 [[ "$(wc -l <<<"$left" | tr -d ' ')" == 3 ]] || fail "after five runs the log root holds:
 $left"
 want="$(grep -v '^$' <<<"$created" | sort | tail -n 3)"
@@ -557,9 +560,9 @@ $both"
 
 # `|| true': grep exits 1 on no match, and a non-zero command substitution in an assignment is
 # fatal under `set -e'. See .cerebro/traps.md.
-mine="$(ls "$work_dir/selfprune" | grep -v '^2999' || true)"
+mine="$(ls "$work_dir/selfprune" | grep -v "^timings$" | grep -v '^2999' || true)"
 [[ -n "$mine" ]] || fail "the run deleted its own log directory
-$(ls "$work_dir/selfprune")
+$(ls "$work_dir/selfprune" | grep -v "^timings$")
 $both"
 # Exactly one, before $mine is used as a path: two lines would make the next assertion read a
 # two-line path and report "holds no log", which is not what would have happened.
@@ -570,7 +573,7 @@ $mine"
   || fail "the run's own directory survived but holds no log for a-pass.sh
 $(ls "$work_dir/selfprune/$mine" 2>/dev/null)"
 
-left="$(ls "$work_dir/selfprune")"
+left="$(ls "$work_dir/selfprune" | grep -v "^timings$")"
 [[ "$(wc -l <<<"$left" | tr -d ' ')" == 3 ]] \
   || fail "the log root should still hold three runs, and holds:
 $left"
@@ -618,7 +621,7 @@ $out"
 default_root="$work_dir/cwd-probe/.cerebro/state/suite-logs"
 [[ -d "$default_root" ]] || fail "no log root at $default_root
 $out"
-runs="$(ls "$default_root")"
+runs="$(ls "$default_root" | grep -v "^timings$")"
 [[ -f "$default_root/$runs/a-pass.sh.log" ]] || fail "no a-pass.sh.log under $default_root/$runs
 $(ls "$default_root/$runs" 2>/dev/null)"
 
@@ -860,6 +863,50 @@ $both"
 [[ "$(grep -c '^== output of ' <<<"$out")" -eq 1 ]] || fail "listed failure: expected exactly one replay
 $both"
 pass "with no slow-suites suites start by name, and a listed suite's failure is replayed once"
+
+# --- 24b. what each passing suite took is kept, and the next run starts the longest first (cb-u5bk) ---
+#
+# slow-suites drifted twice by hand. `<log dir>/timings' is written by every run and, when it
+# exists, decides the start order: suites with no entry first, then longest first.
+
+mkdir -p "$work_dir/timed"
+for f in a-quick b-new c-mid d-long; do
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$work_dir/timed/$f.sh"
+done
+tl="$work_dir/timed-logs"
+run --jobs 1 --log-dir "$tl" "$work_dir/timed"
+[[ $status -eq 0 ]] || fail "timings: first run expected exit 0, got $status
+$both"
+[[ "$(cut -f1 "$tl/timings" | sort | tr '\n' ' ')" == "a-quick.sh b-new.sh c-mid.sh d-long.sh " ]] \
+  || fail "timings: expected one line per passing suite, got:
+$(cat "$tl/timings" 2>&1)"
+
+printf 'a-quick.sh\t1\nc-mid.sh\t5\nd-long.sh\t30\ngone.sh\t99\n' >"$tl/timings"
+rm "$work_dir/timed/b-new.sh"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$work_dir/timed/e-unknown.sh"
+run --jobs 1 --log-dir "$tl" "$work_dir/timed"
+order="$(started | tr '\n' ' ')"
+[[ "$order" == "e-unknown.sh d-long.sh c-mid.sh a-quick.sh " ]] \
+  || fail "timings order: expected 'e-unknown.sh d-long.sh c-mid.sh a-quick.sh ', got '$order'
+$both"
+! grep -q '^gone.sh' "$tl/timings" || fail "timings: a vanished suite kept its entry"
+grep -q '^e-unknown.sh' "$tl/timings" || fail "timings: the unknown suite was not recorded"
+
+# A failing suite keeps its old entry; a suite --only skipped keeps its own; garbage is no timings.
+printf '#!/usr/bin/env bash\nexit 1\n' >"$work_dir/timed/c-mid.sh"
+printf 'c-mid.sh\t5\nd-long.sh\t30\na-quick.sh\t1\ne-unknown.sh\t2\n' >"$tl/timings"
+run --jobs 1 --log-dir "$tl" --only "$work_dir/timed/c-mid.sh" --only "$work_dir/timed/a-quick.sh" "$work_dir/timed"
+[[ $status -eq 1 ]] || fail "timings: failing suite expected exit 1, got $status"
+grep -qx $'c-mid.sh\t5' "$tl/timings" || fail "timings: a failed suite lost its entry"
+! grep -qx $'a-quick.sh\t1' "$tl/timings" || [[ "$(grep -c '^a-quick.sh' "$tl/timings")" == 1 ]] || fail "timings: a passing suite kept two entries"
+grep -qx $'d-long.sh\t30' "$tl/timings" || fail "timings: a suite --only did not run lost its entry"
+
+printf '#!/usr/bin/env bash\nexit 0\n' >"$work_dir/timed/c-mid.sh"
+printf 'garbage\n\t\nc-mid.sh\tx\nd-long.sh\t30\n' >"$tl/timings"
+run --jobs 1 --log-dir "$tl" "$work_dir/timed"
+[[ "$(started | tr '\n' ' ')" == "a-quick.sh c-mid.sh e-unknown.sh d-long.sh " ]] || fail "garbage timings: not name order
+$both"
+pass "timings are recorded per passing suite and order the next run, unknown suites first"
 
 # --- 25. a suite that reads stdin cannot swallow the suites after it ---
 #

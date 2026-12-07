@@ -239,6 +239,7 @@ run_one() {
   bash "$t" >"$run_dir/${t##*/}.log" 2>&1
   rc=$?
   echo "$rc" >"$tmp/$slot.rc"
+  echo "$SECONDS" >"$tmp/$slot.sec"
   if [[ $rc -eq 0 ]]; then echo "ok   $t (${SECONDS}s)"; else echo "FAIL $t (${SECONDS}s)"; fi
   echo >&3                           # the token back
 }
@@ -279,6 +280,23 @@ for t in "$dir"/*.sh; do
     *) paths="$paths"$'\n'"$t" ;;
   esac
 done
+
+# Measured order (cb-u5bk). A hand-kept list drifts: cb-zc2n refreshed it and a week later two suites
+# had outgrown it. `<log dir>/timings' (one `<suite>\t<seconds>' per line) is what each passing suite
+# last took, written at the end of every run below, and when it exists it decides the order: suites
+# with no entry yet start first (an unknown suite is assumed long), then the rest longest first,
+# ties in the order above. slow-suites is thereby only the cold start's hint - a fresh CI checkout
+# or log dir has no timings, which CI restores from a cache (.github/workflows/ci.yml). A missing,
+# unreadable or half-written timings file is no timings at all, never a failure.
+timings="$log_dir/timings"
+if [[ -s "$timings" ]]; then
+  decorated="$(printf '%s\n' "$paths" | sed '/^$/d' | awk -F'\t' '
+    NR == FNR { if ($2 ~ /^[0-9]+$/) secs[$1] = $2; next }
+    { n = $0; sub(/.*\//, "", n); printf "%s\t%d\t%s\n", (n in secs) ? secs[n] : 999999, FNR, $0 }
+  ' "$timings" - 2>/dev/null || true)"
+  ordered="$(printf '%s\n' "$decorated" | sed '/^$/d' | sort -t$'\t' -k1,1nr -k2,2n | cut -f3-)"
+  [[ -z "$ordered" ]] || paths=$'\n'"$ordered"
+fi
 
 # --only: keep the listed suites, in the order they are already in; one that is no suite here is a
 # usage error, never a silently empty run that reads as green.
@@ -331,6 +349,32 @@ while IFS= read -r t; do
   fi
   i=$((i+1))
 done <<<"$paths"
+
+# Record what each passing suite took, for the next run's order. A suite that did not pass keeps
+# its old entry (its time says nothing), and so does one this run did not run (--only); an entry for
+# a suite that no longer exists is dropped. Written whole and moved into place, and only where the
+# logs are durable. A failure to write is never a failure of the run.
+if ((durable)); then
+  written=""
+  {
+    i=0
+    while IFS= read -r t; do
+      [[ -n "$t" ]] || continue
+      secs="$(cat "$tmp/$i.sec" 2>/dev/null || true)"
+      if [[ "$(cat "$tmp/$i.rc" 2>/dev/null)" == 0 && "$secs" =~ ^[0-9]+$ ]]; then
+        printf '%s\t%s\n' "${t##*/}" "$secs"
+        written="$written"$'\n'"${t##*/}"
+      fi
+      i=$((i+1))
+    done <<<"$paths"
+    if [[ -f "$timings" ]]; then
+      while IFS=$'\t' read -r name secs || [[ -n "$name" ]]; do
+        [[ -f "$dir/$name" && "$secs" =~ ^[0-9]+$ ]] || continue
+        case "$written"$'\n' in *$'\n'"$name"$'\n'*) ;; *) printf '%s\t%s\n' "$name" "$secs" ;; esac
+      done <"$timings"
+    fi
+  } >"$timings.new.$$" 2>/dev/null && mv -f "$timings.new.$$" "$timings" 2>/dev/null || rm -f "$timings.new.$$" 2>/dev/null
+fi
 
 # A recorded write into the fleet's live logs is a red run on its own (cb-xhu.1) - the write was
 # already refused, and the point of the block is that the suite is named rather than the breakage

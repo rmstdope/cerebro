@@ -65,6 +65,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
+      # What each suite last took (cb-u5bk): scripts/suite-runner writes it and starts the longest
+      # suites first from it, so the order no longer depends on a hand-kept tests/slow-suites. A
+      # cache is write-once per key, so the key is this run's and the newest earlier one restores.
+      - uses: actions/cache@v4
+        with:
+          path: .cerebro/state/suite-logs/timings
+          key: suite-timings-${{ github.run_id }}
+          restore-keys: suite-timings-
+
       # The same script tests/gate runs, so the two loops cannot drift (cb-8cn). It emits the
       # ::group::/::error annotations this step used to write inline, because GitHub sets
       # GITHUB_ACTIONS on every job.

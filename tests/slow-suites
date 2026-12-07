@@ -1,4 +1,7 @@
 # The suites scripts/suite-runner starts first, longest first: one basename per line (cb-drjb).
+# Only the cold start's hint (cb-u5bk): once a run has written <log dir>/timings, scripts/suite-runner
+# orders by what each suite last took and this list is not read for order. CI restores that file from
+# a cache, so this list matters only on a fresh clone or an evicted cache. It need not be kept exact.
 # Everything not named here starts after them, in name order. A long suite started late finishes
 # alone with the other slots idle, and the Bash suites job is CI's critical path.
 #
@@ -16,7 +19,9 @@ fleet-keys.sh            # 18s
 fleet-producer-start.sh  # 17s
 fleet-launch.sh          # 17s
 install.sh               # 15s
+ux-brief.sh              # 15s
 fleet-one-window.sh      # 13s
+launch-preflight.sh      # 13s
 producer-brief.sh        # 11s
 agent-state.sh           # 11s
 web-console.sh           # 10s

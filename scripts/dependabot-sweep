@@ -47,7 +47,9 @@
 # Security alerts (cb-elns): an open Dependabot alert past `dependabot_alert_grace_days` (default 7)
 # whose package has no open Dependabot pull request files one P4 `bugfix` bead per package listing
 # its alerts (`filed <id> for security alerts <pkg>`); a new alert on a package whose bead is open
-# joins it (`joined <id>: security alert #<n> <pkg>`). Unreadable alerts are said on stderr, exit 1.
+# joins it (`joined <id>: security alert #<n> <pkg>`). An alert a closed bead listed is never filed
+# again. A repository with alerts disabled has none to sweep; any other unreadable answer is said on
+# stderr, exit 1.
 #
 # One line per pull request or bead on stdout. Exit 0, or 1 when something failed, said on stderr:
 # the open pull requests or the board unreadable (nothing is done at all), or a pull request's
@@ -344,11 +346,20 @@ if [[ ! "$grace_days" =~ ^[0-9]+$ ]]; then
 fi
 
 alerts="" alert_beads=""
-if ! alerts="$(gh api --paginate 'repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=100' --jq '.[]' </dev/null | jq -s .)" \
+# A repository with Dependabot alerts switched off answers 403 "disabled" (or 404): there is nothing
+# to sweep, and that is no failure - this repository is one. Any other failure is.
+if ! alerts="$(gh api --paginate 'repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=100' --jq '.[]' </dev/null 2>"$errfile" | jq -s .)" \
    || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$alerts"; then
-  echo "dependabot-sweep: gh api dependabot/alerts failed - cannot see the security alerts" >&2
-  status=1
-elif ! alert_beads="$(bd -C "$root" list --has-metadata-key dependabot_alert_pkg -n 0 --json)" \
+  if grep -qiE 'alerts are disabled|HTTP 404' "$errfile"; then
+    alerts="[]"
+  else
+    echo "dependabot-sweep: gh api dependabot/alerts failed - cannot see the security alerts: $(head -n 1 "$errfile")" >&2
+    status=1
+  fi
+fi
+if [[ "$alerts" == "[]" || "$alerts" == "" ]]; then
+  :
+elif ! alert_beads="$(bd -C "$root" list --all --has-metadata-key dependabot_alert_pkg -n 0 --json)" \
      || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$alert_beads"; then
   echo "dependabot-sweep: bd list failed - cannot see which security alerts already have a bead" >&2
   status=1
@@ -357,9 +368,17 @@ else
   # them is past the grace period, and those alerts as `<number>\t<severity>\t<fixed in>\t<url>`.
   while IFS=$'\t' read -r pkg old rows; do
     [[ -n "$pkg" ]] || continue
+    open_id="$(jq -r --arg p "$pkg" 'first(.[] | select(.status != "closed" and .metadata.dependabot_alert_pkg == $p) | .id) // empty' <<<"$alert_beads")"
+    if [[ -z "$open_id" ]]; then
+      # An alert a closed bead listed is never filed again (as a closed bead's red pull request is
+      # not, cb-b0zc): the bead was closed having dealt with it, or explained why it cannot be.
+      listed_before="$(jq -r --arg p "$pkg" '[.[] | select(.metadata.dependabot_alert_pkg == $p) | .metadata.dependabot_alerts | tostring] | join(",")' <<<"$alert_beads")"
+      rows="$(jq -c --arg known ",$listed_before," '[.[] | select(. as $a | ($known | contains(",\($a.number),")) | not)]' <<<"$rows")"
+      [[ "$(jq length <<<"$rows")" -gt 0 ]] || continue
+      old="$(jq -r 'any(.[]; .old) | tostring' <<<"$rows")"
+    fi
     nums="$(jq -r '[.[].number] | join(",")' <<<"$rows")"
     list="$(jq -r '.[] | "- #\(.number) \(.severity), fixed in \(.fixed) (\(.url))"' <<<"$rows")"
-    open_id="$(jq -r --arg p "$pkg" 'first(.[] | select(.status != "closed" and .metadata.dependabot_alert_pkg == $p) | .id) // empty' <<<"$alert_beads")"
     if [[ -n "$open_id" ]]; then
       known="$(jq -r --arg id "$open_id" 'first(.[] | select(.id == $id) | .metadata.dependabot_alerts | tostring) // ""' <<<"$alert_beads")"
       fresh="$(jq -c --arg known ",$known," '[.[] | select(. as $a | ($known | contains(",\($a.number),")) | not)]' <<<"$rows")"
@@ -398,7 +417,10 @@ $fresh_list" >/dev/null; then
     rm -f "$body"
   done < <(jq -r --argjson open "$prs" --argjson days "$grace_days" '
       def esc: gsub("(?<c>[.+*?()\\[\\]{}|\\\\^$])"; "\\\(.c)");
-      def covered($pkg): $open | any(.[]; ((.title + " " + .headRefName) | test("(^|[^A-Za-z0-9_.-])" + ($pkg | esc) + "($|[^A-Za-z0-9_.])"; "i")));
+      # Dependabot names a pull request "Bump <pkg> from ..." on a branch `.../<pkg>-<version>`;
+      # a sibling such as glob-parent is not glob.
+      def covered($pkg): $open | any(.[]; (.title | test("bump " + ($pkg | esc) + " (from|requirement)"; "i"))
+                                          or (.headRefName | test("/" + ($pkg | esc) + "-[0-9]")));
       map({number, pkg: .security_vulnerability.package.name,
            severity: (.security_advisory.severity // "unknown"),
            fixed: (.security_vulnerability.first_patched_version.identifier // "no fix released"),
@@ -406,7 +428,7 @@ $fresh_list" >/dev/null; then
            old: ((now - (.created_at | fromdateiso8601)) > ($days * 86400))})
       | map(select(.pkg != null and (covered(.pkg) | not)))
       | group_by(.pkg)[]
-      | [.[0].pkg, (any(.[]; .old) | tostring), (map(del(.pkg, .old)) | tojson)] | @tsv' <<<"$alerts")
+      | [.[0].pkg, (any(.[]; .old) | tostring), (map(del(.pkg)) | tojson)] | @tsv' <<<"$alerts")
 fi
 
 if ! $said && [[ "$(jq length <<<"$prs")" == 0 ]]; then

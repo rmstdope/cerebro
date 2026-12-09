@@ -54,7 +54,8 @@ case "$1 $2" in
     [[ -e "$STUB_DIR/merge-queued-$3" ]] && exit 0          # accepted, and not merged
     echo "merged $3" >> "$STUB_DIR/merged" ;;
   "api --paginate")
-    [[ -e "$STUB_DIR/alerts-fail" ]] && { echo "gh: HTTP 403" >&2; exit 1; }
+    [[ -e "$STUB_DIR/alerts-disabled" ]] && { echo '{"message":"Dependabot alerts are disabled for this repository."}'; echo "gh: Dependabot alerts are disabled for this repository. (HTTP 403)" >&2; exit 1; }
+    [[ -e "$STUB_DIR/alerts-fail" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
     [[ -e "$STUB_DIR/alerts.json" ]] && jq -c '.[]' "$STUB_DIR/alerts.json" || true ;;
   *) echo "dependabot-sweep stub: unexpected gh $*" >&2; exit 1 ;;
 esac
@@ -602,6 +603,36 @@ set +e; out="$(run 2>"$stub/err")"; status=$?; set -e
 grep -q 'alerts' "$stub/err" || fail "unreadable alerts were not said on stderr"
 [[ "$(merged)" == "merged 1" ]] || fail "unreadable alerts stopped the pull request work"
 pass "unreadable alerts are said and exit 1, with the pull requests still handled"
+
+reset_case "$(prs "$(pr 4 "[$success]" dependabot/npm_and_yarn/glob-parent-6.0.2)")"
+set_alerts "$(alert 7 glob 30)"
+run >/dev/null
+jq -e 'map(.metadata.dependabot_alert_pkg) == ["glob"]' <<<"$(board)" >/dev/null || fail "a pull request for glob-parent hid the glob alert: $(board)"
+pass "a pull request for a hyphenated sibling package does not cover the alert"
+
+reset_case
+set_alerts "$(alert 7 glob 10)"
+run >/dev/null
+jq 'map(.status = "closed")' "$stub/board.json" > "$stub/b.tmp" && mv "$stub/b.tmp" "$stub/board.json"
+out="$(run)" || fail "a sweep with a closed alert bead exited non-zero"
+[[ "$(jq length <<<"$(board)")" == 1 ]] || fail "a closed bead's alert was filed again: $(board)"
+set_alerts "$(alert 7 glob 10)" "$(alert 13 glob 10)"
+run >/dev/null
+[[ "$(jq length <<<"$(board)")" == 2 ]] || fail "an alert no bead lists was not filed: $(board)"
+pass "an alert a closed bead listed is never filed again; a new one is"
+
+reset_case "$(prs "$(pr 1 "[$success]")")"
+touch "$stub/alerts-disabled"
+out="$(run 2>"$stub/err")" || fail "a repository with alerts disabled made the sweep exit non-zero: $(cat "$stub/err")"
+[[ ! -s "$stub/err" ]] || fail "disabled alerts were said on stderr: $(cat "$stub/err")"
+pass "a repository with Dependabot alerts disabled has nothing to sweep and is no failure"
+
+reset_case
+set_alerts "$(alert 7 glob 10)"
+touch "$stub/bd-fails"
+set +e; run >/dev/null 2>&1; status=$?; set -e
+[[ "$status" -eq 1 ]] || fail "an unreadable board exited $status, not 1"
+pass "an unreadable board exits 1 before any alert is filed"
 
 # --- bad arguments ---------------------------------------------------------------------------------------
 

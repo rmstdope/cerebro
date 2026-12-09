@@ -118,6 +118,11 @@ It does the work itself; you do not judge its pull requests one by one.
   (or offers it for review) as if no bead named it, and one still red is never filed again but
   printed as `red #<n> … - the navigator decides`, every turn until the navigator reopens the bead
   or closes the pull request; tell the navigator once per session.
+- **A security alert with no pull request** (open past `dependabot_alert_grace_days`, default 7, and
+  no open Dependabot pull request for its package) is filed as one P4 `bugfix` bead per package
+  listing its alerts: `filed <id> for security alerts <pkg>`. A new alert on a package whose bead is
+  open joins it (`joined <id>: security alert #<n> <pkg>`); an alert a closed bead listed is never
+  filed again, and a repository with alerts disabled has none to sweep. Nothing is fixed by the sweep.
 - **Dependabot replaced one** (`Superseded by #N`, or the same branch reopened): the bead is moved
   onto the replacement, and a note on it says so.
 

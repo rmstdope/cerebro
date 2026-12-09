@@ -53,6 +53,10 @@ case "$1 $2" in
     [[ -e "$STUB_DIR/merge-fails-$3" ]] && { echo "X Pull request is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
     [[ -e "$STUB_DIR/merge-queued-$3" ]] && exit 0          # accepted, and not merged
     echo "merged $3" >> "$STUB_DIR/merged" ;;
+  "api --paginate")
+    [[ -e "$STUB_DIR/alerts-disabled" ]] && { echo '{"message":"Dependabot alerts are disabled for this repository."}'; echo "gh: Dependabot alerts are disabled for this repository. (HTTP 403)" >&2; exit 1; }
+    [[ -e "$STUB_DIR/alerts-fail" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
+    [[ -e "$STUB_DIR/alerts.json" ]] && jq -c '.[]' "$STUB_DIR/alerts.json" || true ;;
   *) echo "dependabot-sweep stub: unexpected gh $*" >&2; exit 1 ;;
 esac
 STUB
@@ -535,6 +539,100 @@ bead="$(jq -c '.[0]' <<<"$(board)")"
 [[ "$(jq -r .description <<<"$bead")" == "the review" ]] || fail "following rewrote a hand-back bead's description: $bead"
 grep -q 'review findings' <<<"$(jq -r .title <<<"$bead")" || fail "following rewrote a hand-back bead's title: $bead"
 pass "a replaced pull request moves a hand-back bead and keeps its review"
+
+# --- security alerts (cb-elns) ---------------------------------------------------------------------
+
+# alert <number> <package> <days old> [severity] [fixed in]
+alert() {
+  jq -cn --argjson n "$1" --arg pkg "$2" --argjson days "$3" --arg sev "${4:-high}" --arg fix "${5:-1.2.3}" \
+    '{number: $n, state: "open", created_at: ((now - $days * 86400) | todate),
+      html_url: "https://github.com/o/r/security/dependabot/\($n)",
+      security_advisory: {severity: $sev},
+      security_vulnerability: {package: {name: $pkg}, first_patched_version: {identifier: $fix}}}'
+}
+set_alerts() { jq -cs . <<<"$(printf '%s\n' "$@")" > "$stub/alerts.json"; }
+
+reset_case
+set_alerts "$(alert 7 glob 10 high 10.5.0)" "$(alert 8 glob 9 low 10.5.1)" "$(alert 9 minimatch 8 medium 3.1.2)"
+out="$(run)" || fail "a sweep with old alerts exited non-zero: $out"
+[[ "$(jq length <<<"$(board)")" == 2 ]] || fail "two packages did not file two beads: $(board)"
+bead="$(jq -c 'map(select(.metadata.dependabot_alert_pkg == "glob")) | .[0]' <<<"$(board)")"
+[[ "$(jq -r .priority <<<"$bead")" == 4 ]] || fail "the alert bead is not P4: $bead"
+jq -e '.labels | index("bugfix")' <<<"$bead" >/dev/null || fail "the alert bead is not bugfix: $bead"
+desc="$(jq -r .description <<<"$bead")"
+for want in '#7' 'high' '10.5.0' '#8' 'low' '10.5.1'; do
+  grep -qF -- "$want" <<<"$desc" || fail "the alert bead does not list $want: $desc"
+done
+grep -q 'filed cb-d[0-9] for security alerts glob' <<<"$out" || fail "the sweep did not report filing: $out"
+out="$(run)" || fail "a second sweep exited non-zero"
+[[ "$(jq length <<<"$(board)")" == 2 ]] || fail "a second sweep filed a second bead: $(board)"
+pass "an old alert files one bead per package listing its alerts, and a second sweep files nothing"
+
+reset_case
+set_alerts "$(alert 7 glob 3)"
+out="$(run)" || fail "a sweep with a young alert exited non-zero"
+[[ "$(board)" == "[]" ]] || fail "a young alert filed a bead: $(board)"
+printf 'dependabot_alert_grace_days 2\n' > "$consumer/.cerebro/project.conf"
+run >/dev/null || fail "a sweep with a short grace exited non-zero"
+[[ "$(jq length <<<"$(board)")" == 1 ]] || fail "the declared grace period was not honoured: $(board)"
+pass "an alert younger than the grace period files nothing; the project.conf key sets the period"
+
+reset_case "$(prs "$(pr 4 "[$success]" dependabot/npm_and_yarn/glob-10.5.0)")"
+merge_mode review
+set_alerts "$(alert 7 glob 30)" "$(alert 8 global-dirs 30)"
+out="$(run)" || fail "a sweep with a covered alert exited non-zero"
+jq -e 'map(.metadata.dependabot_alert_pkg) == ["global-dirs"]' <<<"$(board)" >/dev/null || fail "an alert with a pull request filed, or a lookalike package was taken as covered: $(board)"
+pass "an alert whose package has an open Dependabot pull request is left to it"
+
+reset_case
+set_alerts "$(alert 7 glob 10)"
+run >/dev/null
+set_alerts "$(alert 7 glob 10)" "$(alert 12 glob 0 critical 11.0.0)"
+out="$(run)" || fail "a sweep with a new alert exited non-zero"
+[[ "$(jq length <<<"$(board)")" == 1 ]] || fail "a new alert filed a second bead: $(board)"
+grep -q 'joined cb-d0: security alert #12 glob' <<<"$out" || fail "the sweep did not report the join: $out"
+grep -qF '#12' <<<"$(jq -r '.[0].notes' <<<"$(board)")" || fail "the joining alert is not in the bead's notes"
+out="$(run)"
+! grep -q joined <<<"$out" || fail "an alert joined twice: $out"
+pass "a new alert on a package with an open bead joins it"
+
+reset_case "$(prs "$(pr 1 "[$success]")")"
+touch "$stub/alerts-fail"
+set +e; out="$(run 2>"$stub/err")"; status=$?; set -e
+[[ "$status" -eq 1 ]] || fail "unreadable alerts exited $status, not 1"
+grep -q 'alerts' "$stub/err" || fail "unreadable alerts were not said on stderr"
+[[ "$(merged)" == "merged 1" ]] || fail "unreadable alerts stopped the pull request work"
+pass "unreadable alerts are said and exit 1, with the pull requests still handled"
+
+reset_case "$(prs "$(pr 4 "[$success]" dependabot/npm_and_yarn/glob-parent-6.0.2)")"
+set_alerts "$(alert 7 glob 30)"
+run >/dev/null
+jq -e 'map(.metadata.dependabot_alert_pkg) == ["glob"]' <<<"$(board)" >/dev/null || fail "a pull request for glob-parent hid the glob alert: $(board)"
+pass "a pull request for a hyphenated sibling package does not cover the alert"
+
+reset_case
+set_alerts "$(alert 7 glob 10)"
+run >/dev/null
+jq 'map(.status = "closed")' "$stub/board.json" > "$stub/b.tmp" && mv "$stub/b.tmp" "$stub/board.json"
+out="$(run)" || fail "a sweep with a closed alert bead exited non-zero"
+[[ "$(jq length <<<"$(board)")" == 1 ]] || fail "a closed bead's alert was filed again: $(board)"
+set_alerts "$(alert 7 glob 10)" "$(alert 13 glob 10)"
+run >/dev/null
+[[ "$(jq length <<<"$(board)")" == 2 ]] || fail "an alert no bead lists was not filed: $(board)"
+pass "an alert a closed bead listed is never filed again; a new one is"
+
+reset_case "$(prs "$(pr 1 "[$success]")")"
+touch "$stub/alerts-disabled"
+out="$(run 2>"$stub/err")" || fail "a repository with alerts disabled made the sweep exit non-zero: $(cat "$stub/err")"
+[[ ! -s "$stub/err" ]] || fail "disabled alerts were said on stderr: $(cat "$stub/err")"
+pass "a repository with Dependabot alerts disabled has nothing to sweep and is no failure"
+
+reset_case
+set_alerts "$(alert 7 glob 10)"
+touch "$stub/bd-fails"
+set +e; run >/dev/null 2>&1; status=$?; set -e
+[[ "$status" -eq 1 ]] || fail "an unreadable board exited $status, not 1"
+pass "an unreadable board exits 1 before any alert is filed"
 
 # --- bad arguments ---------------------------------------------------------------------------------------
 

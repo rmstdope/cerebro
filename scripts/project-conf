@@ -47,6 +47,10 @@
 #                    Cerebro's review sub-agent found nothing. ABSENT (or `auto') means it merges
 #                    unreviewed, as before the key existed; any other value is read as `review'
 #                    (cb-au3o).
+#   dependabot_alert_grace_days
+#                  — days a Dependabot security alert may stay open with no Dependabot pull
+#                    request before dependabot-sweep files a bead for its package. ABSENT means 7
+#                    (cb-elns).
 #   work_refresh_seconds
 #                  — seconds between two reads of the fleet view's Work pane. ABSENT means the
 #                    built-in 30; 0 is refused. Declared by system suites so a self-refresh is

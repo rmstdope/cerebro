@@ -385,7 +385,10 @@ when the project declares `dependabot_merge review`, reviewed by a sub-agent fir
 with no findings, otherwise handed to you as a bead, cb-au3o), and
 each whose CI failed becomes one P4 `bugfix` bead naming it, filed without a re-run, for you to rank;
 a producer then fixes that pull request's branch and hands it to `ship`. When Dependabot replaces a pull
-request, the bead follows the replacement.
+request, the bead follows the replacement. The sweep also reads the open security alerts (cb-elns): one
+that stayed open past `dependabot_alert_grace_days` (default 7) with no Dependabot pull request for its
+package becomes one P4 `bugfix` bead per package, listing its alerts; a new alert on a package whose bead
+is open joins that bead.
 
 It is called Cerebro because it finds the mutants and points them at the work. Since the fleet view
 took over the timed sweeps, what is left for a Cerebro session is triaging the unranked backlog

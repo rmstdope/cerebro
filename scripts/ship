@@ -27,7 +27,8 @@
 #   merged already          the bead is closed, and each parent whose last open member that was
 #   closed unmerged, or a `merge` gate declared                                   -> parked
 #   a head the review does not cover, changes requested, or conflicts with main   -> returned
-#   a head younger than two minutes, a pending check, unknown mergeability        -> waits
+#   a head younger than 30 seconds, or than two minutes while no check shows      -> waits
+#   a pending check, unknown mergeability                                         -> waits
 #   a red check             re-run once, when every red one is a GitHub Actions run; otherwise,
 #                           or red again                                          -> returned
 #   behind main             `update-branch`, at the head just read
@@ -71,7 +72,8 @@ refuse() {
 holder="ship"
 # The twins of these two live nowhere else: the view only decides how often to ask.
 heartbeat_seconds=600     # a hand-over needs a sweep this recent
-settle_seconds=120        # a head this young has not had its checks registered yet
+settle_seconds=30         # a head this young may not have all its checks registered yet
+no_checks_settle_seconds=120  # nor, this young and showing none, any of them
 ceiling_seconds=21600     # six hours, then the navigator
 rerun_seconds=1800        # a re-run showing nothing this long never started
 return_budget=3
@@ -372,7 +374,7 @@ finish() {
 
 # One bead, one step. Called plainly, so every command that may fail says what it does then.
 advance() {
-  local pr_state head reviewed checks verdict rerun_at stale runs run newest merge_status flags=()
+  local pr_state head reviewed checks verdict age rerun_at stale runs run newest merge_status flags=()
   if ! pr="$(gh pr view "$number" --json state,headRefOid,headRefName,title,mergeable,mergeStateStatus,reviewDecision 2>"$scratch/err")" \
      || ! jq -e '.state' >/dev/null 2>&1 <<<"$pr"; then
     retry_later "gh pr view: $(cat "$scratch/err")"
@@ -410,13 +412,15 @@ advance() {
   fi
   newest="$(git -C "$root" show -s --format=%ct "$head")"
   if (( $(meta ship_at) > newest )); then newest="$(meta ship_at)"; fi
-  if (( $(date +%s) - newest < settle_seconds )); then return 0; fi
+  age=$(( $(date +%s) - newest ))
+  if (( age < settle_seconds )); then return 0; fi
 
   if ! checks="$(pr_checks "$number" "$scratch/err")"; then
     retry_later "gh pr checks: $(cat "$scratch/err")"
     return 0
   fi
   verdict="$(pr_checks_verdict "$checks")"
+  if [[ "$verdict" == none ]] && (( age < no_checks_settle_seconds )); then return 0; fi
   case "$verdict" in
     pending|pending-red) wait_for "waiting on its checks"; return 0 ;;
     red)

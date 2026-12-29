@@ -370,9 +370,18 @@ shared; board_set ".[0].metadata.ship_at = $(date +%s)"; waits "a head handed ov
 shared; pr_set '.mergeable = "UNKNOWN"'; waits "unknown mergeability"
 pass "pending checks, a fresh head and unknown mergeability wait"
 
-fresh; checks NONE; sweep
-[[ "$out" == "merged cb-x #7" ]] || fail "no checks after the grace should merge: $out"
-pass "a repository reporting no checks merges after the grace"
+# The settle, from the later of the head commit and the hand-over (cb-8gng): 30 seconds with a
+# check showing, two minutes with none. `handed <seconds ago>`.
+handed() { board_set ".[0].metadata.ship_at = $(($(date +%s) - $1))"; }
+shared; handed 15; waits "green checks 15 seconds after the hand-over"
+fresh; handed 30; sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "green checks 30 seconds after the hand-over should merge: $out / $err"
+pass "green checks merge 30 seconds after the hand-over and not before"
+
+shared; checks NONE; handed 60; waits "no checks a minute after the hand-over"
+fresh; checks NONE; handed 120; sweep
+[[ "$out" == "merged cb-x #7" ]] || fail "no checks after the grace should merge: $out / $err"
+pass "a repository reporting no checks merges after two minutes and not before"
 
 shared; checks BROKEN; sweep
 [[ "$out" == "failed cb-x #7 "* ]] || fail "unreadable checks: $out"

@@ -309,8 +309,10 @@ Once a pull request's review is answered, the builder hands it over and its sess
 supervising fleet view runs `scripts/ship --sweep` every minute, which for each handed bead (held
 on the board by `ship`, labelled `shipping`) waits for the checks, updates a branch GitHub reports
 behind, re-runs a failed job once, merges on green only the head the review covers, closes the bead
-and its parents and tidies the tree. A second red, a conflict, requested changes or a commit the
-review did not cover sends the bead back to a builder with a *Sent back from shipping* note. A
+and its parents and tidies the tree. It first leaves a head alone for 30 seconds from the later of
+its commit and the hand-over, or two minutes while it shows no check at all. A second red, a
+conflict, requested changes or a commit the review did not cover sends the bead back to a builder
+with a *Sent back from shipping* note. A
 closed pull request, a fourth return, the `merge` gate or six hours unmerged, whether waiting or
 failing, puts it in your queue with a *Parked by shipping* note. The six hours count only while a
 view is sweeping: a bead handed over before you quit the view resumes as normal when it comes back.
